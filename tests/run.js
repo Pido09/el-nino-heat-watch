@@ -31,7 +31,7 @@ function loadBrowser(files, extra){
 async function loadModule(p){ return import(pathToFileURL(path.join(root, p)).href); }
 
 /* ---------- 1. files, versions and settings ---------- */
-const PAGES = { 'index.html': ['core.js', 'map.js', 'public.js'], 'live.html': ['core.js', 'map.js', 'live.js'], 'admin.html': ['core.js', 'admin.js'] };
+const PAGES = { 'index.html': ['core.js', 'map.js', 'public.js'], 'live.html': ['core.js', 'map.js', 'live.js'], 'admin.html': ['core.js', 'map.js', 'admin.js'] };
 const jsFiles = ['core.js', 'map.js', 'live.js', 'public.js', 'admin.js'];
 jsFiles.forEach(function(f){ try { new Function(read('site/js/' + f)); check('parses: site/js/' + f, true); } catch (e) { check('parses: site/js/' + f, false, e.message); } });
 const appVer = ((exists('site/js/core.js') ? read('site/js/core.js') : '').match(/var APP_VER = '(v\d+)'/) || [])[1];
@@ -215,6 +215,7 @@ const liveChecks = (async function(){
   check('map: every town point lands inside the picture', nums.length > 100 && nums.every(function(n){ return n >= 0 && n <= 1000; }), [Math.min.apply(null, nums), Math.max.apply(null, nums)]);
   const evil = JSON.parse(JSON.stringify(towns)); evil.features[0].properties.adm3_en = 'Basud<script>';
   check('map: names are escaped', CM.mapSVG(evil, nb, { marked: {} }).indexOf('<script>') < 0);
+  check('map: picked towns are filled (town picker)', (CM.mapSVG(towns, nb, { selected: { labo: true, daet: true } }).match(/class="town sel"|class="town sel spot"/g) || []).length === 2);
 })();
 
 /* ---------- 8. the stream screen (live.js) ---------- */
@@ -260,7 +261,7 @@ const liveChecks = (async function(){
 
 /* ---------- 9. the control panel (admin.js) ---------- */
 (function(){
-  const AD = loadBrowser(['core.js', 'admin.js']);
+  const AD = loadBrowser(['core.js', 'map.js', 'admin.js']);
   const now = M(2026, 11, 28, 13, 42);
   const h = AD.formToAction('heat', { value: '44', validFor: 'today', kind: 'forecast', releasedDate: '2026-11-28', releasedTime: '11:00' }, now);
   check('heat form → heat.set', h.type === 'heat.set' && h.value === 44 && h.validFor === '2026-11-28' && h.kind === 'forecast' && h.releasedAt === '2026-11-28T11:00:00+08:00', h);
@@ -275,6 +276,22 @@ const liveChecks = (async function(){
   const w = AD.formToAction('announce', Object.assign({}, base, { kind: 'water' }), now);
   check('announcement form: not a class → no class fields', !('levels' in w) && !('schools' in w) && !('shiftModular' in w) && !('part' in w), w);
   check('announcement form: editing keeps the id', AD.formToAction('announce', Object.assign({}, base, { id: 'a1' }), now).id === 'a1');
+  /* Phase 1.5: easier editing */
+  const ids = AD.TEMPLATES.map(function(t){ return t.id; });
+  check('6 templates with unique ids and known types', AD.TEMPLATES.length === 6 && new Set(ids).size === 6 && AD.TEMPLATES.every(function(t){ return Object.keys(AD.KIND_LABEL).indexOf(t.fields.kind) >= 0; }), ids);
+  check('class suspension template for heat in the afternoon', (function(){ const t = AD.TEMPLATES.find(function(x){ return x.id === 'class-heat-pm'; }); return t && t.fields.part === 'pm' && t.fields.reason === 'heat' && t.fields.declaredBy === 'the Governor' && t.fields.shiftModular === true; })());
+  check('time shortcut: this afternoon', JSON.stringify(AD.timeShortcut('noon', now)) === '{"date":"2026-11-28","time":"12:00"}', AD.timeShortcut('noon', now));
+  check('time shortcut: tomorrow morning', JSON.stringify(AD.timeShortcut('tomorrow', now)) === '{"date":"2026-11-29","time":"07:00"}');
+  check('time shortcut: now', JSON.stringify(AD.timeShortcut('now', now)) === '{"date":"2026-11-28","time":"13:42"}');
+  check('time shortcuts: until 5 PM and end of day', AD.timeShortcut('5pm', now).time === '17:00' && AD.timeShortcut('eod', now).time === '23:59');
+  const mem = {}; const AD2 = loadBrowser(['core.js', 'map.js', 'admin.js'], { localStorage: { getItem(k){ return k in mem ? mem[k] : null; }, setItem(k, v){ mem[k] = String(v); }, removeItem(k){ delete mem[k]; } } });
+  AD2.saveDraft('announce', { title: 'Draft one', towns: ['labo'] });
+  check('a draft is kept and comes back', AD2.loadDraft('announce').title === 'Draft one' && 'hw_draft_announce' in mem);
+  AD2.clearDraft('announce');
+  check('a cleared draft is gone', AD2.loadDraft('announce') === null);
+  const AD3 = loadBrowser(['core.js', 'map.js', 'admin.js'], { localStorage: { getItem(){ throw new Error('blocked'); }, setItem(){ throw new Error('blocked'); }, removeItem(){ throw new Error('blocked'); } } });
+  check('drafts never crash when storage is blocked', AD3.loadDraft('announce') === null && (AD3.saveDraft('announce', { a: 1 }), true));
+  check('a template with no start time still draws the form (start = now)', (function(){ try { const h = AD.annForm(Object.assign({ towns: [] }, AD.TEMPLATES[0].fields)); return h.indexOf('No face-to-face classes this afternoon') > 0 && h.indexOf('name="startDate" type="date" value="20') > 0; } catch (e) { return false; } })());
   check('announcement form: an end date without a time is not silently dropped', AD.formToAction('announce', Object.assign({}, base, { endDate: '2026-11-28', endTime: '' }), now).end === 'invalid');
   check('announcement form: an end time without a date is not silently dropped', AD.formToAction('announce', Object.assign({}, base, { endDate: '', endTime: '17:00' }), now).end === 'invalid');
   check('heat form: a release date without a time is flagged', AD.formToAction('heat', { value: '44', validFor: 'today', kind: 'forecast', releasedDate: '2026-11-28', releasedTime: '' }, now).releasedAt === 'invalid');

@@ -43,7 +43,7 @@ function mapSVG(towns, neighbors, opts){
     var polys = mapPolys(f), big = polys[0][0];
     polys.forEach(function(p){ if (mapArea(p[0]) > mapArea(big)) big = p[0]; });
     var hot = opts.spotlight === town.id, name = esc(town.name);
-    shapes += '<path class="town' + (hot ? ' spot' : '') + '" data-town="' + town.id + '" d="' + mapPath(polys, pt) + '"' +
+    shapes += '<path class="town' + ((opts.selected || {})[town.id] ? ' sel' : '') + (hot ? ' spot' : '') + '" data-town="' + town.id + '" d="' + mapPath(polys, pt) + '"' +
       (opts.interactive ? ' tabindex="0" role="button" aria-label="' + name + ': open town page"' : '') + '><title>' + name + '</title></path>';
     var c = pt(mapCentroid(big)), n = MAP_NUDGE[town.id] || [0, 0], x = (c[0] + n[0]).toFixed(1), y = (c[1] + n[1]).toFixed(1);
     var label = opts.labels === 'short' && MAP_SHORT[town.id] ? MAP_SHORT[town.id] : opts.labels === 'short' ? town.name : (MAP_SHORT[town.id] || town.name);

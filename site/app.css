@@ -64,6 +64,7 @@ svg.ic{width:1em;height:1em;flex:none;stroke:currentColor;fill:none;stroke-width
 .map-svg .sl{font:italic 500 18px var(--font);letter-spacing:.08em;fill:var(--muted);opacity:.6;text-anchor:middle}
 .map-svg .land{filter:drop-shadow(0 0 18px color-mix(in srgb,var(--heat) 70%,transparent))}
 .map-svg .town{fill:var(--land);stroke:rgba(233,242,236,.8);stroke-width:1.6;stroke-linejoin:round;transition-property:fill;transition-duration:.2s;transition-timing-function:var(--ease)}
+.map-svg .town.sel{fill:var(--decide-solid);stroke:#fff}
 .map-svg .town.spot{fill:var(--land-spot);stroke:#fff;stroke-width:3}
 .map-svg .town[tabindex]{cursor:pointer;outline:none}
 .map-svg .town[tabindex]:hover,.map-svg .town[tabindex]:focus-visible{fill:var(--land-spot);stroke:#fff;stroke-width:3}
@@ -333,3 +334,31 @@ body.is-admin,body.is-public{background-color:var(--bg);background-image:radial-
 .liveview .back-btn kbd{font:inherit;font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
 .liveview:not(.idle) .back-btn,.liveview .back-btn:focus-visible{opacity:1}
 .liveview.idle .back-btn{opacity:.15}
+
+/* ---------- control panel: easier editing ---------- */
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+.chips.tpl{margin:0 0 16px}
+.chip{font:inherit;font-size:14px;font-weight:700;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:rgba(91,208,119,.06);color:var(--ink);cursor:pointer;position:relative}
+.chip::after{content:"";position:absolute;inset:-4px}   /* a 44 px tap area around the 36 px chip */
+.chip:hover{background:rgba(91,208,119,.14);border-color:var(--mint)}
+.linkish{font:inherit;font-weight:700;color:var(--mint);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer;min-height:44px}
+.restored{margin:0 0 12px;color:var(--ink-2)}
+.ann-edit{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
+@media (min-width: 1100px){ .ad-main:has(.ann-edit){max-width:1240px} .ann-edit{grid-template-columns:minmax(0,1fr) 420px} .preview-card{position:sticky;top:76px} }
+.preview-card .lb{margin-bottom:12px}
+.is-preview .card{animation:none}
+.is-preview .card h3{font-size:22px;font-weight:800;margin-top:10px}
+.is-preview .card .rows{margin-top:10px;display:flex;flex-direction:column;gap:6px;color:var(--ink-2);font-size:15px}
+.is-preview .card .rows .ic{width:16px;height:16px;margin-right:8px;color:var(--decide-ink);vertical-align:-2px}
+.is-preview .card .tag{font-size:12px;margin-top:10px}
+.is-preview .card .who{margin-top:12px;padding-top:10px;border-top:1px solid rgba(55,138,221,.35);font-size:14px;color:var(--decide-ink)}
+.town-pick{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+@media (min-width: 700px){ .town-pick{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)} }
+.pick-map{position:relative;aspect-ratio:1000/760;border-radius:12px;border:1px solid var(--line);overflow:hidden}
+.pick-map .map-svg .town{cursor:pointer}
+.pick-map .map-svg .tl{font-size:24px}
+.stepper{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:8px}
+.btn.step{font-size:20px;min-height:64px}
+.big-input{font-size:40px;font-weight:800;text-align:center;min-height:64px;letter-spacing:-.02em}
+.value-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;min-height:36px}
+.savebar{position:sticky;bottom:0;z-index:4;margin:8px -20px -20px;padding:14px 20px;background:linear-gradient(transparent,var(--panel-solid) 30%);border-radius:0 0 var(--radius) var(--radius)}
