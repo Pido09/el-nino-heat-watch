@@ -4,9 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Heat Watch control panel</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="app.css?v=v1">
 </head>
-<body>
+<body class="is-admin">
+<header class="ad-head">
+  <div class="brand"><img src="assets/pio-logo.webp" alt="" width="40" height="40"><div><small>Heat Watch</small><b>Control panel</b></div></div>
+  <div class="ad-links"><a href="/live" target="_blank" rel="noopener">Open the stream</a><a href="/" target="_blank" rel="noopener">Public site</a><span id="who" class="who-email"></span></div>
+</header>
+<nav class="tabs" aria-label="Control panel sections">
+  <a href="#onair">On air</a><a href="#heat">Heat index</a><a href="#announcements">Announcements</a><a href="#settings">Settings</a>
+</nav>
+<main id="view" class="ad-main"><div class="pn"><p>Connecting…</p></div></main>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="js/core.js?v=v1"></script>
 <script src="js/admin.js?v=v1"></script>
 </body>

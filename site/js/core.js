@@ -201,7 +201,7 @@ function announcementCard(a, now, opts){
   if (a.kind === 'class' && a.levels) rows.push('<span>' + ic('school') + esc(a.levels.map(function(l){ return LEVEL_LABEL[l]; }).join(', ')) + ' · ' + esc(SCHOOL_LABEL[a.schools] || '') + '</span>');
   rows.push('<span>' + ic('clock') + esc(whenText(a)) + '</span>');
   if (a.kind === 'class' && a.shiftModular) rows.push('<span>Shift to modular learning</span>');
-  if (a.reason === 'heat' && opts.level && opts.level.level) rows.push('<span>Reason: <em class="mini" style="--heat:' + opts.level.fill + ';--heat-ink:' + opts.level.ink + '">' + opts.level.level + ' · ' + esc(opts.level.name) + '</em></span>');
+  if (!clear && a.reason === 'heat' && opts.level && opts.level.level) rows.push('<span>Reason: <em class="mini" style="--heat:' + opts.level.fill + ';--heat-ink:' + opts.level.ink + '">' + opts.level.level + ' · ' + esc(opts.level.name) + '</em></span>');
   if (a.help) rows.push('<span>' + esc(a.help) + '</span>');
   return '<article class="pn card ' + (clear ? 'ok' : 'dec') + '" data-id="' + esc(a.id) + '">' +
     '<div class="lb">' + esc(KIND_LABEL[a.kind]) + '</div>' + tag +

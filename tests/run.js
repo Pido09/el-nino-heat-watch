@@ -51,6 +51,7 @@ check('wrangler.toml never turns on the dev admin bypass', toml.length > 0 && to
 check('town boundaries: 12 towns', exists('site/data/towns.geojson') && JSON.parse(read('site/data/towns.geojson')).features.length === 12);
 check('neighbouring provinces file is present', exists('site/data/neighbors.geojson'));
 check('logo is present', exists('site/assets/pio-logo.webp'));
+check('app.css lets [hidden] win over display rules (so toasts really hide)', /\[hidden\]\s*\{\s*display:\s*none\s*!important/.test(exists('site/app.css') ? read('site/app.css') : ''));
 
 /* Manila time helper for the tests: Manila is UTC+8 all year (no daylight saving). */
 function M(y, mo, d, h, mi){ return Date.UTC(y, mo - 1, d, h - 8, mi || 0); }
@@ -217,11 +218,31 @@ const liveChecks = (async function(){
   check('announcement card: heat reason shows the level', ac.indexOf('3 · Danger') > 0);
   const okc = LV.announcementCard(Object.assign({}, cls, { lifted: true, liftedAt: now - HOUR }), now, {});
   check('announcement card: lifted class says Classes resume, in mint', okc.indexOf('class="pn card ok"') >= 0 && okc.indexOf('Classes resume') > 0 && okc.indexOf('Lifted') > 0, okc);
+  check('announcement card: an all clear does not show the heat reason', LV.announcementCard(Object.assign({}, cls, { lifted: true, liftedAt: now - HOUR }), now, { level: LV.heatLevel(44) }).indexOf('Reason') < 0);
   check('announcement card: all towns', LV.announcementCard(Object.assign({}, cls, { towns: 'all' }), now, {}).indexOf('All towns') > 0);
   check('icons are inline SVG', LV.ic('check').indexOf('<svg class="ic"') === 0);
 })();
 
-/* ---------- 9. later sections are added by later tasks ---------- */
+/* ---------- 9. the control panel (admin.js) ---------- */
+(function(){
+  const AD = loadBrowser(['core.js', 'admin.js']);
+  const now = M(2026, 11, 28, 13, 42);
+  const h = AD.formToAction('heat', { value: '44', validFor: 'today', kind: 'forecast', releasedDate: '2026-11-28', releasedTime: '11:00' }, now);
+  check('heat form → heat.set', h.type === 'heat.set' && h.value === 44 && h.validFor === '2026-11-28' && h.kind === 'forecast' && h.releasedAt === '2026-11-28T11:00:00+08:00', h);
+  check('heat form: tomorrow', AD.formToAction('heat', { value: '40', validFor: 'tomorrow', kind: 'forecast', releasedDate: '2026-11-28', releasedTime: '17:00' }, now).validFor === '2026-11-29');
+  check('heat form: empty value → null (the server explains)', AD.formToAction('heat', { value: '', validFor: 'today', kind: 'forecast', releasedDate: '2026-11-28', releasedTime: '11:00' }, now).value === null);
+  check('heat form: 44.5 stays 44.5 (the server refuses it)', AD.formToAction('heat', { value: '44.5', validFor: 'today' }, now).value === 44.5);
+  const base = { kind: 'class', title: ' No classes ', allTowns: false, towns: ['daet', 'labo'], startDate: '2026-11-28', startTime: '12:00', endDate: '', endTime: '', part: 'pm', declaredBy: 'the Governor', reason: 'heat', levels: ['jhs'], schools: 'both', shiftModular: true, sourceUrl: '', details: '', help: '', barangays: '' };
+  const a = AD.formToAction('announce', base, now);
+  check('announcement form → announce.save', a.type === 'announce.save' && a.kind === 'class' && a.title === 'No classes' && a.towns.join() === 'daet,labo' && a.start === '2026-11-28T12:00:00+08:00' && a.end === '' && a.levels.join() === 'jhs' && a.schools === 'both' && a.shiftModular === true, a);
+  check('announcement form: All towns', AD.formToAction('announce', Object.assign({}, base, { allTowns: true }), now).towns === 'all');
+  check('announcement form: end date and time', AD.formToAction('announce', Object.assign({}, base, { endDate: '2026-11-28', endTime: '17:00' }), now).end === '2026-11-28T17:00:00+08:00');
+  const w = AD.formToAction('announce', Object.assign({}, base, { kind: 'water' }), now);
+  check('announcement form: not a class → no class fields', !('levels' in w) && !('schools' in w) && !('shiftModular' in w) && !('part' in w), w);
+  check('announcement form: editing keeps the id', AD.formToAction('announce', Object.assign({}, base, { id: 'a1' }), now).id === 'a1');
+})();
+
+/* ---------- 10. later sections are added by later tasks ---------- */
 (async function(){
   await liveChecks;
   try {
