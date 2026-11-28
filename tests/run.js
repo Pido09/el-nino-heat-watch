@@ -210,6 +210,17 @@ const C = loadBrowser(['core.js']);
     check('Access: an unknown key id is refused', await A.verifyAccess(await token({}, { kid: 'k2' }), opts) === null);
     check('Access: alg none is refused', await A.verifyAccess(b64({ alg: 'none', kid: 'k1' }) + '.' + parts[1] + '.', opts) === null);
     check('Access: garbage is refused without crashing', await A.verifyAccess('not.a.token', opts) === null && await A.verifyAccess('', opts) === null && await A.verifyAccess(null, opts) === null);
+
+    /* ---------- 6. worker routes (worker/worker.js) ---------- */
+    const WK = await loadModule('worker/worker.js');
+    const routes = [['GET', '/api/state', 'state'], ['GET', '/api/live', 'live'], ['POST', '/api/admin/action', 'action'], ['GET', '/api/admin/whoami', 'whoami'],
+      ['GET', '/api/admin/action', 'notfound'], ['POST', '/api/state', 'notfound'], ['GET', '/api/nope', 'notfound']];
+    routes.forEach(function(r){ check('route ' + r[0] + ' ' + r[1] + ' → ' + r[2], WK.routeOf(r[0], r[1]) === r[2], WK.routeOf(r[0], r[1])); });
+    const req = function(h){ return new Request('http://x/api/admin/action', { method: 'POST', headers: h || {} }); };
+    check('isAdmin: no token and no dev flag → refused', await WK.isAdmin(req(), {}) === null);
+    check('isAdmin: dev flag "yes" → dev@localhost', await WK.isAdmin(req(), { ALLOW_DEV_ADMIN: 'yes' }) === 'dev@localhost');
+    check('isAdmin: dev flag "true" does not count', await WK.isAdmin(req(), { ALLOW_DEV_ADMIN: 'true' }) === null);
+    check('isAdmin: a token with Access not set up → refused', await WK.isAdmin(req({ 'Cf-Access-Jwt-Assertion': good }), { ACCESS_TEAM: '', ACCESS_AUD: '' }) === null);
   } catch (e) { check('async checks ran without crashing', false, e.stack); }
   if (fail){ console.log(pass + ' passed, ' + fail + ' failed:\n  ' + fails.join('\n  ')); process.exit(1); }
   console.log(pass + ' passed');
