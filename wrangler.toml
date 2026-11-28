@@ -1,0 +1,23 @@
+# Heat Watch: one Worker serves the site (site/) and the API (/api/*). See README.md for setup.
+name = "heat-watch"
+main = "worker/worker.js"
+compatibility_date = "2026-11-01"
+
+[assets]
+directory = "./site"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# All the data lives in one Durable Object, the Board.
+[[durable_objects.bindings]]
+name = "BOARD"
+class_name = "Board"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Board"]
+
+[vars]
+# From Cloudflare Zero Trust > Access > your application (README step 3).
+ACCESS_TEAM = ""
+ACCESS_AUD = ""
