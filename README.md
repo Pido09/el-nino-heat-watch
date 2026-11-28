@@ -77,6 +77,13 @@ In the control panel, **Settings**:
 | Announce a class suspension (or water/power interruption, cooling station…) | Control panel > **Announcements > New announcement**. |
 | Classes resume / water restored | Open the announcement and tap **Lift**. It shows as "all clear" in green for 12 hours, then hides itself. |
 | Change what's on the stream | Control panel > **On air**: switches for each part, the weather scene, the spotlight town, the ticker and the breaking banner. The preview shows exactly what's on the stream. |
+| See the stream full screen | The red **Live view** button at the top of the control panel (or press **L**). **Esc** comes back; nothing you typed is lost. |
+| Start an announcement quickly | **New announcement**, then a **Start from** template. Tap towns on the small map, use the time chips (Now, This afternoon, Until 5 PM…). The preview on the side shows the card exactly as viewers will see it. Unsaved work is kept if the page reloads. |
+| Repeat an announcement | **Duplicate** on a past one. |
+
+**The weather look.** The map and the pages change with the weather: clear and hot, extreme heat, cloudy, rain, thunderstorm, night. On **Auto** it follows the time of day, the heat level and the current weather over Daet from Open-Meteo (checked every 15 minutes). That only changes the look, never a number. Lock any look in **On air > Weather scene**.
+
+**Tap a town** on the public site to fly into it in 3D; changing the spotlight town does the same on the stream.
 
 **Colors have one meaning each.** Yellow, orange and red only ever mean the heat level. Blue means a decision (suspension, interruption). Green with a check means all clear.
 
@@ -96,4 +103,5 @@ To try changes on your computer first: copy `.dev.vars.example` to `.dev.vars` (
 
 - Town boundaries: NAMRIA and PSA, via [faeldon/philippines-json-maps](https://github.com/faeldon/philippines-json-maps) (MIT license).
 - Heat index: PAGASA (Daet station). Entered by PIO staff from PAGASA's releases.
+- Weather look: [Open-Meteo](https://open-meteo.com) (current conditions over Daet; only used for the look).
 - Font: Plus Jakarta Sans (SIL Open Font License). Icons: Lucide (ISC license).
