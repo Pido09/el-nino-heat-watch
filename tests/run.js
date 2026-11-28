@@ -111,8 +111,65 @@ const C = loadBrowser(['core.js']);
   check('esc escapes HTML', C.esc('<b>"x"&\'') === '&lt;b&gt;&quot;x&quot;&amp;&#39;');
 })();
 
-/* ---------- 3. later sections are added by later tasks ---------- */
+/* ---------- 3. the live link (connect in core.js) ---------- */
+/* A fake clock and a fake WebSocket, so reconnects and polling can be stepped through. */
+function fakeNet(fetchImpl){
+  let t = 0, seq = 0; const timers = [], sockets = [], fetches = [];
+  function FakeWS(url){ this.url = url; this.sent = []; sockets.push(this); }
+  FakeWS.prototype.send = function(x){ this.sent.push(x); };
+  FakeWS.prototype.close = function(){};
+  const env = {
+    WebSocket: FakeWS,
+    setTimeout(fn, ms){ const id = ++seq; timers.push({ id: id, at: t + (ms || 0), fn: fn }); return id; },
+    clearTimeout(id){ const i = timers.findIndex(function(x){ return x.id === id; }); if (i >= 0) timers.splice(i, 1); },
+    setInterval(fn, ms){ const id = ++seq; const tick = function(){ fn(); timers.push({ id: id, at: t + ms, fn: tick }); }; timers.push({ id: id, at: t + ms, fn: tick }); return id; },
+    clearInterval(id){ env.clearTimeout(id); },
+    fetch(url){ fetches.push(url); return fetchImpl ? fetchImpl(url) : Promise.reject(new Error('offline')); }
+  };
+  env.clearInterval = function(id){ for (let i = timers.length - 1; i >= 0; i--) if (timers[i].id === id) timers.splice(i, 1); };
+  function advance(ms){ const end = t + ms; for (;;){ timers.sort(function(a, b){ return a.at - b.at; }); const n = timers[0]; if (!n || n.at > end) break; timers.shift(); t = n.at; n.fn(); } t = end; }
+  return { env: env, sockets: sockets, fetches: fetches, advance: advance };
+}
+const tick = function(){ return new Promise(function(r){ setImmediate(r); }); };
+const liveChecks = (async function(){
+  const net = fakeNet(), C6 = loadBrowser(['core.js'], net.env), got = [];
+  C6.connect({ live: true, onState: function(s){ got.push(s); } });
+  const ws = net.sockets[0];
+  check('connect opens ws://host/api/live', ws && ws.url === 'ws://localhost/api/live', ws && ws.url);
+  ws.onopen && ws.onopen();
+  ws.onmessage({ data: JSON.stringify({ t: 'state', s: { rev: 3, now: Date.now() + 60000 } }) });
+  check('a state message reaches onState', got.length === 1 && got[0].rev === 3);
+  check('skew follows the server clock', Math.abs(C6.skew - 60000) < 2000 && Math.abs(C6.serverNow() - (Date.now() + 60000)) < 2000, C6.skew);
+  ws.onmessage({ data: 'pong' });
+  check('pong is ignored', got.length === 1);
+  ws.onclose();
+  net.advance(999);
+  check('no reconnect before 1 s', net.sockets.length === 1);
+  net.advance(1);
+  check('reconnects after 1 s', net.sockets.length === 2);
+  net.sockets[1].onclose();
+  net.advance(1999);
+  check('the second try waits longer (not yet at 1.999 s)', net.sockets.length === 2);
+  net.advance(1);
+  check('the second try waits 2 s', net.sockets.length === 3);
+  net.advance(3000);
+  check('while disconnected it checks /api/state every 5 s', net.fetches.filter(function(u){ return u === '/api/state'; }).length >= 1, net.fetches);
+  await tick();
+  check('a failed check is ignored (no undefined state)', got.every(function(s){ return s && s.rev; }));
+
+  const pub = fakeNet(function(){ return Promise.resolve({ ok: true, json: function(){ return Promise.resolve({ rev: 9, now: Date.now() }); } }); });
+  const C7 = loadBrowser(['core.js'], pub.env), got7 = [];
+  C7.connect({ live: false, onState: function(s){ got7.push(s); } });
+  await tick(); await tick();
+  check('public pages never open a WebSocket', pub.sockets.length === 0);
+  check('public pages load the state right away', got7.length === 1 && got7[0].rev === 9);
+  pub.advance(60000); await tick(); await tick();
+  check('public pages check again after 60 s', got7.length === 2, got7.length);
+})().catch(function(e){ check('live link checks ran', false, e.stack); });
+
+/* ---------- 7. later sections are added by later tasks ---------- */
 (async function(){
+  await liveChecks;
   try {
     /* ---------- 4. worker state rules (worker/logic.js) ---------- */
     const W = await loadModule('worker/logic.js');

@@ -101,5 +101,48 @@ function activeAnnouncements(state, now, townId){
   });
 }
 
+/* ---------- the live link to the server ----------
+   The stream and the control panel keep a WebSocket open and get the full data on every change.
+   If it drops, they try again after 1, 2, 4, 8, 16, then every 30 s, and meanwhile check /api/state every 5 s,
+   so the screen always keeps the last good data and catches up quietly. The public site only checks
+   /api/state (every 60 s, and when the tab comes back into view). Nothing here ever throws to the page. */
+var skew = 0;   // server clock minus this device's clock, from the last data received
+function serverNow(){ return Date.now() + skew; }
+function connect(opts){
+  var onState = opts.onState, pollMs = opts.pollMs || (opts.live ? 5000 : 60000), tries = 0, pollTimer = null, pingTimer = null;
+  function got(s){ if (!s || typeof s !== 'object') return; if (typeof s.now === 'number') skew = s.now - Date.now(); try { onState(s); } catch (e) { console.error(e); } }
+  function poll(){
+    try {
+      fetch('/api/state', { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; }).then(got, function(){});
+    } catch (e) {}
+  }
+  function startPolling(){ if (!pollTimer) pollTimer = setInterval(poll, pollMs); }
+  function stopPolling(){ if (pollTimer){ clearInterval(pollTimer); pollTimer = null; } }
+  if (!opts.live){
+    poll(); startPolling();
+    document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') poll(); });
+    return;
+  }
+  function open(){
+    var ws;
+    try { ws = new WebSocket((location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/api/live'); }
+    catch (e) { return retry(); }
+    ws.onopen = function(){ tries = 0; stopPolling(); pingTimer = setInterval(function(){ try { ws.send('ping'); } catch (e) {} }, 30000); };
+    ws.onmessage = function(e){
+      if (e.data === 'pong') return;
+      var m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (m && m.t === 'state') got(m.s);
+    };
+    ws.onclose = function(){ clearInterval(pingTimer); retry(); };
+    ws.onerror = function(){};
+  }
+  function retry(){
+    startPolling();
+    var wait = Math.min(30000, 1000 * Math.pow(2, tries++));
+    setTimeout(open, wait);
+  }
+  open();
+}
+
 /* ---------- small helpers ---------- */
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
