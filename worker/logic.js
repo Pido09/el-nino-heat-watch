@@ -1,0 +1,174 @@
+/* Heat Watch · worker/logic.js
+   The rules for the data the Board keeps: what a valid change looks like, and how it's applied.
+   Pure functions only: no storage, no network, no clock (the time is passed in), so tests/run.js can check them.
+   applyAction never changes the state it's given; it returns a new one. */
+
+export const TOWN_IDS = ['basud', 'capalonga', 'daet', 'jose-panganiban', 'labo', 'mercedes', 'paracale', 'san-lorenzo-ruiz', 'san-vicente', 'santa-elena', 'talisay', 'vinzons'];
+export const KINDS = ['class', 'work', 'water', 'power', 'cooling', 'health', 'general'];
+const LEVELS = ['kinder', 'elementary', 'jhs', 'shs', 'college', 'all'];
+const SCHOOLS = ['public', 'private', 'both'];
+const SCENES = ['auto', 'clear-hot', 'extreme-heat'];
+const WIDGETS = ['heat', 'next', 'clock', 'ticker', 'announcements', 'bug', 'breaking'];
+const DAY = 86400000, HISTORY_DAYS = 60, ALL_CLEAR_MS = 12 * 3600000;
+
+/* ---------- Manila dates (UTC+8 all year) ---------- */
+export function dateKey(ms){ return new Date(ms + 8 * 3600000).toISOString().slice(0, 10); }
+
+export function defaultState(now){
+  return {
+    heat: { province: { readings: {}, history: [] } },
+    announcements: [],
+    live: {
+      widgets: { heat: true, next: true, clock: true, ticker: true, announcements: true, bug: true, breaking: false },
+      scene: 'auto', spotlight: 'daet', ticker: [],
+      breaking: { text: '', family: 'decision' },
+      onAir: false
+    },
+    settings: {
+      releaseTimes: ['05:00', '11:00', '17:00'],
+      tips: {
+        1: ['Drink water often', 'Take breaks in the shade', 'Wear light, loose clothes'],
+        2: ['Drink water often', 'Stay in the shade from 10 AM to 4 PM', 'Check on older family members'],
+        3: ['Drink water often', 'Stay indoors or in the shade from 10 AM to 4 PM', 'Check on older family members and children', 'Watch for signs of heat stroke: confusion, hot dry skin, fainting'],
+        4: ['Stay indoors as much as you can', 'Drink water even if you are not thirsty', 'Check on older family members and children', 'Watch for signs of heat stroke: confusion, hot dry skin, fainting']
+      },
+      station: 'PAGASA · Daet station · applies province-wide',
+      office: 'Provincial Information Office · Camarines Norte'
+    },
+    rev: 0
+  };
+}
+
+/* Keep in step with announcementStatus in site/js/core.js (a test checks they agree). */
+export function announcementStatus(a, now){
+  if (a.lifted) return now < a.liftedAt + ALL_CLEAR_MS ? 'all-clear' : 'ended';
+  if (now < a.start) return 'upcoming';
+  if (a.end && now >= a.end) return 'ended';
+  return 'in-effect';
+}
+
+/* ---------- helpers ---------- */
+const copy = function(x){ return JSON.parse(JSON.stringify(x)); };
+const no = function(field, error){ return { ok: false, field: field, error: error }; };
+const text = function(v){ return typeof v === 'string' ? v.trim() : ''; };
+function time(v){ if (v === '' || v == null) return null; const t = typeof v === 'number' ? v : Date.parse(v); return isNaN(t) ? NaN : t; }
+
+/* ---------- the actions ---------- */
+const ACTIONS = {
+  'heat.set': function(s, a, who, now){
+    const v = a.value;
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 15 || v > 70) return no('value', 'Enter the heat index in °C, between 15 and 70.');
+    if (a.validFor !== dateKey(now) && a.validFor !== dateKey(now + DAY)) return no('validFor', 'A reading can only be for today or tomorrow.');
+    if (a.kind !== 'forecast' && a.kind !== 'observed') return no('kind', 'Pick Forecast or Observed.');
+    const rel = time(a.releasedAt);
+    if (!rel || isNaN(rel)) return no('releasedAt', 'Enter the PAGASA release date and time.');
+    if (rel > now + 5 * 60000) return no('releasedAt', 'The release time can’t be in the future.');
+    const p = s.heat.province;
+    p.readings[a.validFor] = { value: v, validFor: a.validFor, kind: a.kind, releasedAt: rel, source: s.settings.station, by: who, at: now };
+    p.history = p.history.filter(function(h){ return h.date !== a.validFor; }).concat([{ date: a.validFor, value: v }])
+      .sort(function(x, y){ return x.date < y.date ? -1 : 1; }).slice(-HISTORY_DAYS);
+  },
+  'announce.save': function(s, a, who, now){
+    if (KINDS.indexOf(a.kind) < 0) return no('kind', 'Pick the type of announcement.');
+    const title = text(a.title);
+    if (!title || title.length > 90) return no('title', 'Write a title of up to 90 characters.');
+    let towns = a.towns;
+    if (towns !== 'all'){
+      if (!Array.isArray(towns) || !towns.length) return no('towns', 'Pick at least one town, or All towns.');
+      if (towns.some(function(t){ return TOWN_IDS.indexOf(t) < 0; })) return no('towns', 'One of the towns isn’t known.');
+      towns = TOWN_IDS.filter(function(t){ return towns.indexOf(t) >= 0; });
+    }
+    const start = time(a.start), end = time(a.end);
+    if (!start || isNaN(start)) return no('start', 'Enter when it starts.');
+    if (Number.isNaN(end)) return no('end', 'Enter a valid end time, or leave it empty.');
+    if (end !== null && end <= start) return no('end', 'The end time must be after the start time.');
+    const src = text(a.sourceUrl);
+    if (src && !/^https:\/\/\S+$/.test(src)) return no('sourceUrl', 'The source link must start with https://');
+    const out = { id: a.id || 'a' + now.toString(36), kind: a.kind, title: title, towns: towns, barangays: text(a.barangays),
+      start: start, end: end, part: ['whole', 'am', 'pm'].indexOf(a.part) >= 0 ? a.part : 'whole',
+      declaredBy: text(a.declaredBy), reason: ['heat', 'rain', 'typhoon', 'other'].indexOf(a.reason) >= 0 ? a.reason : 'other',
+      sourceUrl: src, details: text(a.details), help: text(a.help), by: who, at: now };
+    if (a.kind === 'class'){
+      if (!Array.isArray(a.levels) || !a.levels.length || a.levels.some(function(l){ return LEVELS.indexOf(l) < 0; })) return no('levels', 'Pick the school levels.');
+      if (SCHOOLS.indexOf(a.schools) < 0) return no('schools', 'Pick public, private or both.');
+      out.levels = LEVELS.filter(function(l){ return a.levels.indexOf(l) >= 0; }); out.schools = a.schools; out.shiftModular = !!a.shiftModular;
+    }
+    const i = s.announcements.findIndex(function(x){ return x.id === out.id; });
+    if (a.id && i < 0) return no('id', 'That announcement no longer exists.');
+    if (i >= 0){ out.lifted = s.announcements[i].lifted; out.liftedAt = s.announcements[i].liftedAt; s.announcements[i] = out; }
+    else s.announcements.push(out);
+  },
+  'announce.lift': function(s, a, who, now){
+    const x = s.announcements.find(function(y){ return y.id === a.id; }); if (!x) return no('id', 'That announcement no longer exists.');
+    x.lifted = true; x.liftedAt = now; x.by = who;
+  },
+  'announce.delete': function(s, a){
+    const n = s.announcements.length; s.announcements = s.announcements.filter(function(y){ return y.id !== a.id; });
+    if (s.announcements.length === n) return no('id', 'That announcement no longer exists.');
+  },
+  'live.set': function(s, a){
+    const L = s.live;
+    if ('scene' in a){ if (SCENES.indexOf(a.scene) < 0) return no('scene', 'That scene isn’t available yet.'); L.scene = a.scene; }
+    if ('spotlight' in a){ if (TOWN_IDS.indexOf(a.spotlight) < 0) return no('spotlight', 'Pick a town.'); L.spotlight = a.spotlight; }
+    if ('widgets' in a){ for (const k in a.widgets){ if (WIDGETS.indexOf(k) < 0) return no('widgets', 'Unknown widget.'); L.widgets[k] = !!a.widgets[k]; } }
+    if ('ticker' in a){
+      if (!Array.isArray(a.ticker) || a.ticker.length > 8) return no('ticker', 'Up to 8 ticker lines.');
+      const lines = a.ticker.map(text).filter(Boolean);
+      if (lines.some(function(l){ return l.length > 140; })) return no('ticker', 'Keep each ticker line to 140 characters.');
+      L.ticker = lines;
+    }
+    if ('breaking' in a){
+      const b = a.breaking || {};
+      if (b.family !== 'hazard' && b.family !== 'decision') return no('breaking', 'Pick Hazard or Decision for the banner.');
+      if (text(b.text).length > 120) return no('breaking', 'Keep the banner to 120 characters.');
+      L.breaking = { text: text(b.text), family: b.family };
+    }
+    if ('onAir' in a) L.onAir = !!a.onAir;
+  },
+  'settings.set': function(s, a){
+    const S = s.settings;
+    if ('releaseTimes' in a){
+      const t = a.releaseTimes;
+      if (!Array.isArray(t) || !t.length || t.length > 8 || t.some(function(x){ return !/^([01]\d|2[0-3]):[0-5]\d$/.test(x); })) return no('releaseTimes', 'Enter 1 to 8 times like 05:00 or 17:00.');
+      S.releaseTimes = Array.from(new Set(t)).sort();
+    }
+    if ('tips' in a){
+      for (const l of [1, 2, 3, 4]){ const list = (a.tips || {})[l]; if (!list) continue;
+        if (!Array.isArray(list) || list.length > 6) return no('tips', 'Up to 6 tips per level.');
+        S.tips[l] = list.map(text).filter(Boolean).map(function(x){ return x.slice(0, 120); }); }
+    }
+    if ('station' in a){ if (!text(a.station)) return no('station', 'Enter the source line.'); S.station = text(a.station).slice(0, 80); }
+    if ('office' in a){ if (!text(a.office)) return no('office', 'Enter the office name.'); S.office = text(a.office).slice(0, 80); }
+  }
+};
+
+export function applyAction(state, action, who, now){
+  const fn = ACTIONS[action && action.type];
+  if (!fn) return { ok: false, error: 'Unknown action' };
+  const s = copy(state), err = fn(s, action, who, now);
+  if (err) return err;
+  s.rev = (state.rev || 0) + 1;
+  return { ok: true, state: s };
+}
+
+/* Readings for days that have passed are dropped (the history keeps their values). */
+export function rollover(state, now){
+  const today = dateKey(now), r = state.heat.province.readings, keep = {};
+  let changed = false;
+  for (const k in r){ if (k >= today) keep[k] = r[k]; else changed = true; }
+  if (!changed) return state;
+  const s = copy(state); s.heat.province.readings = keep; return s;
+}
+
+/* What anyone may see: no staff emails, no long-finished announcements, plus the server's clock. */
+export function publicState(state, now){
+  const s = copy(state);
+  for (const k in s.heat.province.readings) delete s.heat.province.readings[k].by;
+  s.announcements = s.announcements.filter(function(a){
+    if (announcementStatus(a, now) !== 'ended') return true;
+    const endedAt = a.lifted ? a.liftedAt + ALL_CLEAR_MS : a.end;
+    return now - endedAt < 7 * DAY;
+  }).map(function(a){ delete a.by; return a; });
+  s.now = now;
+  return s;
+}

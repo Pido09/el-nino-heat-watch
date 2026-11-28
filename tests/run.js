@@ -114,7 +114,77 @@ const C = loadBrowser(['core.js']);
 /* ---------- 3. later sections are added by later tasks ---------- */
 (async function(){
   try {
-    /* ASYNC-CHECKS */
+    /* ---------- 4. worker state rules (worker/logic.js) ---------- */
+    const W = await loadModule('worker/logic.js');
+    const now = M(2026, 11, 28, 13, 42), today = '2026-11-28', tomorrow = '2026-11-29';
+    const s0 = W.defaultState(now);
+    check('default state: rev 0, PAGASA source line, release times', s0.rev === 0 && s0.settings.station === 'PAGASA · Daet station · applies province-wide' && JSON.stringify(s0.settings.releaseTimes) === '["05:00","11:00","17:00"]');
+    check('default state: tips for every level', [1, 2, 3, 4].every(function(l){ return s0.settings.tips[l].length >= 3; }));
+    const heat = function(o){ return Object.assign({ type: 'heat.set', value: 44, validFor: today, kind: 'forecast', releasedAt: new Date(M(2026, 11, 28, 11, 5)).toISOString() }, o); };
+    const before = JSON.stringify(s0);
+    const r1 = W.applyAction(s0, heat(), 'staff@pio', now);
+    check('heat.set saves the reading with the source line', r1.ok && r1.state.heat.province.readings[today].value === 44 && r1.state.heat.province.readings[today].source === 'PAGASA · Daet station · applies province-wide' && r1.state.rev === 1, r1);
+    check('applyAction never changes the state it was given', JSON.stringify(s0) === before);
+    const bad = W.applyAction(s0, heat({ value: 440 }), 'x', now);
+    check('heat 440 is refused on the value field', !bad.ok && bad.field === 'value' && bad.error === 'Enter the heat index in °C, between 15 and 70.', bad);
+    check('empty heat value is refused', !W.applyAction(s0, heat({ value: '' }), 'x', now).ok && !W.applyAction(s0, heat({ value: null }), 'x', now).ok);
+    check('heat value 44.5 is refused (whole numbers)', !W.applyAction(s0, heat({ value: 44.5 }), 'x', now).ok);
+    check('a reading for 3 days ahead is refused', !W.applyAction(s0, heat({ validFor: '2026-12-01' }), 'x', now).ok);
+    check('a reading for tomorrow is fine', W.applyAction(s0, heat({ validFor: tomorrow }), 'x', now).ok);
+    check('a release time in the future is refused', !W.applyAction(s0, heat({ releasedAt: new Date(now + 3600000).toISOString() }), 'x', now).ok);
+    const r2 = W.applyAction(r1.state, heat({ value: 45 }), 'x', now);
+    check('a second reading for the same date replaces the first, one history entry', r2.ok && r2.state.heat.province.readings[today].value === 45 && r2.state.heat.province.history.filter(function(h){ return h.date === today; }).length === 1 && r2.state.heat.province.history[0].value === 45, r2.state && r2.state.heat.province.history);
+    let hs = s0;
+    for (let i = 0; i < 61; i++){ const t = now + i * 86400000; hs = W.applyAction(hs, heat({ validFor: W.dateKey(t), releasedAt: new Date(t - 60000).toISOString() }), 'x', t).state; }
+    check('history keeps the last 60 dates', hs.heat.province.history.length === 60 && hs.heat.province.history[0].date === W.dateKey(now + 86400000), hs.heat.province.history[0]);
+
+    const ann = function(o){ return Object.assign({ type: 'announce.save', kind: 'class', title: 'No face-to-face classes this afternoon', towns: ['daet', 'labo'], start: new Date(now).toISOString(), end: '', part: 'pm', declaredBy: 'the Governor', reason: 'heat', levels: ['kinder', 'elementary', 'jhs'], schools: 'both', shiftModular: true }, o); };
+    const noTowns = W.applyAction(s0, ann({ towns: [] }), 'x', now);
+    check('an announcement with no towns is refused', !noTowns.ok && noTowns.field === 'towns' && noTowns.error === 'Pick at least one town, or All towns.', noTowns);
+    check('an unknown town is refused', !W.applyAction(s0, ann({ towns: ['daet', 'atlantis'] }), 'x', now).ok);
+    const backwards = W.applyAction(s0, ann({ end: new Date(now - 60000).toISOString() }), 'x', now);
+    check('an end before the start is refused', !backwards.ok && backwards.field === 'end' && backwards.error === 'The end time must be after the start time.', backwards);
+    check('a class suspension without levels is refused', !W.applyAction(s0, ann({ levels: [] }), 'x', now).ok);
+    check('a class suspension without schools is refused', !W.applyAction(s0, ann({ schools: '' }), 'x', now).ok);
+    check('a source link must be https', !W.applyAction(s0, ann({ sourceUrl: 'http://x' }), 'x', now).ok && W.applyAction(s0, ann({ sourceUrl: 'https://facebook.com/pio' }), 'x', now).ok);
+    check('an empty or very long title is refused', !W.applyAction(s0, ann({ title: '' }), 'x', now).ok && !W.applyAction(s0, ann({ title: 'x'.repeat(91) }), 'x', now).ok);
+    check('an unknown type is refused', !W.applyAction(s0, ann({ kind: 'party' }), 'x', now).ok);
+    const saved = W.applyAction(s0, ann(), 'x', now);
+    const a1 = saved.ok && saved.state.announcements[0];
+    check('a valid class suspension is saved with a new id', saved.ok && a1.id === 'a' + now.toString(36) && a1.towns.join() === 'daet,labo' && a1.start === now, a1);
+    check('a water interruption keeps no class fields', (function(){ const r = W.applyAction(s0, ann({ kind: 'water', levels: ['jhs'] }), 'x', now); return r.ok && !('levels' in r.state.announcements[0]) && !('schools' in r.state.announcements[0]); })());
+    const edited = W.applyAction(saved.state, ann({ id: a1.id, title: 'Changed' }), 'x', now);
+    check('saving with an id edits that announcement', edited.ok && edited.state.announcements.length === 1 && edited.state.announcements[0].title === 'Changed');
+    const lifted = W.applyAction(saved.state, { type: 'announce.lift', id: a1.id }, 'x', now);
+    check('announce.lift marks it lifted now', lifted.ok && lifted.state.announcements[0].lifted === true && lifted.state.announcements[0].liftedAt === now);
+    const gone = W.applyAction(saved.state, { type: 'announce.delete', id: a1.id }, 'x', now);
+    check('announce.delete removes it', gone.ok && gone.state.announcements.length === 0);
+    check('lifting a missing announcement is refused', !W.applyAction(s0, { type: 'announce.lift', id: 'nope' }, 'x', now).ok);
+
+    check('live.set refuses a Phase 2 scene', !W.applyAction(s0, { type: 'live.set', scene: 'rain' }, 'x', now).ok);
+    check('live.set refuses 9 ticker lines', !W.applyAction(s0, { type: 'live.set', ticker: Array(9).fill('x') }, 'x', now).ok);
+    check('live.set refuses an unknown spotlight town', !W.applyAction(s0, { type: 'live.set', spotlight: 'atlantis' }, 'x', now).ok);
+    const lv = W.applyAction(s0, { type: 'live.set', scene: 'extreme-heat', widgets: { ticker: false }, breaking: { text: 'Heat advisory', family: 'hazard' } }, 'x', now);
+    check('live.set merges, keeping other widgets', lv.ok && lv.state.live.scene === 'extreme-heat' && lv.state.live.widgets.ticker === false && lv.state.live.widgets.heat === true && lv.state.live.breaking.family === 'hazard');
+    check('live.set refuses an unknown breaking family', !W.applyAction(s0, { type: 'live.set', breaking: { text: 'x', family: 'red' } }, 'x', now).ok);
+    const se = W.applyAction(s0, { type: 'settings.set', releaseTimes: ['17:00', '05:00', '17:00'] }, 'x', now);
+    check('settings.set sorts and de-duplicates release times', se.ok && JSON.stringify(se.state.settings.releaseTimes) === '["05:00","17:00"]');
+    check('settings.set refuses 25:00', !W.applyAction(s0, { type: 'settings.set', releaseTimes: ['25:00'] }, 'x', now).ok);
+    check('settings.set refuses no release times', !W.applyAction(s0, { type: 'settings.set', releaseTimes: [] }, 'x', now).ok);
+    check('an unknown action is refused', W.applyAction(s0, { type: 'nope' }, 'x', now).error === 'Unknown action');
+
+    const three = { heat: { province: { readings: { '2026-11-27': { value: 40 }, '2026-11-28': { value: 44 }, '2026-11-29': { value: 45 } }, history: [] } } };
+    const ro = W.rollover(Object.assign({}, s0, three), M(2026, 11, 28, 0, 1));
+    check('rollover drops yesterday and keeps today and tomorrow', JSON.stringify(Object.keys(ro.heat.province.readings).sort()) === '["2026-11-28","2026-11-29"]');
+
+    const oldEnd = W.applyAction(saved.state, ann({ title: 'Old', end: new Date(now - 8 * 86400000).toISOString(), start: new Date(now - 9 * 86400000).toISOString() }), 'x', now - 9 * 86400000);
+    const pub = W.publicState(W.applyAction(oldEnd.state, heat(), 'staff@pio', now).state, now);
+    check('publicState hides who entered what', JSON.stringify(pub).indexOf('"by"') < 0);
+    check('publicState includes the server time', pub.now === now);
+    check('publicState drops announcements that ended over 7 days ago', pub.announcements.length === 1 && pub.announcements[0].title !== 'Old', pub.announcements.map(function(a){ return a.title; }));
+
+    const cases = [{ start: now + 86400000 }, { start: now - 3600000 }, { lifted: true, liftedAt: now - 7200000, start: 0 }, { lifted: true, liftedAt: now - 13 * 3600000, start: 0 }];
+    check('announcementStatus agrees in core.js and logic.js', cases.every(function(a){ return C.announcementStatus(a, now) === W.announcementStatus(a, now); }));
   } catch (e) { check('async checks ran without crashing', false, e.stack); }
   if (fail){ console.log(pass + ' passed, ' + fail + ' failed:\n  ' + fails.join('\n  ')); process.exit(1); }
   console.log(pass + ' passed');
