@@ -185,6 +185,31 @@ const C = loadBrowser(['core.js']);
 
     const cases = [{ start: now + 86400000 }, { start: now - 3600000 }, { lifted: true, liftedAt: now - 7200000, start: 0 }, { lifted: true, liftedAt: now - 13 * 3600000, start: 0 }];
     check('announcementStatus agrees in core.js and logic.js', cases.every(function(a){ return C.announcementStatus(a, now) === W.announcementStatus(a, now); }));
+
+    /* ---------- 5. Cloudflare Access sign-in check (worker/access.js) ---------- */
+    const A = await loadModule('worker/access.js');
+    const subtle = globalThis.crypto.subtle;
+    const kp = await subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+    const jwk = Object.assign(await subtle.exportKey('jwk', kp.publicKey), { kid: 'k1', alg: 'RS256' });
+    const jwks = { keys: [jwk] }, aud = 'aud-123', issuer = 'https://pio.cloudflareaccess.com', t0 = Date.now();
+    const b64 = function(x){ return Buffer.from(typeof x === 'string' ? x : JSON.stringify(x)).toString('base64url'); };
+    async function token(payload, header){
+      const h = b64(Object.assign({ alg: 'RS256', kid: 'k1', typ: 'JWT' }, header)), p = b64(Object.assign({ aud: [aud], iss: issuer, email: 'staff@example.com', exp: Math.floor(t0 / 1000) + 600, iat: Math.floor(t0 / 1000) }, payload));
+      const sig = await subtle.sign('RSASSA-PKCS1-v1_5', kp.privateKey, new TextEncoder().encode(h + '.' + p));
+      return h + '.' + p + '.' + Buffer.from(sig).toString('base64url');
+    }
+    const opts = { jwks: jwks, aud: aud, issuer: issuer, nowMs: t0 };
+    check('Access: a valid token gives the email', await A.verifyAccess(await token({}), opts) === 'staff@example.com');
+    check('Access: wrong audience is refused', await A.verifyAccess(await token({ aud: ['other'] }), opts) === null);
+    check('Access: wrong issuer is refused', await A.verifyAccess(await token({ iss: 'https://evil.cloudflareaccess.com' }), opts) === null);
+    check('Access: an expired token is refused', await A.verifyAccess(await token({ exp: Math.floor(t0 / 1000) - 120 }), opts) === null);
+    check('Access: a token not valid yet is refused', await A.verifyAccess(await token({ nbf: Math.floor(t0 / 1000) + 600 }), opts) === null);
+    const good = await token({}), parts = good.split('.');
+    const tampered = parts[0] + '.' + b64({ aud: [aud], iss: issuer, email: 'boss@example.com', exp: Math.floor(t0 / 1000) + 600 }) + '.' + parts[2];
+    check('Access: a changed payload is refused', await A.verifyAccess(tampered, opts) === null);
+    check('Access: an unknown key id is refused', await A.verifyAccess(await token({}, { kid: 'k2' }), opts) === null);
+    check('Access: alg none is refused', await A.verifyAccess(b64({ alg: 'none', kid: 'k1' }) + '.' + parts[1] + '.', opts) === null);
+    check('Access: garbage is refused without crashing', await A.verifyAccess('not.a.token', opts) === null && await A.verifyAccess('', opts) === null && await A.verifyAccess(null, opts) === null);
   } catch (e) { check('async checks ran without crashing', false, e.stack); }
   if (fail){ console.log(pass + ' passed, ' + fail + ' failed:\n  ' + fails.join('\n  ')); process.exit(1); }
   console.log(pass + ' passed');
