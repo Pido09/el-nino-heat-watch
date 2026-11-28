@@ -221,6 +221,80 @@ function announcementCard(a, now, opts){
     '</article>';
 }
 
+/* ---------- weather mood ----------
+   Which scene shows: the one staff locked; else rain or thunderstorm from the current weather (if under 2 h old);
+   else night (6 PM to 5:30 AM); else cloudy; else extreme heat from Danger up; else clear and hot.
+   The weather only changes the look, never any number. */
+var SCENE_NAMES = { auto: 'Auto', 'clear-hot': 'Clear and hot', 'extreme-heat': 'Extreme heat', cloudy: 'Cloudy', rain: 'Rain', thunderstorm: 'Thunderstorm', night: 'Night' };
+function isNight(now){ var m = manilaParts(now).minutes; return m >= 18 * 60 || m < 5 * 60 + 30; }
+function sceneFor(state, level, now){
+  var s = (state.live && state.live.scene) || 'auto';
+  if (s !== 'auto') return s;
+  var w = state.weather, fresh = w && now !== undefined && now - w.at < 2 * 3600000 ? w.kind : null;
+  if (now === undefined) return level >= 3 ? 'extreme-heat' : 'clear-hot';
+  if (fresh === 'thunderstorm' || fresh === 'rain') return fresh;
+  if (isNight(now)) return 'night';
+  if (fresh === 'cloudy') return 'cloudy';
+  return level >= 3 ? 'extreme-heat' : 'clear-hot';
+}
+var SCENES_ALL = ['clear-hot', 'extreme-heat', 'cloudy', 'rain', 'thunderstorm', 'night'];
+function applyScene(el, scene){ SCENES_ALL.forEach(function(n){ el.classList.toggle('scene-' + n, n === scene); }); }
+
+/* One canvas draws the weather over the map: drifting cloud shadows, rain streaks, a rare lightning flash,
+   and warm lights in the town centres at night. It pauses when the page is hidden, and with Reduce motion
+   it draws one still frame. getScene() and getLights() are read every frame, so a change shows at once. */
+function startWeather(canvas, getScene, getLights){
+  if (!canvas || !canvas.getContext) return;
+  var ctx = canvas.getContext('2d'), drops = [], clouds = [], flashAt = 0, nextFlash = 0, last = 0, W = 0, H = 0;
+  /* layout size, not on-screen size: the stream's stage is scaled down to fit, and the canvas must not be stretched */
+  function size(){ var d = Math.min(2, window.devicePixelRatio || 1); W = canvas.clientWidth; H = canvas.clientHeight; canvas.width = W * d; canvas.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); }
+  function seed(){
+    drops = []; for (var i = 0; i < 220; i++) drops.push({ x: Math.random() * W, y: Math.random() * H, l: 10 + Math.random() * 14, v: 500 + Math.random() * 300 });
+    clouds = []; for (var j = 0; j < 7; j++) clouds.push({ x: Math.random() * W, y: Math.random() * H, r: 120 + Math.random() * 180 });
+  }
+  function frame(t){
+    var dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
+    if (canvas.clientWidth !== W || canvas.clientHeight !== H){ size(); seed(); }   // re-measure once the page has its real size
+    var sc = getScene(), still = lessMotion();
+    ctx.clearRect(0, 0, W, H);
+    if (sc === 'cloudy' || sc === 'rain' || sc === 'thunderstorm'){
+      clouds.forEach(function(c){
+        if (!still){ c.x += 8 * dt; if (c.x - c.r > W) c.x = -c.r; }
+        var g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, c.r);
+        g.addColorStop(0, sc === 'cloudy' ? 'rgba(10,20,16,.18)' : 'rgba(8,14,20,.22)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 6.3); ctx.fill();
+      });
+    }
+    if (sc === 'rain' || sc === 'thunderstorm'){
+      ctx.strokeStyle = 'rgba(190,215,235,.30)'; ctx.lineWidth = 1; ctx.beginPath();
+      drops.forEach(function(d){
+        if (!still){ d.y += d.v * dt; d.x -= d.v * dt * 0.21; if (d.y > H){ d.y = -d.l; d.x = Math.random() * W * 1.2; } }
+        ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - d.l * 0.21, d.y + d.l);
+      });
+      ctx.stroke();
+    }
+    if (sc === 'thunderstorm' && !still){
+      if (!nextFlash) nextFlash = t + 8000 + Math.random() * 12000;
+      if (t > nextFlash){ flashAt = t; nextFlash = t + 8000 + Math.random() * 12000; }   // never closer than 8 s
+      if (t - flashAt < 120){ ctx.fillStyle = 'rgba(230,240,255,.35)'; ctx.fillRect(0, 0, W, H); }
+    }
+    if (sc === 'night'){
+      (getLights() || []).forEach(function(p, i){
+        var a = still ? 0.8 : 0.65 + 0.25 * Math.sin(t / 1400 + i);
+        var g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], 26);
+        g.addColorStop(0, 'rgba(255,214,140,' + a + ')'); g.addColorStop(1, 'rgba(255,214,140,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p[0], p[1], 26, 0, 6.3); ctx.fill();
+      });
+    }
+    if (!still && !document.hidden) requestAnimationFrame(frame);
+  }
+  size(); seed();
+  addEventListener('resize', function(){ size(); seed(); });
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) requestAnimationFrame(frame); });
+  canvas.redraw = function(){ requestAnimationFrame(frame); };
+  requestAnimationFrame(frame);
+}
+
 /* ---------- motion helpers ---------- */
 function lessMotion(){ try { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return true; } }
 /* swaps a page's content with a soft cross-fade where the browser supports View Transitions */

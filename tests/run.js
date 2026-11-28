@@ -241,6 +241,21 @@ const liveChecks = (async function(){
   check('scene auto at Danger is extreme heat', LV.sceneFor({ live: { scene: 'auto' } }, 3) === 'extreme-heat');
   check('scene auto at Extreme Caution is clear and hot', LV.sceneFor({ live: { scene: 'auto' } }, 2) === 'clear-hot');
   check('a locked scene wins over auto', LV.sceneFor({ live: { scene: 'clear-hot' } }, 4) === 'clear-hot');
+  /* Phase 1.5: weather mood */
+  const N = function(h, m){ return M(2026, 11, 28, h, m || 0); };
+  check('night from 18:00', LV.isNight(N(19)) === true && LV.isNight(N(18, 0)) === true);
+  check('still night at 05:00, day at 05:30', LV.isNight(N(5)) === true && LV.isNight(N(5, 30)) === false);
+  check('day at 1:42 PM', LV.isNight(N(13, 42)) === false);
+  const wx = function(kind, ageH){ return { kind: kind, cloud: kind === 'clear' ? 10 : 90, at: N(13, 42) - (ageH || 0) * 3600000 }; };
+  const S = function(scene, weather){ return { live: { scene: scene }, weather: weather || null }; };
+  check('a locked scene beats the weather', LV.sceneFor(S('rain', wx('clear')), 0, N(13, 42)) === 'rain');
+  check('auto: thunderstorm weather at noon', LV.sceneFor(S('auto', wx('thunderstorm')), 3, N(12)) === 'thunderstorm');
+  check('auto: rain beats night', LV.sceneFor(S('auto', { kind: 'rain', cloud: 90, at: N(19, 50) }), 0, N(20)) === 'rain');
+  check('auto: clear evening is night', LV.sceneFor(S('auto', wx('clear')), 3, N(19)) === 'night');
+  check('auto: cloudy afternoon', LV.sceneFor(S('auto', wx('cloudy')), 1, N(13, 42)) === 'cloudy');
+  check('auto: weather older than 2 h is ignored', LV.sceneFor(S('auto', wx('rain', 3)), 3, N(13, 42)) === 'extreme-heat');
+  check('auto: Danger, clear, noon is extreme heat', LV.sceneFor(S('auto', wx('clear')), 3, N(12)) === 'extreme-heat');
+  check('auto: no weather at all falls back to time and heat', LV.sceneFor(S('auto', null), 1, N(12)) === 'clear-hot');
 
   /* shared cards (core.js) */
   const now = M(2026, 11, 28, 13, 42), T = ['05:00', '11:00', '17:00'];
@@ -381,7 +396,6 @@ const liveChecks = (async function(){
     check('announce.delete removes it', gone.ok && gone.state.announcements.length === 0);
     check('lifting a missing announcement is refused', !W.applyAction(s0, { type: 'announce.lift', id: 'nope' }, 'x', now).ok);
 
-    check('live.set refuses a Phase 2 scene', !W.applyAction(s0, { type: 'live.set', scene: 'rain' }, 'x', now).ok);
     check('live.set refuses 9 ticker lines', !W.applyAction(s0, { type: 'live.set', ticker: Array(9).fill('x') }, 'x', now).ok);
     check('live.set refuses an unknown spotlight town', !W.applyAction(s0, { type: 'live.set', spotlight: 'atlantis' }, 'x', now).ok);
     const lv = W.applyAction(s0, { type: 'live.set', scene: 'extreme-heat', widgets: { ticker: false }, breaking: { text: 'Heat advisory', family: 'hazard' } }, 'x', now);
@@ -392,6 +406,18 @@ const liveChecks = (async function(){
     check('settings.set refuses 25:00', !W.applyAction(s0, { type: 'settings.set', releaseTimes: ['25:00'] }, 'x', now).ok);
     check('settings.set refuses no release times', !W.applyAction(s0, { type: 'settings.set', releaseTimes: [] }, 'x', now).ok);
     check('an unknown action is refused', W.applyAction(s0, { type: 'nope' }, 'x', now).error === 'Unknown action');
+    const WX = await loadModule('worker/weather.js');
+    const om = function(code, cloud, rain){ return { current: { weather_code: code, cloud_cover: cloud, precipitation: rain, time: '2026-11-28T13:30' } }; };
+    check('weather: code 61 is rain', WX.weatherFrom(om(61, 90, 1.2), now).kind === 'rain');
+    check('weather: code 95 is thunderstorm', WX.weatherFrom(om(95, 100, 4), now).kind === 'thunderstorm');
+    check('weather: 85% cloud is cloudy', WX.weatherFrom(om(3, 85, 0), now).kind === 'cloudy');
+    check('weather: code 0, 10% cloud is clear', WX.weatherFrom(om(0, 10, 0), now).kind === 'clear');
+    check('weather: rain amount alone counts as rain', WX.weatherFrom(om(2, 60, 0.5), now).kind === 'rain');
+    check('weather: nonsense gives null', WX.weatherFrom({}, now) === null && WX.weatherFrom(null, now) === null && WX.weatherFrom({ current: { weather_code: 'x' } }, now) === null);
+    check('weather: keeps the time it was read', WX.weatherFrom(om(0, 10, 0), now).at === now);
+    check('scenes: rain can be locked now', W.applyAction(s0, { type: 'live.set', scene: 'rain' }, 'x', now).ok && W.applyAction(s0, { type: 'live.set', scene: 'night' }, 'x', now).ok);
+    check('scenes: snow is still refused', !W.applyAction(s0, { type: 'live.set', scene: 'snow' }, 'x', now).ok);
+    check('wrangler.toml checks the weather every 15 minutes', /crons = \["\*\/15 \* \* \* \*"\]/.test(read('wrangler.toml')));
 
     const three = { heat: { province: { readings: { '2026-11-27': { value: 40 }, '2026-11-28': { value: 44 }, '2026-11-29': { value: 45 } }, history: [] } } };
     const ro = W.rollover(Object.assign({}, s0, three), M(2026, 11, 28, 0, 1));

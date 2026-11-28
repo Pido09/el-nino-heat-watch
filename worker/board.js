@@ -35,6 +35,14 @@ export class Board {
       pair[1].send(msg(this.state, Date.now()));
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
+    if (path === '/weather'){
+      const w = (await request.json()).weather;
+      if (!w || !w.kind) return Response.json({ ok: false });
+      this.state = Object.assign({}, this.state, { weather: w });
+      await this.ctx.storage.put('state', this.state);
+      this.broadcast();
+      return Response.json({ ok: true });
+    }
     if (path === '/action'){
       const body = await request.json();
       const r = applyAction(this.state, body.action, body.who, Date.now());

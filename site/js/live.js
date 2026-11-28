@@ -9,12 +9,6 @@ function pageAnnouncements(list, now, perPage, everyMs){
   var pages = Math.ceil(list.length / perPage), p = Math.floor(now / everyMs) % pages;
   return list.slice(p * perPage, p * perPage + perPage);
 }
-/* the weather scene: the team's choice, or (on Auto) extreme heat from Danger up */
-function sceneFor(state, level){
-  var s = (state.live && state.live.scene) || 'auto';
-  if (s !== 'auto') return s;
-  return level >= 3 ? 'extreme-heat' : 'clear-hot';
-}
 
 var LIVE = { state: null, geo: null, last: {}, tickerText: '' };
 
@@ -31,9 +25,8 @@ function renderLive(){
   var now = serverNow(), hs = heatStatus(s, now), L = hs.level, W = s.live.widgets, stage = document.getElementById('stage');
   stage.style.setProperty('--heat', L.level ? L.fill : '#8FA699');
   stage.style.setProperty('--heat-ink', L.ink);
-  var scene = sceneFor(s, L.level);
-  stage.classList.toggle('scene-extreme-heat', scene === 'extreme-heat');
-  stage.classList.toggle('scene-clear-hot', scene === 'clear-hot');
+  var scene = sceneFor(s, L.level, now); LIVE.scene = scene;
+  applyScene(stage, scene);
 
   setRegion('office', esc(s.settings.office));
   setRegion('clock', esc(fmtDate(now)) + ' · ' + esc(fmtTime(now)));
@@ -107,6 +100,7 @@ function getGeo(){ loadGeo().then(function(g){ LIVE.geo = g; renderLive(); }, fu
 if (document.getElementById('stage')){
   fitStage(); addEventListener('resize', fitStage);
   getGeo();
+  startWeather(document.getElementById('wx'), function(){ return LIVE.scene; }, function(){ return mapLights('#map'); });
   connect({ live: true, onState: function(s){ LIVE.state = s; renderLive(); } });
   setInterval(renderLive, 1000);
 }

@@ -17,6 +17,10 @@ class_name = "Board"
 tag = "v1"
 new_sqlite_classes = ["Board"]
 
+# The weather look (cloudy, rain, thunderstorm) is checked every 15 minutes.
+[triggers]
+crons = ["*/15 * * * *"]
+
 [vars]
 # From Cloudflare Zero Trust > Access > your application (README step 3).
 ACCESS_TEAM = ""

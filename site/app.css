@@ -376,3 +376,20 @@ body.is-admin,body.is-public{background-color:var(--bg);background-image:radial-
 .map-svg .lift{animation:lift-up var(--d-camera) var(--ease-out) both}
 @keyframes lift-up{from{opacity:0;transform:translateY(10px)}}
 .pub-map .cam,.map-panel .cam{border-radius:inherit}
+
+/* ---------- weather mood ---------- */
+.wx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.map-panel .lb,.map-panel .legend,.map-panel .attrib,.pub-map .lb,.pub-map .attrib{z-index:3}
+/* each scene tints the page; heat colors are never used for weather (rain is cool grey-blue) */
+.stage,body.is-public{transition-property:background-color,filter;transition-duration:var(--d-scene);transition-timing-function:var(--ease-in-out)}
+.stage.scene-cloudy{filter:saturate(.88) brightness(.97)}
+.stage.scene-rain{filter:saturate(.8) brightness(.95) hue-rotate(-6deg)}
+.stage.scene-thunderstorm{filter:saturate(.72) brightness(.9) hue-rotate(-10deg)}
+.stage.scene-night{filter:brightness(.9) saturate(.9)}
+.stage.scene-rain::after,.stage.scene-thunderstorm::after{box-shadow:inset 0 0 180px rgba(40,70,100,.45)}
+.stage.scene-night::after{box-shadow:inset 0 0 200px rgba(0,0,0,.6)}
+html.scene-cloudy body.is-public{background-color:#07110D}
+html.scene-rain body.is-public,html.scene-thunderstorm body.is-public{background-color:#060E12}
+html.scene-night body.is-public{background-color:#030806}
+html.scene-rain .pub-map .map-svg,html.scene-thunderstorm .pub-map .map-svg{filter:saturate(.85) brightness(.96)}
+html.scene-night .pub-map .map-svg{filter:brightness(.85)}

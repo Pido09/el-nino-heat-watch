@@ -8,6 +8,7 @@
 
    All the data lives in one Durable Object, the Board (worker/board.js). */
 import { verifyAccess, getJwks } from './access.js';
+import { fetchWeather } from './weather.js';
 export { Board } from './board.js';
 
 const STATE_CACHE = 'https://cache/heat-watch/state';
@@ -35,6 +36,11 @@ export async function isAdmin(request, env){
 function board(env){ return env.BOARD.get(env.BOARD.idFromName('main')); }
 
 export default {
+  /* every 15 minutes (wrangler.toml [triggers]): the current weather over Daet, for the look of the map */
+  async scheduled(event, env, ctx){
+    const w = await fetchWeather(Date.now());
+    if (w) await board(env).fetch('https://board/weather', { method: 'POST', body: JSON.stringify({ weather: w }) });
+  },
   async fetch(request, env, ctx){
     const url = new URL(request.url), route = routeOf(request.method, url.pathname);
     if (route === 'state'){

@@ -55,6 +55,13 @@ function mapSVG(towns, neighbors, opts){
     others + '<g class="land">' + shapes + '</g>' + (opts.lift ? liftSVG(towns, opts.lift, pt) : '') + labels + '</svg>';
 }
 
+/* night lights: the centre of each town dot, relative to the container (skipped while zoomed in) */
+function mapLights(sel){
+  var box = document.querySelector(sel); if (!box || box.querySelector('.zoomed')) return [];
+  var r0 = box.getBoundingClientRect(), k = box.clientWidth / (r0.width || 1);   // back to layout pixels when the stage is scaled
+  return Array.prototype.map.call(box.querySelectorAll('.mk .dot'), function(d){ var r = d.getBoundingClientRect(); return [(r.left - r0.left + r.width / 2) * k, (r.top - r0.top + r.height / 2) * k]; });
+}
+
 /* ---------- the 3D camera ----------
    The chosen town is drawn again above the map: 6 copies stepped upward make its side walls, then a lit top.
    With the map plane tilted back (CSS rotateX), that reads as a raised tile. */

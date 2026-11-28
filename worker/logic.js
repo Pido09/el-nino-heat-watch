@@ -7,7 +7,7 @@ export const TOWN_IDS = ['basud', 'capalonga', 'daet', 'jose-panganiban', 'labo'
 export const KINDS = ['class', 'work', 'water', 'power', 'cooling', 'health', 'general'];
 const LEVELS = ['kinder', 'elementary', 'jhs', 'shs', 'college', 'all'];
 const SCHOOLS = ['public', 'private', 'both'];
-const SCENES = ['auto', 'clear-hot', 'extreme-heat'];
+const SCENES = ['auto', 'clear-hot', 'extreme-heat', 'cloudy', 'rain', 'thunderstorm', 'night'];
 const WIDGETS = ['heat', 'next', 'clock', 'ticker', 'announcements', 'bug', 'breaking'];
 const DAY = 86400000, HISTORY_DAYS = 60, ALL_CLEAR_MS = 12 * 3600000;
 

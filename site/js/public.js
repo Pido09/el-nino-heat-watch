@@ -33,7 +33,7 @@ function homePage(s, now){
     '<div class="pub-grid"><section class="pn heat-card">' + heatCard(s, now, { tips: true }) + nextLine(s, now) + '</section>' +
     '<section class="pn map-box pub-map" aria-labelledby="map-h"><h2 class="lb" id="map-h">Tap your town</h2><div class="map-slot" id="map">' +
       (PUB.geo ? camHTML(mapSVG(PUB.geo.towns, PUB.geo.neighbors, { heatLevel: L.level, spotlight: PUB.from || null, lift: PUB.from || null, marked: marked, labels: 'short', interactive: true })) : '') +
-      '</div><div class="attrib">Boundaries: NAMRIA / PSA</div></section></div>' +
+      '</div><canvas class="wx" id="wx" aria-hidden="true"></canvas><div class="attrib">Boundaries: NAMRIA / PSA</div></section></div>' +
     '<section class="pn"><h2 class="lb">Towns</h2><ul class="town-list">' + TOWNS.map(function(t){
       var n = counts[t.id];
       return '<li><a href="#town/' + t.id + '"><span>' + esc(t.name) + '</span>' + (n ? '<span class="count">' + plural(n, 'announcement', 'announcements') + '</span>' : '<span class="none">No announcements</span>') + '</a></li>';
@@ -54,7 +54,8 @@ function renderPub(force){
   var now = serverNow(), r = route(location.hash), changedPage = !PUB.route || PUB.route.page !== r.page || PUB.route.id !== r.id;
   var html = r.page === 'town' ? townPage(s, now, r.id) : homePage(s, now);
   document.getElementById('onair').hidden = !s.live.onAir;
-  if (html !== PUB.last || force){ var v = document.getElementById('view'); v.innerHTML = html; PUB.last = html; if (!PUB.drawnOnce && s){ PUB.drawnOnce = true; staggerIn(v); } }
+  PUB.scene = sceneFor(s, heatStatus(s, now).level.level, now); applyScene(document.documentElement, PUB.scene);
+  if (html !== PUB.last || force){ var v = document.getElementById('view'); v.innerHTML = html; PUB.last = html; startWeather(document.getElementById('wx'), function(){ return PUB.scene; }, function(){ return mapLights('.pub-map'); }); if (!PUB.drawnOnce && s){ PUB.drawnOnce = true; staggerIn(v); } }
   placeCamera(r, changedPage);
   if (changedPage){
     PUB.from = r.page === 'town' ? r.id : null;
