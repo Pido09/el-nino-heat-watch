@@ -4,7 +4,8 @@
    under the field. Deleting gives 6 seconds to Undo instead of an "Are you sure?". */
 
 /* ---------- turning a form into a save (plain, so tests can check it) ---------- */
-function manilaISO(date, time){ return date && time ? date + 'T' + time + ':00+08:00' : ''; }
+/* both empty → '' (not set); only one filled → 'invalid' so the server explains instead of silently dropping it */
+function manilaISO(date, time){ return date && time ? date + 'T' + time + ':00+08:00' : date || time ? 'invalid' : ''; }
 function formToAction(kind, f, now){
   now = now || serverNow();
   if (kind === 'heat'){

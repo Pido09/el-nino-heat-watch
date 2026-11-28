@@ -292,6 +292,71 @@ README.md                            plain-English setup and updating
 
 The user hasn't given a go-live date yet. Phase 1 is sized to ship first.
 
+## Phase 1.5: 3D town zoom, easier editing, weather mood (added 2026-11-28)
+
+The user asked for these after seeing Phase 1. They come before Phase 2.
+
+### 3D zoom into a town
+- **On the public site:** tapping or clicking a town (or pressing Enter on it) plays a camera move:
+  - the map plane tilts back (CSS `perspective` with `rotateX` about 35–45°);
+  - the camera glides to the town's centre and scales up to fit it;
+  - the chosen town lifts off the plane as a raised tile: a copy of its shape drawn above the map, with a stacked-shadow edge for the side walls, a soft drop shadow and a light top edge;
+  - the other towns dim to about 35%;
+  - the town's details slide in beside it on wide screens, or below it on phones.
+- **Going back:** Back, Escape or "All towns" reverses the move. The link stays `#town/<id>`, so links and the Back button work as before.
+- **On the stream:** changing the spotlight town in the control panel plays the same glide, with no tilt beyond 30° so labels stay readable.
+- **Built with the browser's own 3D** (CSS transforms on the existing SVG), not a 3D engine. It's light on phones and OBS and keeps the approved look. three.js was considered and set aside: about 600 KB more, and a rebuilt map.
+- **Motion:** about 700 ms in and 450 ms out, eased. The move can be interrupted: a new tap retargets it.
+- **Reduce motion:** no tilt and no glide; the town page simply opens.
+
+### Easier editing in the control panel
+- **Templates** on New announcement, which prefill the form:
+  - "Class suspension: heat, afternoon, the Governor";
+  - "Class suspension: whole day";
+  - "Work suspension";
+  - "Water interruption";
+  - "Power interruption (CANORECO)";
+  - "Cooling or water refill station".
+- **Live preview:** the announcement card, exactly as the stream and the public site draw it, updates as staff type.
+- **Picking towns:** a mini map to tap towns on, as well as the checkboxes, plus "All towns" and "Clear".
+- **Time shortcuts:** Now, This afternoon (12:00 NN), Tomorrow, Until 5 PM, Until end of day.
+- **Duplicate** a past announcement.
+- **Heat entry:**
+  - a large number field with −1 and +1 buttons;
+  - a "Same as yesterday" button;
+  - the level chip previews the value as staff type.
+- **Saving:**
+  - a Save bar that stays on screen;
+  - a warning when leaving a form with unsaved changes;
+  - drafts kept in the browser (localStorage), so a reload doesn't lose them.
+
+### Weather mood (decided by the user: automatic, staff can override)
+- **Scenes:**
+  - Clear and hot;
+  - Extreme heat;
+  - Cloudy: slow cloud shadows over the towns;
+  - Rain: fine streaks and a cooler grade;
+  - Thunderstorm: rain plus at most one lightning flash every 8 s, never strobing;
+  - Night: a darker map with small lights at the town centres.
+- **Auto** picks the scene in this order:
+  1. a scene staff have locked;
+  2. thunderstorm or rain, from current conditions;
+  3. night (Manila time, 18:00 to 05:30);
+  4. cloudy;
+  5. extreme heat at level 3 and up;
+  6. clear and hot.
+- **Where current conditions come from:** Open-Meteo's free forecast API, current weather for Daet (14.11, 122.95): `weather_code`, `cloud_cover` and `precipitation`.
+  - The Worker fetches it every 15 minutes (a cron trigger) and stores it on the Board.
+  - It drives **the look only**. It's never shown as a number or as an official condition.
+  - If the fetch fails, the scene falls back to time and heat level.
+  - Credit: "Weather look: Open-Meteo" in small print on the public site.
+- **Not only the map:** the stream and the public site both change their page background tone and glow with the scene. The public site keeps light and dark themes; the scene only tints them.
+- **Restraint:**
+  - weather layers sit behind all text;
+  - they're drawn on one canvas and pause when the tab is hidden;
+  - Reduce motion turns them into still versions;
+  - heat colors still mean heat only (rain is shown in cool greys and blues, never with the heat colors).
+
 ## Left to the builder
 
 - Exactly how the PAGASA page is read, as long as it's tested against saved copies and fails loudly.

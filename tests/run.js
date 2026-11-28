@@ -52,6 +52,8 @@ check('town boundaries: 12 towns', exists('site/data/towns.geojson') && JSON.par
 check('neighbouring provinces file is present', exists('site/data/neighbors.geojson'));
 check('logo is present', exists('site/assets/pio-logo.webp'));
 check('app.css lets [hidden] win over display rules (so toasts really hide)', /\[hidden\]\s*\{\s*display:\s*none\s*!important/.test(exists('site/app.css') ? read('site/app.css') : ''));
+check('stream: the announcement column clips instead of covering the ticker', /.ann-col{[^}]*overflow:hidden/.test(read('site/app.css')));
+check('stream: announcements keep rotating with Reduce motion on (rotation is content, not decoration)', read('site/js/live.js').indexOf('lessMotion() ? 0') < 0);
 
 /* Manila time helper for the tests: Manila is UTC+8 all year (no daylight saving). */
 function M(y, mo, d, h, mi){ return Date.UTC(y, mo - 1, d, h - 8, mi || 0); }
@@ -166,6 +168,21 @@ const liveChecks = (async function(){
   check('public pages load the state right away', got7.length === 1 && got7[0].rev === 9);
   pub.advance(60000); await tick(); await tick();
   check('public pages check again after 60 s', got7.length === 2, got7.length);
+
+  /* a connection that goes quiet without closing (Wi-Fi drop, NAT timeout) is noticed */
+  const quiet = fakeNet(), C8 = loadBrowser(['core.js'], quiet.env);
+  C8.connect({ live: true, onState: function(){} });
+  quiet.sockets[0].onopen();
+  quiet.advance(30000);
+  check('a ping is sent every 30 s', quiet.sockets[0].sent.indexOf('ping') >= 0);
+  quiet.advance(10000);
+  check('no pong 10 s after a ping → polling starts', quiet.fetches.length === 0 ? false : true, quiet.fetches);
+  quiet.advance(1000);
+  check('no pong 10 s after a ping → it reconnects', quiet.sockets.length === 2, quiet.sockets.length);
+  const ok = fakeNet(), C9 = loadBrowser(['core.js'], ok.env);
+  C9.connect({ live: true, onState: function(){} });
+  ok.sockets[0].onopen(); ok.advance(30000); ok.sockets[0].onmessage({ data: 'pong' }); ok.advance(15000);
+  check('a pong keeps the connection', ok.sockets.length === 1, ok.sockets.length);
 })().catch(function(e){ check('live link checks ran', false, e.stack); });
 
 /* ---------- 7. the map (map.js) ---------- */
@@ -211,6 +228,13 @@ const liveChecks = (async function(){
   const stale = LV.heatCard(Object.assign({}, st, { heat: { province: { readings: { '2026-11-28': { value: 44, releasedAt: M(2026, 11, 27, 17, 0) } }, history: [] } } }), now);
   check('heat card: waiting for PAGASA', stale.indexOf('Waiting for PAGASA’s 11:00 AM release') > 0 && stale.indexOf('stale') > 0, stale);
   check('heat card: no reading yet', LV.heatCard(Object.assign({}, st, { heat: { province: { readings: {}, history: [] } } }), now).indexOf('No reading yet') > 0);
+  const tmr = LV.heatCard(Object.assign({}, st, { heat: { province: { readings: { '2026-11-28': st.heat.province.readings['2026-11-28'], '2026-11-29': { value: 45, kind: 'forecast', releasedAt: M(2026, 11, 28, 17, 0) } }, history: [] } } }), now);
+  check('heat card: shows tomorrow’s forecast when entered', tmr.indexOf('Tomorrow') > 0 && tmr.indexOf('45°C') > 0 && tmr.indexOf('Danger') > 0, tmr);
+  const carried = { heat: { province: { readings: {}, history: [{ date: '2026-11-27', value: 41, releasedAt: M(2026, 11, 27, 17, 0), source: 'PAGASA · Daet station · applies province-wide' }] } }, settings: { releaseTimes: T, tips: {} }, announcements: [] };
+  const hsC = LV.heatStatus(carried, now);
+  check('heatStatus: with no reading today, the last one is carried over', hsC.today === null && hsC.shown && hsC.shown.value === 41 && hsC.waiting === '11:00 AM', hsC);
+  const cc = LV.heatCard(carried, now);
+  check('heat card: the number never vanishes (yesterday shown muted, dated)', cc.indexOf('41') > 0 && cc.indexOf('stale') > 0 && cc.indexOf('As of Fri, Nov 27, 5:00 PM') > 0, cc);
   const cls = { id: 'a1', kind: 'class', title: 'No classes <b>today</b>', towns: ['daet', 'labo'], start: now - HOUR, end: null, part: 'pm', declaredBy: 'the Governor', reason: 'heat', levels: ['kinder', 'jhs'], schools: 'both', shiftModular: true, sourceUrl: 'https://facebook.com/x' };
   const ac = LV.announcementCard(cls, now, { level: LV.heatLevel(44) });
   check('announcement card: class details', ac.indexOf('Class suspension') > 0 && ac.indexOf('In effect') > 0 && ac.indexOf('Kinder, Junior High') > 0 && ac.indexOf('public and private') > 0 && ac.indexOf('Daet, Labo') > 0 && ac.indexOf('Shift to modular learning') > 0 && ac.indexOf('Declared by the Governor') > 0, ac);
@@ -240,6 +264,9 @@ const liveChecks = (async function(){
   const w = AD.formToAction('announce', Object.assign({}, base, { kind: 'water' }), now);
   check('announcement form: not a class → no class fields', !('levels' in w) && !('schools' in w) && !('shiftModular' in w) && !('part' in w), w);
   check('announcement form: editing keeps the id', AD.formToAction('announce', Object.assign({}, base, { id: 'a1' }), now).id === 'a1');
+  check('announcement form: an end date without a time is not silently dropped', AD.formToAction('announce', Object.assign({}, base, { endDate: '2026-11-28', endTime: '' }), now).end === 'invalid');
+  check('announcement form: an end time without a date is not silently dropped', AD.formToAction('announce', Object.assign({}, base, { endDate: '', endTime: '17:00' }), now).end === 'invalid');
+  check('heat form: a release date without a time is flagged', AD.formToAction('heat', { value: '44', validFor: 'today', kind: 'forecast', releasedDate: '2026-11-28', releasedTime: '' }, now).releasedAt === 'invalid');
 })();
 
 /* ---------- 10. the public site (public.js) ---------- */
@@ -283,6 +310,7 @@ const liveChecks = (async function(){
     let hs = s0;
     for (let i = 0; i < 61; i++){ const t = now + i * 86400000; hs = W.applyAction(hs, heat({ validFor: W.dateKey(t), releasedAt: new Date(t - 60000).toISOString() }), 'x', t).state; }
     check('history keeps the last 60 dates', hs.heat.province.history.length === 60 && hs.heat.province.history[0].date === W.dateKey(now + 86400000), hs.heat.province.history[0]);
+    check('history entries keep the release time and source (so the number can be carried over)', r1.state.heat.province.history[0].releasedAt === M(2026, 11, 28, 11, 5) && r1.state.heat.province.history[0].source === 'PAGASA · Daet station · applies province-wide', r1.state.heat.province.history[0]);
 
     const ann = function(o){ return Object.assign({ type: 'announce.save', kind: 'class', title: 'No face-to-face classes this afternoon', towns: ['daet', 'labo'], start: new Date(now).toISOString(), end: '', part: 'pm', declaredBy: 'the Governor', reason: 'heat', levels: ['kinder', 'elementary', 'jhs'], schools: 'both', shiftModular: true }, o); };
     const noTowns = W.applyAction(s0, ann({ towns: [] }), 'x', now);
@@ -293,6 +321,12 @@ const liveChecks = (async function(){
     check('a class suspension without levels is refused', !W.applyAction(s0, ann({ levels: [] }), 'x', now).ok);
     check('a class suspension without schools is refused', !W.applyAction(s0, ann({ schools: '' }), 'x', now).ok);
     check('a source link must be https', !W.applyAction(s0, ann({ sourceUrl: 'http://x' }), 'x', now).ok && W.applyAction(s0, ann({ sourceUrl: 'https://facebook.com/pio' }), 'x', now).ok);
+    const endBad = W.applyAction(s0, ann({ end: 'invalid' }), 'x', now);
+    check('a half-entered end time is refused with a clear message', !endBad.ok && endBad.field === 'end' && endBad.error === 'Enter a valid end time, or leave it empty.', endBad);
+    check('barangays over 120 characters are refused', W.applyAction(s0, ann({ barangays: 'x'.repeat(121) }), 'x', now).field === 'barangays');
+    check('extra help over 120 characters is refused', W.applyAction(s0, ann({ help: 'x'.repeat(121) }), 'x', now).field === 'help');
+    check('declared by over 120 characters is refused', W.applyAction(s0, ann({ declaredBy: 'x'.repeat(121) }), 'x', now).field === 'declaredBy');
+    check('details over 2000 characters are refused', W.applyAction(s0, ann({ details: 'x'.repeat(2001) }), 'x', now).field === 'details');
     check('an empty or very long title is refused', !W.applyAction(s0, ann({ title: '' }), 'x', now).ok && !W.applyAction(s0, ann({ title: 'x'.repeat(91) }), 'x', now).ok);
     check('an unknown type is refused', !W.applyAction(s0, ann({ kind: 'party' }), 'x', now).ok);
     const saved = W.applyAction(s0, ann(), 'x', now);
@@ -369,6 +403,9 @@ const liveChecks = (async function(){
     check('isAdmin: dev flag "yes" → dev@localhost', await WK.isAdmin(req(), { ALLOW_DEV_ADMIN: 'yes' }) === 'dev@localhost');
     check('isAdmin: dev flag "true" does not count', await WK.isAdmin(req(), { ALLOW_DEV_ADMIN: 'true' }) === null);
     check('isAdmin: a token with Access not set up → refused', await WK.isAdmin(req({ 'Cf-Access-Jwt-Assertion': good }), { ACCESS_TEAM: '', ACCESS_AUD: '' }) === null);
+    const formPost = new Request('http://x/api/admin/action', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '{"type":"live.set","breaking":{"text":"x","family":"hazard"}}' });
+    const res415 = await WK.default.fetch(formPost, { ALLOW_DEV_ADMIN: 'yes' }, { waitUntil(){} });
+    check('a change sent as a plain form (cross-site trick) is refused before anything else', res415.status === 415, res415.status);
   } catch (e) { check('async checks ran without crashing', false, e.stack); }
   if (fail){ console.log(pass + ' passed, ' + fail + ' failed:\n  ' + fails.join('\n  ')); process.exit(1); }
   console.log(pass + ' passed');

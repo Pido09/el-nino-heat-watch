@@ -76,9 +76,13 @@ function heatStatus(state, now){
   var r = (state.heat && state.heat.province && state.heat.province.readings) || {};
   var times = (state.settings && state.settings.releaseTimes) || ['05:00', '11:00', '17:00'];
   var today = r[dateKey(now)] || null, tomorrow = r[dateKey(now + 86400000)] || null;
+  /* with no reading for today the last one stays on screen (muted, dated), so the number never vanishes */
+  var hist = (state.heat && state.heat.province && state.heat.province.history) || [], prev = null;
+  for (var i = hist.length - 1; i >= 0 && !prev; i--) if (hist[i].date < dateKey(now) && hist[i].releasedAt) prev = hist[i];
+  var shown = today || prev;
   var last = lastRelease(now, times), passedToday = dateKey(last) === dateKey(now);
   var waiting = passedToday && last > (today ? today.releasedAt : 0) ? fmtTime(last) : false;
-  return { today: today, tomorrow: tomorrow, level: heatLevel(today ? today.value : null), waiting: waiting, next: nextRelease(now, times) };
+  return { today: today, tomorrow: tomorrow, shown: shown, level: heatLevel(shown ? shown.value : null), waiting: waiting, next: nextRelease(now, times) };
 }
 
 /* ---------- announcements ----------
@@ -116,7 +120,7 @@ function connect(opts){
       fetch('/api/state', { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; }).then(got, function(){});
     } catch (e) {}
   }
-  function startPolling(){ if (!pollTimer) pollTimer = setInterval(poll, pollMs); }
+  function startPolling(){ if (!pollTimer){ pollTimer = setInterval(poll, pollMs); if (opts.live) poll(); } }   // the stream catches up at once, then every 5 s
   function stopPolling(){ if (pollTimer){ clearInterval(pollTimer); pollTimer = null; } }
   if (!opts.live){
     poll(); startPolling();
@@ -127,13 +131,17 @@ function connect(opts){
     var ws;
     try { ws = new WebSocket((location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/api/live'); }
     catch (e) { return retry(); }
-    ws.onopen = function(){ tries = 0; stopPolling(); pingTimer = setInterval(function(){ try { ws.send('ping'); } catch (e) {} }, 30000); };
+    var answered = true, watch = null;
+    /* a connection can go quiet without closing (Wi-Fi drop, router timeout): if no answer comes 10 s after a ping, start over */
+    function giveUp(){ clearInterval(pingTimer); clearTimeout(watch); ws.onclose = ws.onmessage = null; try { ws.close(); } catch (e) {} retry(); }
+    ws.onopen = function(){ tries = 0; stopPolling(); pingTimer = setInterval(function(){ answered = false; try { ws.send('ping'); } catch (e) {} clearTimeout(watch); watch = setTimeout(function(){ if (!answered) giveUp(); }, 10000); }, 30000); };
     ws.onmessage = function(e){
+      answered = true;
       if (e.data === 'pong') return;
       var m; try { m = JSON.parse(e.data); } catch (x) { return; }
       if (m && m.t === 'state') got(m.s);
     };
-    ws.onclose = function(){ clearInterval(pingTimer); retry(); };
+    ws.onclose = function(){ clearInterval(pingTimer); clearTimeout(watch); retry(); };
     ws.onerror = function(){};
   }
   function retry(){
@@ -179,16 +187,17 @@ function whenText(a){
 /* The heat reading card. opts.compact draws the small copy used on town pages. */
 function heatCard(state, now, opts){
   opts = opts || {};
-  var hs = heatStatus(state, now), r = hs.today, L = hs.level, tips = ((state.settings || {}).tips || {})[L.level] || [];
+  var hs = heatStatus(state, now), r = hs.shown, L = hs.level, tips = ((state.settings || {}).tips || {})[L.level] || [];
   var scale = '<div class="scale" aria-hidden="true">' + [1, 2, 3, 4].map(function(n){ return '<i' + (n === L.level ? ' class="on"' : '') + '></i>'; }).join('') + '</div>' +
     '<div class="scale-l" aria-hidden="true"><span>Caution</span><span>Ext. caution</span><span>Danger</span><span>Ext. danger</span></div>';
-  var big = r ? '<div class="big num' + (hs.waiting ? ' stale' : '') + '">' + r.value + '<small>°C</small></div>' : '<div class="big num none">--<small>°C</small></div>';
+  var big = r ? '<div class="big num' + (hs.waiting || !hs.today ? ' stale' : '') + '">' + r.value + '<small>°C</small></div>' : '<div class="big num none">--<small>°C</small></div>';
   var src = r ? esc(r.source || (state.settings || {}).station || '') + '<br>As of ' + (dateKey(r.releasedAt) === dateKey(now) ? '' : fmtDate(r.releasedAt) + ', ') + fmtTime(r.releasedAt) : 'PAGASA hasn’t been entered for today yet.';
   return '<div class="lb">Heat index today</div>' + big +
     '<div class="lvl" style="--heat:' + L.fill + ';--heat-ink:' + L.ink + '">' + (L.level ? '<span class="n">' + L.level + '</span>' : '') + esc(L.name) + '</div>' +
     (opts.compact ? '' : scale) +
     (hs.waiting ? '<p class="wait">Waiting for PAGASA’s ' + hs.waiting + ' release</p>' : '') +
     '<p class="src">' + src + '</p>' +
+    (hs.tomorrow ? '<p class="tmr num">Tomorrow: <b>' + hs.tomorrow.value + '°C</b> · ' + esc(heatLevel(hs.tomorrow.value).name) + ' (' + esc(hs.tomorrow.kind || 'forecast') + ')</p>' : '') +
     (opts.tips && tips.length ? '<ul class="tips">' + tips.map(function(t){ return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '');
 }
 

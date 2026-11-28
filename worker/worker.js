@@ -49,6 +49,8 @@ export default {
       if (request.headers.get('Upgrade') !== 'websocket') return json({ error: 'WebSocket only' }, 426);
       return board(env).fetch('https://board/live', request);
     }
+    /* changes must be real JSON: a plain web form on another site can't send that, so it can't act for a signed-in staff member */
+    if (route === 'action' && (request.headers.get('Content-Type') || '').toLowerCase().indexOf('application/json') !== 0) return json({ ok: false, error: 'Send JSON' }, 415);
     if (route === 'action' || route === 'whoami'){
       const who = await isAdmin(request, env);
       if (!who) return json({ error: 'Please sign in through Cloudflare Access.' }, 403);

@@ -133,13 +133,16 @@ body.is-live{background:#000;overflow:hidden;height:100vh}
 .stage .card .tag .ic{width:16px;height:16px}
 .stage .card h3{font-size:30px;font-weight:800;line-height:1.15;margin-top:12px;letter-spacing:-.01em}
 .stage .card .rows{margin-top:14px;display:flex;flex-direction:column;gap:8px;font-size:20px;color:var(--ink-2);line-height:1.35}
-.stage .card .rows span{display:flex;gap:10px;align-items:baseline}
+.stage .card .rows span{gap:10px}
+.stage .card .rows .ic{display:inline-block;margin-right:10px}
 .stage .card .rows .ic{width:18px;height:18px;position:relative;top:3px;color:var(--decide-ink)}
 .stage .card.ok .rows .ic{color:var(--ok)}
 .stage .card .rows b{color:var(--ink);font-weight:700}
 .mini{font-style:normal;background:var(--heat);color:var(--heat-ink);padding:2px 8px;border-radius:6px;font-weight:800}
 .stage .card .who{margin-top:16px;padding-top:14px;border-top:1px solid rgba(55,138,221,.35);font-size:17px;color:var(--decide-ink)}
 .stage .card.ok .who{border-top-color:rgba(91,208,119,.35);color:var(--ink-2)}
+.ann-col{overflow:hidden}
+.stage .card .rows span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ann-col .pages{font-size:16px;font-weight:600;color:var(--muted);text-align:right}
 .ann-col.off{display:flex}
 

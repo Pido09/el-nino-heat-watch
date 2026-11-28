@@ -65,7 +65,7 @@ const ACTIONS = {
     if (rel > now + 5 * 60000) return no('releasedAt', 'The release time can’t be in the future.');
     const p = s.heat.province;
     p.readings[a.validFor] = { value: v, validFor: a.validFor, kind: a.kind, releasedAt: rel, source: s.settings.station, by: who, at: now };
-    p.history = p.history.filter(function(h){ return h.date !== a.validFor; }).concat([{ date: a.validFor, value: v }])
+    p.history = p.history.filter(function(h){ return h.date !== a.validFor; }).concat([{ date: a.validFor, value: v, releasedAt: rel, source: s.settings.station }])
       .sort(function(x, y){ return x.date < y.date ? -1 : 1; }).slice(-HISTORY_DAYS);
   },
   'announce.save': function(s, a, who, now){
@@ -82,6 +82,8 @@ const ACTIONS = {
     if (!start || isNaN(start)) return no('start', 'Enter when it starts.');
     if (Number.isNaN(end)) return no('end', 'Enter a valid end time, or leave it empty.');
     if (end !== null && end <= start) return no('end', 'The end time must be after the start time.');
+    const caps = { barangays: 120, help: 120, declaredBy: 120, details: 2000 }, capLabel = { barangays: 'Barangays', help: 'Extra help', declaredBy: 'Declared by', details: 'Details' };
+    for (const k in caps) if (text(a[k]).length > caps[k]) return no(k, capLabel[k] + ': keep it to ' + caps[k] + ' characters.');
     const src = text(a.sourceUrl);
     if (src && !/^https:\/\/\S+$/.test(src)) return no('sourceUrl', 'The source link must start with https://');
     const out = { id: a.id || 'a' + now.toString(36) + (s.rev || 0).toString(36), kind: a.kind, title: title, towns: towns, barangays: text(a.barangays),

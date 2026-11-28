@@ -46,7 +46,7 @@ function renderLive(){
 
   var active = activeAnnouncements(s, now), marked = {};
   active.forEach(function(a){ if (announcementStatus(a, now) === 'in-effect') (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns).forEach(function(id){ marked[id] = true; }); });
-  var shown = pageAnnouncements(active, lessMotion() ? 0 : now, 2, 8000);
+  var shown = pageAnnouncements(active, now, 2, 8000)   /* keeps turning with Reduce motion too: it changes content, it is not decoration */;
   setRegion('ann', shown.length ? shown.map(function(a){ return announcementCard(a, now, { level: L }); }).join('') +
     (active.length > 2 ? '<div class="pages num">' + active.length + ' announcements</div>' : '') : '');
   show('ann', W.announcements && shown.length > 0);

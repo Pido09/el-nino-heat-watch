@@ -1,0 +1,41 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "plus jakarta sans",
+        "createdAt": "2026-11-28T14:29:39.227Z",
+        "reason": "user confirmed: asked to replace the font, approved Plus Jakarta Sans in the locked design (spec Look and feel)"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "site/live.html"
+        ],
+        "createdAt": "2026-11-28T14:29:39.654Z",
+        "reason": "spec: the stream ticker is a requested broadcast lower-third (Phase 1 plan Task 8), static under Reduce motion; admin/public pages share app.css but show no marquee"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "site/admin.html"
+        ],
+        "createdAt": "2026-11-28T14:29:40.099Z",
+        "reason": "spec: the stream ticker is a requested broadcast lower-third (Phase 1 plan Task 8), static under Reduce motion; admin/public pages share app.css but show no marquee"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "site/index.html"
+        ],
+        "createdAt": "2026-11-28T14:29:40.548Z",
+        "reason": "spec: the stream ticker is a requested broadcast lower-third (Phase 1 plan Task 8), static under Reduce motion; admin/public pages share app.css but show no marquee"
+      }
+    ]
+  }
+}
