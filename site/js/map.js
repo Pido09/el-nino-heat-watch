@@ -1,1 +1,65 @@
-/* Heat Watch · map.js */
+/* Heat Watch · map.js · the map of Camarines Norte, drawn as plain SVG from site/data/*.geojson.
+   Same drawing as the approved mockup (docs/mockups/live.html): the 12 towns in PIO green with light borders,
+   Quezon and Camarines Sur greyed out around them, the sea dark, and the heat level as a glow (CSS: .land, --heat).
+   No map library and no map tiles: nothing is loaded from outside. */
+
+var MAP_W = 1000, MAP_H = 760, MAP_PAD = 30, MAP_K = Math.cos(14.1 * Math.PI / 180);
+/* label nudges where the eastern towns crowd together (in map units) */
+var MAP_NUDGE = { daet: [8, 6], talisay: [-6, -14], vinzons: [-20, -16], mercedes: [14, 18], 'san-lorenzo-ruiz': [0, 10], basud: [6, 6], 'san-vicente': [-8, 0] };
+var MAP_SHORT = { 'san-lorenzo-ruiz': 'S. L. Ruiz', 'jose-panganiban': 'J. Panganiban' };
+var MAP_TEXT = [['CAMARINES SUR', 122.88, 13.84, 'ol'], ['QUEZON', 122.28, 14.02, 'ol'], ['Philippine Sea', 122.75, 14.42, 'sl']];
+
+function mapPolys(f){ return f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates; }
+/* fits the towns into the picture; returns lon/lat → x/y */
+function mapProjector(towns){
+  var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+  towns.features.forEach(function(f){ mapPolys(f).forEach(function(p){ p[0].forEach(function(c){
+    var x = c[0] * MAP_K; if (x < minX) minX = x; if (x > maxX) maxX = x; if (c[1] < minY) minY = c[1]; if (c[1] > maxY) maxY = c[1]; }); }); });
+  var s = Math.min((MAP_W - 2 * MAP_PAD) / (maxX - minX), (MAP_H - 2 * MAP_PAD) / (maxY - minY));
+  var ox = (MAP_W - (maxX - minX) * s) / 2, oy = (MAP_H - (maxY - minY) * s) / 2;
+  return function(c){ return [ox + (c[0] * MAP_K - minX) * s, oy + (maxY - c[1]) * s]; };
+}
+function mapPath(polys, pt){
+  var d = '';
+  polys.forEach(function(p){ p.forEach(function(ring){ d += 'M' + ring.map(function(c){ var q = pt(c); return q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join('L') + 'Z'; }); });
+  return d;
+}
+function mapCentroid(ring){
+  var a = 0, cx = 0, cy = 0;
+  for (var i = 0, j = ring.length - 1; i < ring.length; j = i++){ var c = ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1]; a += c; cx += (ring[j][0] + ring[i][0]) * c; cy += (ring[j][1] + ring[i][1]) * c; }
+  a /= 2; return [cx / (6 * a), cy / (6 * a)];
+}
+function mapArea(ring){ var a = 0; for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) a += (ring[j][0] + ring[i][0]) * (ring[j][1] - ring[i][1]); return Math.abs(a / 2); }
+
+/* opts: { heatLevel 0..4, spotlight townId|null, marked {townId:true}, labels 'full'|'short', interactive bool } */
+function mapSVG(towns, neighbors, opts){
+  opts = opts || {}; var pt = mapProjector(towns), marked = opts.marked || {};
+  var others = '', shapes = '', labels = '';
+  ((neighbors && neighbors.features) || []).forEach(function(f){ others += '<path class="other" d="' + mapPath(mapPolys(f), pt) + '"/>'; });
+  MAP_TEXT.forEach(function(t){ var q = pt([t[1], t[2]]); others += '<text class="' + t[3] + '" x="' + q[0].toFixed(1) + '" y="' + q[1].toFixed(1) + '">' + esc(t[0]) + '</text>'; });
+  towns.features.forEach(function(f){
+    var town = null; for (var i = 0; i < TOWNS.length; i++) if (TOWNS[i].psgc === f.properties.adm3_psgc) town = TOWNS[i];
+    if (!town) return;
+    var polys = mapPolys(f), big = polys[0][0];
+    polys.forEach(function(p){ if (mapArea(p[0]) > mapArea(big)) big = p[0]; });
+    var hot = opts.spotlight === town.id, name = esc(town.name);
+    shapes += '<path class="town' + (hot ? ' spot' : '') + '" data-town="' + town.id + '" d="' + mapPath(polys, pt) + '"' +
+      (opts.interactive ? ' tabindex="0" role="button" aria-label="' + name + ': open town page"' : '') + '><title>' + name + '</title></path>';
+    var c = pt(mapCentroid(big)), n = MAP_NUDGE[town.id] || [0, 0], x = (c[0] + n[0]).toFixed(1), y = (c[1] + n[1]).toFixed(1);
+    var label = opts.labels === 'short' && MAP_SHORT[town.id] ? MAP_SHORT[town.id] : opts.labels === 'short' ? town.name : (MAP_SHORT[town.id] || town.name);
+    labels += '<g class="mk" transform="translate(' + x + ' ' + y + ')" aria-hidden="true">' +
+      (marked[town.id] ? '<rect class="ann" x="-9" y="-30" width="18" height="14" rx="3"/>' : '') +
+      '<circle class="dot" r="' + (hot ? 6 : 4.5) + '"/><text class="tl' + (hot ? ' tl-hot' : '') + '" y="20">' + esc(label) + '</text></g>';
+  });
+  return '<svg class="map-svg" viewBox="0 0 ' + MAP_W + ' ' + MAP_H + '" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of the 12 towns of Camarines Norte">' +
+    others + '<g class="land">' + shapes + '</g>' + labels + '</svg>';
+}
+
+/* Loads both map files once. Keeps trying on failure (the caller retries); never throws to the page. */
+var MAP_GEO = null;
+function loadGeo(){
+  if (MAP_GEO) return Promise.resolve(MAP_GEO);
+  return Promise.all(['data/towns.geojson', 'data/neighbors.geojson'].map(function(u){
+    return fetch(u + '?v=' + APP_VER).then(function(r){ if (!r.ok) throw new Error(u); return r.json(); });
+  })).then(function(x){ MAP_GEO = { towns: x[0], neighbors: x[1] }; return MAP_GEO; });
+}

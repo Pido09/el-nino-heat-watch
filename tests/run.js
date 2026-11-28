@@ -167,7 +167,28 @@ const liveChecks = (async function(){
   check('public pages check again after 60 s', got7.length === 2, got7.length);
 })().catch(function(e){ check('live link checks ran', false, e.stack); });
 
-/* ---------- 7. later sections are added by later tasks ---------- */
+/* ---------- 7. the map (map.js) ---------- */
+(function(){
+  const CM = loadBrowser(['core.js', 'map.js']);
+  const towns = JSON.parse(read('site/data/towns.geojson')), nb = JSON.parse(read('site/data/neighbors.geojson'));
+  const svg = CM.mapSVG(towns, nb, { heatLevel: 3, spotlight: 'daet', marked: { labo: true, talisay: true }, labels: 'full', interactive: true });
+  const ids = (svg.match(/data-town="([a-z-]+)"/g) || []).map(function(x){ return x.slice(11, -1); });
+  check('map: 12 town shapes', (svg.match(/class="town/g) || []).length === 12);
+  check('map: town ids match TOWNS', JSON.stringify(ids.slice().sort()) === JSON.stringify(CM.TOWNS.map(function(t){ return t.id; }).sort()), ids);
+  check('map: neighbours are labelled', svg.indexOf('CAMARINES SUR') > 0 && svg.indexOf('QUEZON') > 0 && svg.indexOf('Philippine Sea') > 0);
+  check('map: one spotlight town', (svg.match(/class="town spot"/g) || []).length === 1);
+  check('map: blue markers on the marked towns', (svg.match(/class="ann"/g) || []).length === 2);
+  check('map: towns can be reached with the keyboard', (svg.match(/tabindex="0"/g) || []).length === 12 && svg.indexOf('aria-label="Labo: open town page"') > 0);
+  const plain = CM.mapSVG(towns, nb, { heatLevel: 0, spotlight: null, marked: {}, labels: 'short', interactive: false });
+  check('map: not interactive means no tab stops', plain.indexOf('tabindex') < 0 && plain.indexOf('S. L. Ruiz') > 0);
+  /* the towns must land inside the picture; the neighbours are meant to run past its edges (cut off by the panel) */
+  const nums = (svg.match(/data-town="[a-z-]+" d="[^"]+"/g) || []).join(' ').replace(/data-town="[a-z-]+"/g, '').match(/-?\d+(\.\d+)?/g).map(Number);
+  check('map: every town point lands inside the picture', nums.length > 100 && nums.every(function(n){ return n >= 0 && n <= 1000; }), [Math.min.apply(null, nums), Math.max.apply(null, nums)]);
+  const evil = JSON.parse(JSON.stringify(towns)); evil.features[0].properties.adm3_en = 'Basud<script>';
+  check('map: names are escaped', CM.mapSVG(evil, nb, { marked: {} }).indexOf('<script>') < 0);
+})();
+
+/* ---------- 8. later sections are added by later tasks ---------- */
 (async function(){
   await liveChecks;
   try {
