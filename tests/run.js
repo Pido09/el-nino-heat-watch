@@ -188,7 +188,40 @@ const liveChecks = (async function(){
   check('map: names are escaped', CM.mapSVG(evil, nb, { marked: {} }).indexOf('<script>') < 0);
 })();
 
-/* ---------- 8. later sections are added by later tasks ---------- */
+/* ---------- 8. the stream screen (live.js) ---------- */
+(function(){
+  const LV = loadBrowser(['core.js', 'map.js', 'live.js']);
+  const five = [0, 1, 2, 3, 4].map(function(i){ return { id: 'a' + i }; });
+  const ids = function(t){ return LV.pageAnnouncements(five, t, 2, 8000).map(function(a){ return a.id; }).join(); };
+  check('rotation: first page', ids(0) === 'a0,a1', ids(0));
+  check('rotation: second page after 8 s', ids(8000) === 'a2,a3', ids(8000));
+  check('rotation: last page has the one left', ids(16000) === 'a4', ids(16000));
+  check('rotation: back to the start', ids(24000) === 'a0,a1', ids(24000));
+  check('rotation: two or fewer never rotate', LV.pageAnnouncements(five.slice(0, 2), 8000, 2, 8000).length === 2);
+  check('scene auto at Danger is extreme heat', LV.sceneFor({ live: { scene: 'auto' } }, 3) === 'extreme-heat');
+  check('scene auto at Extreme Caution is clear and hot', LV.sceneFor({ live: { scene: 'auto' } }, 2) === 'clear-hot');
+  check('a locked scene wins over auto', LV.sceneFor({ live: { scene: 'clear-hot' } }, 4) === 'clear-hot');
+
+  /* shared cards (core.js) */
+  const now = M(2026, 11, 28, 13, 42), T = ['05:00', '11:00', '17:00'];
+  const st = { heat: { province: { readings: { '2026-11-28': { value: 44, releasedAt: M(2026, 11, 28, 11, 5), source: 'PAGASA · Daet station · applies province-wide' } }, history: [] } }, settings: { releaseTimes: T, tips: { 3: ['Drink water often'] } }, announcements: [] };
+  const card = LV.heatCard(st, now);
+  check('heat card: value, level, source and as-of', card.indexOf('44') > 0 && card.indexOf('3</span>Danger') > 0 && card.indexOf('PAGASA · Daet station · applies province-wide') > 0 && card.indexOf('As of 11:05 AM') > 0, card);
+  const stale = LV.heatCard(Object.assign({}, st, { heat: { province: { readings: { '2026-11-28': { value: 44, releasedAt: M(2026, 11, 27, 17, 0) } }, history: [] } } }), now);
+  check('heat card: waiting for PAGASA', stale.indexOf('Waiting for PAGASA’s 11:00 AM release') > 0 && stale.indexOf('stale') > 0, stale);
+  check('heat card: no reading yet', LV.heatCard(Object.assign({}, st, { heat: { province: { readings: {}, history: [] } } }), now).indexOf('No reading yet') > 0);
+  const cls = { id: 'a1', kind: 'class', title: 'No classes <b>today</b>', towns: ['daet', 'labo'], start: now - HOUR, end: null, part: 'pm', declaredBy: 'the Governor', reason: 'heat', levels: ['kinder', 'jhs'], schools: 'both', shiftModular: true, sourceUrl: 'https://facebook.com/x' };
+  const ac = LV.announcementCard(cls, now, { level: LV.heatLevel(44) });
+  check('announcement card: class details', ac.indexOf('Class suspension') > 0 && ac.indexOf('In effect') > 0 && ac.indexOf('Kinder, Junior High') > 0 && ac.indexOf('public and private') > 0 && ac.indexOf('Daet, Labo') > 0 && ac.indexOf('Shift to modular learning') > 0 && ac.indexOf('Declared by the Governor') > 0, ac);
+  check('announcement card: title is escaped', ac.indexOf('<b>today') < 0 && ac.indexOf('&lt;b&gt;today') > 0);
+  check('announcement card: heat reason shows the level', ac.indexOf('3 · Danger') > 0);
+  const okc = LV.announcementCard(Object.assign({}, cls, { lifted: true, liftedAt: now - HOUR }), now, {});
+  check('announcement card: lifted class says Classes resume, in mint', okc.indexOf('class="pn card ok"') >= 0 && okc.indexOf('Classes resume') > 0 && okc.indexOf('Lifted') > 0, okc);
+  check('announcement card: all towns', LV.announcementCard(Object.assign({}, cls, { towns: 'all' }), now, {}).indexOf('All towns') > 0);
+  check('icons are inline SVG', LV.ic('check').indexOf('<svg class="ic"') === 0);
+})();
+
+/* ---------- 9. later sections are added by later tasks ---------- */
 (async function(){
   await liveChecks;
   try {
@@ -229,7 +262,9 @@ const liveChecks = (async function(){
     check('an unknown type is refused', !W.applyAction(s0, ann({ kind: 'party' }), 'x', now).ok);
     const saved = W.applyAction(s0, ann(), 'x', now);
     const a1 = saved.ok && saved.state.announcements[0];
-    check('a valid class suspension is saved with a new id', saved.ok && a1.id === 'a' + now.toString(36) && a1.towns.join() === 'daet,labo' && a1.start === now, a1);
+    check('a valid class suspension is saved with a new id', saved.ok && /^a[0-9a-z]+$/.test(a1.id) && a1.towns.join() === 'daet,labo' && a1.start === now, a1);
+    const twice = W.applyAction(saved.state, ann({ title: 'Second' }), 'x', now);
+    check('two new announcements in the same millisecond are both kept', twice.ok && twice.state.announcements.length === 2 && twice.state.announcements[0].id !== twice.state.announcements[1].id, twice.state && twice.state.announcements.map(function(a){ return a.id; }));
     check('a water interruption keeps no class fields', (function(){ const r = W.applyAction(s0, ann({ kind: 'water', levels: ['jhs'] }), 'x', now); return r.ok && !('levels' in r.state.announcements[0]) && !('schools' in r.state.announcements[0]); })());
     const edited = W.applyAction(saved.state, ann({ id: a1.id, title: 'Changed' }), 'x', now);
     check('saving with an id edits that announcement', edited.ok && edited.state.announcements.length === 1 && edited.state.announcements[0].title === 'Changed');

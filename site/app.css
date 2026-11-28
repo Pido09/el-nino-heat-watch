@@ -75,3 +75,77 @@ svg.ic{width:1em;height:1em;flex:none;stroke:currentColor;fill:none;stroke-width
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation:none !important;transition:none !important}
 }
+
+/* =====================================================================
+   THE STREAM (/live) · a fixed 1920×1080 stage, always dark
+   ===================================================================== */
+body.is-live{background:#000;overflow:hidden;height:100vh}
+.stage{width:1920px;height:1080px;position:absolute;left:50%;top:50%;transform-origin:center;overflow:hidden;display:grid;grid-template-rows:96px auto 1fr 72px;
+  background:radial-gradient(900px 600px at 50% 55%,color-mix(in srgb,var(--heat) 13%,transparent),transparent 70%),radial-gradient(1200px 500px at 85% -10%,rgba(91,208,119,.10),transparent 70%),var(--bg);
+  transition-property:background;transition-duration:1.5s}
+.stage::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 160px color-mix(in srgb,var(--heat) 38%,transparent);transition-property:box-shadow;transition-duration:1.5s;transition-timing-function:var(--ease)}
+.stage.scene-extreme-heat::after{box-shadow:inset 0 0 220px color-mix(in srgb,var(--heat) 55%,transparent)}
+.off{opacity:0 !important;transform:translateY(8px);pointer-events:none}
+.stage .pn,.stage .breaking,.stage .ticker,.stage .live-pill,.stage #clock,.stage #logo{transition-property:opacity,transform;transition-duration:.25s;transition-timing-function:var(--ease)}
+
+.st-head{display:flex;align-items:center;justify-content:space-between;padding:0 44px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:18px}
+.brand img{width:64px;height:64px;border-radius:50%;box-shadow:0 0 0 3px rgba(233,242,236,.9),0 6px 18px rgba(0,0,0,.5)}
+.brand b{display:block;font-size:30px;font-weight:800;letter-spacing:-.01em}
+.brand small{display:block;font-size:15px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2)}
+.meta{display:flex;align-items:center;gap:28px;font-size:22px;font-weight:600}
+.live-pill{display:flex;align-items:center;gap:10px;background:#C8102E;color:#fff;padding:8px 16px;border-radius:999px;font-size:17px;font-weight:800;letter-spacing:.12em}
+.live-pill i{width:10px;height:10px;border-radius:50%;background:#fff}
+.breaking{margin:16px 44px 0;padding:14px 22px;border-radius:var(--radius-in);background:var(--decide-solid);color:#fff;font-size:26px;font-weight:800;letter-spacing:-.005em}
+.breaking.hazard{background:var(--heat);color:var(--heat-ink)}
+.breaking.off{display:none}
+
+.st-main{display:grid;grid-template-columns:460px minmax(0,1fr) 460px;gap:32px;padding:32px 44px;min-height:0}
+.col{display:flex;flex-direction:column;gap:28px;min-height:0}
+.stage .big{font-size:150px;font-weight:800;line-height:.9;letter-spacing:-.04em;margin-top:16px}
+.stage .big small{font-size:56px;font-weight:700;letter-spacing:0;color:var(--ink-2)}
+.stage .big.none{color:var(--muted)}
+.stage .lvl{margin-top:22px;font-size:30px}
+.stage .lvl .n{font-size:24px;width:44px;height:44px}
+.stage .scale{margin-top:18px}.stage .scale-l{margin-top:8px;font-size:14px}
+.stage .wait{margin:16px 0 0;font-size:20px;font-weight:700;color:var(--ink)}
+.stage .src{margin:14px 0 0;font-size:18px;color:var(--ink-2);line-height:1.45}
+.stage .next{font-size:54px;font-weight:800;margin-top:12px;letter-spacing:-.02em}
+.stage .sub{font-size:19px;color:var(--ink-2);margin-top:6px}
+
+.map-panel{padding:0}
+.map-panel .lb{position:absolute;top:22px;left:28px;z-index:2;text-shadow:0 1px 6px var(--map-halo)}
+.map-slot{position:absolute;inset:0}
+.legend{position:absolute;left:28px;bottom:16px;z-index:2;display:flex;gap:26px;font-size:16px;font-weight:600;color:var(--ink-2);text-shadow:0 1px 6px var(--map-halo)}
+.legend span{display:flex;align-items:center;gap:8px}
+.lg-dot{width:12px;height:12px;border-radius:50%;background:var(--heat)}
+.lg-ann{width:18px;height:12px;border-radius:3px;background:var(--decide)}
+.map-panel .attrib{z-index:2}
+/* extreme heat: slow warm bands rising over the map (turned off with Reduce motion) */
+.haze{position:absolute;inset:0;pointer-events:none;opacity:0;mix-blend-mode:screen;transition-property:opacity;transition-duration:1.5s;
+  background:radial-gradient(60% 18% at 50% 50%,color-mix(in srgb,var(--heat) 14%,transparent),transparent 70%);background-size:100% 340px}
+.scene-extreme-heat .haze{opacity:.55;animation:haze 9s linear infinite}
+@keyframes haze{from{background-position:0 0}to{background-position:0 -340px}}
+
+.stage .card{padding:22px 24px}
+.stage .card .tag{font-size:15px;margin-top:14px}
+.stage .card .tag .ic{width:16px;height:16px}
+.stage .card h3{font-size:30px;font-weight:800;line-height:1.15;margin-top:12px;letter-spacing:-.01em}
+.stage .card .rows{margin-top:14px;display:flex;flex-direction:column;gap:8px;font-size:20px;color:var(--ink-2);line-height:1.35}
+.stage .card .rows span{display:flex;gap:10px;align-items:baseline}
+.stage .card .rows .ic{width:18px;height:18px;position:relative;top:3px;color:var(--decide-ink)}
+.stage .card.ok .rows .ic{color:var(--ok)}
+.stage .card .rows b{color:var(--ink);font-weight:700}
+.mini{font-style:normal;background:var(--heat);color:var(--heat-ink);padding:2px 8px;border-radius:6px;font-weight:800}
+.stage .card .who{margin-top:16px;padding-top:14px;border-top:1px solid rgba(55,138,221,.35);font-size:17px;color:var(--decide-ink)}
+.stage .card.ok .who{border-top-color:rgba(91,208,119,.35);color:var(--ink-2)}
+.ann-col .pages{font-size:16px;font-weight:600;color:var(--muted);text-align:right}
+.ann-col.off{display:flex}
+
+.ticker{display:flex;align-items:center;gap:22px;padding:0 44px;border-top:1px solid var(--line);background:rgba(4,12,8,.85);overflow:hidden}
+.ticker .badge{flex:none;background:var(--heat);color:var(--heat-ink);font-weight:800;font-size:19px;padding:8px 14px;border-radius:8px;letter-spacing:.04em}
+.tick-win{flex:1;overflow:hidden;white-space:nowrap;mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent)}
+.track{display:inline-flex;animation:tick var(--dur,40s) linear infinite}
+.track span{font-size:22px;font-weight:600;padding-right:16px}
+.track em{font-style:normal;color:var(--mint);margin:0 16px}
+@keyframes tick{from{transform:translateX(0)}to{transform:translateX(-50%)}}

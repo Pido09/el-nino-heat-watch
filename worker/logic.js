@@ -84,7 +84,7 @@ const ACTIONS = {
     if (end !== null && end <= start) return no('end', 'The end time must be after the start time.');
     const src = text(a.sourceUrl);
     if (src && !/^https:\/\/\S+$/.test(src)) return no('sourceUrl', 'The source link must start with https://');
-    const out = { id: a.id || 'a' + now.toString(36), kind: a.kind, title: title, towns: towns, barangays: text(a.barangays),
+    const out = { id: a.id || 'a' + now.toString(36) + (s.rev || 0).toString(36), kind: a.kind, title: title, towns: towns, barangays: text(a.barangays),
       start: start, end: end, part: ['whole', 'am', 'pm'].indexOf(a.part) >= 0 ? a.part : 'whole',
       declaredBy: text(a.declaredBy), reason: ['heat', 'rain', 'typhoon', 'other'].indexOf(a.reason) >= 0 ? a.reason : 'other',
       sourceUrl: src, details: text(a.details), help: text(a.help), by: who, at: now };

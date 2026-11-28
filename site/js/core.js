@@ -144,5 +144,73 @@ function connect(opts){
   open();
 }
 
+/* ---------- icons (Lucide shapes, ISC license), drawn inline with currentColor ---------- */
+var ICONS = {
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+  school: '<path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>',
+  work: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+  water: '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
+  power: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+  cooling: '<path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/>',
+  health: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+  general: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+  back: '<path d="m15 18-6-6 6-6"/>',
+  share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>'
+};
+function ic(name){ return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || '') + '</svg>'; }
+
+/* ---------- shared cards (the stream and the public site draw the same ones) ---------- */
+var KIND_LABEL = { 'class': 'Class suspension', work: 'Work suspension', water: 'Water interruption', power: 'Power interruption', cooling: 'Cooling station', health: 'Health advisory', general: 'Announcement' };
+var KIND_ICON = { 'class': 'school', work: 'work', water: 'water', power: 'power', cooling: 'cooling', health: 'health', general: 'general' };
+var KIND_CLEAR = { 'class': 'Classes resume', work: 'Work resumes', water: 'Water restored', power: 'Power restored' };
+var LEVEL_LABEL = { kinder: 'Kinder', elementary: 'Elementary', jhs: 'Junior High', shs: 'Senior High', college: 'College', all: 'All levels' };
+var SCHOOL_LABEL = { 'public': 'public schools', 'private': 'private schools', both: 'public and private' };
+var PART_LABEL = { am: 'morning', pm: 'afternoon', whole: 'whole day' };
+function townsText(towns){ return towns === 'all' ? 'All towns' : (towns || []).map(function(id){ var t = townById(id); return t ? t.name : id; }).join(', '); }
+function whenText(a){
+  var s = fmtDate(a.start) + ', ' + fmtTime(a.start);
+  if (a.end) s += dateKey(a.end) === dateKey(a.start) ? ' to ' + fmtTime(a.end) : ' to ' + fmtDate(a.end) + ', ' + fmtTime(a.end);
+  else s = 'From ' + s;
+  return a.kind === 'class' && a.part && a.part !== 'whole' ? s + ' (' + PART_LABEL[a.part] + ')' : s;
+}
+
+/* The heat reading card. opts.compact draws the small copy used on town pages. */
+function heatCard(state, now, opts){
+  opts = opts || {};
+  var hs = heatStatus(state, now), r = hs.today, L = hs.level, tips = ((state.settings || {}).tips || {})[L.level] || [];
+  var scale = '<div class="scale" aria-hidden="true">' + [1, 2, 3, 4].map(function(n){ return '<i' + (n === L.level ? ' class="on"' : '') + '></i>'; }).join('') + '</div>' +
+    '<div class="scale-l" aria-hidden="true"><span>Caution</span><span>Ext. caution</span><span>Danger</span><span>Ext. danger</span></div>';
+  var big = r ? '<div class="big num' + (hs.waiting ? ' stale' : '') + '">' + r.value + '<small>°C</small></div>' : '<div class="big num none">--<small>°C</small></div>';
+  var src = r ? esc(r.source || (state.settings || {}).station || '') + '<br>As of ' + (dateKey(r.releasedAt) === dateKey(now) ? '' : fmtDate(r.releasedAt) + ', ') + fmtTime(r.releasedAt) : 'PAGASA hasn’t been entered for today yet.';
+  return '<div class="lb">Heat index today</div>' + big +
+    '<div class="lvl" style="--heat:' + L.fill + ';--heat-ink:' + L.ink + '">' + (L.level ? '<span class="n">' + L.level + '</span>' : '') + esc(L.name) + '</div>' +
+    (opts.compact ? '' : scale) +
+    (hs.waiting ? '<p class="wait">Waiting for PAGASA’s ' + hs.waiting + ' release</p>' : '') +
+    '<p class="src">' + src + '</p>' +
+    (opts.tips && tips.length ? '<ul class="tips">' + tips.map(function(t){ return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '');
+}
+
+/* One announcement. opts.level is the current heat level (shown when the reason is heat). */
+function announcementCard(a, now, opts){
+  opts = opts || {};
+  var st = announcementStatus(a, now), clear = st === 'all-clear';
+  var tag = clear ? '<span class="tag ok-tag">' + ic('check') + 'Lifted</span>' : st === 'upcoming' ? '<span class="tag up"><span class="dotw"></span>Upcoming</span>' : '<span class="tag"><span class="dotw"></span>In effect</span>';
+  var rows = ['<span>' + ic('pin') + '<b>' + esc(townsText(a.towns)) + '</b>' + (a.barangays ? ' · ' + esc(a.barangays) : '') + '</span>'];
+  if (a.kind === 'class' && a.levels) rows.push('<span>' + ic('school') + esc(a.levels.map(function(l){ return LEVEL_LABEL[l]; }).join(', ')) + ' · ' + esc(SCHOOL_LABEL[a.schools] || '') + '</span>');
+  rows.push('<span>' + ic('clock') + esc(whenText(a)) + '</span>');
+  if (a.kind === 'class' && a.shiftModular) rows.push('<span>Shift to modular learning</span>');
+  if (a.reason === 'heat' && opts.level && opts.level.level) rows.push('<span>Reason: <em class="mini" style="--heat:' + opts.level.fill + ';--heat-ink:' + opts.level.ink + '">' + opts.level.level + ' · ' + esc(opts.level.name) + '</em></span>');
+  if (a.help) rows.push('<span>' + esc(a.help) + '</span>');
+  return '<article class="pn card ' + (clear ? 'ok' : 'dec') + '" data-id="' + esc(a.id) + '">' +
+    '<div class="lb">' + esc(KIND_LABEL[a.kind]) + '</div>' + tag +
+    '<h3 class="clamp2">' + esc(clear && KIND_CLEAR[a.kind] ? KIND_CLEAR[a.kind] : a.title) + '</h3>' +
+    '<div class="rows">' + rows.join('') + '</div>' +
+    (a.declaredBy ? '<div class="who">Declared by ' + esc(a.declaredBy) + (a.sourceUrl && opts.links ? ' · <a href="' + esc(a.sourceUrl) + '" target="_blank" rel="noopener">source</a>' : '') + '</div>' : '') +
+    (a.details && opts.details ? '<p class="details">' + esc(a.details) + '</p>' : '') +
+    '</article>';
+}
+
 /* ---------- small helpers ---------- */
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
