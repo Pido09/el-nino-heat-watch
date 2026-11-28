@@ -216,6 +216,16 @@ const liveChecks = (async function(){
   const evil = JSON.parse(JSON.stringify(towns)); evil.features[0].properties.adm3_en = 'Basud<script>';
   check('map: names are escaped', CM.mapSVG(evil, nb, { marked: {} }).indexOf('<script>') < 0);
   check('map: picked towns are filled (town picker)', (CM.mapSVG(towns, nb, { selected: { labo: true, daet: true } }).match(/class="town sel"|class="town sel spot"/g) || []).length === 2);
+  /* Phase 1.5: 3D zoom */
+  const boxes = CM.townBoxes(towns);
+  check('townBoxes: 12 boxes inside the 1000x760 map', Object.keys(boxes).length === 12 && Object.keys(boxes).every(function(k){ const b = boxes[k]; return b.x >= 0 && b.y >= 0 && b.x + b.w <= 1000 && b.y + b.h <= 760 && b.w > 0 && b.h > 0; }), boxes.daet);
+  const z = CM.zoomTransform(boxes.labo, 1000, 760, 0.55);
+  const cx = (boxes.labo.x + boxes.labo.w / 2) * z.s + z.tx, cy = (boxes.labo.y + boxes.labo.h / 2) * z.s + z.ty;
+  check('zoomTransform centres the town', Math.abs(cx - 500) < 1 && Math.abs(cy - 380) < 1, [cx, cy, z]);
+  check('zoomTransform never zooms past 4x', CM.zoomTransform({ x: 500, y: 380, w: 2, h: 2 }, 1000, 760, 0.55).s === 4);
+  check('zoomTransform is pure (a second tap can safely retarget)', JSON.stringify(CM.zoomTransform(boxes.labo, 1000, 760, 0.55)) === JSON.stringify(z));
+  const lifted = CM.mapSVG(towns, nb, { lift: 'labo' });
+  check('the chosen town is lifted: side walls plus a top', lifted.indexOf('class="lift"') > 0 && (lifted.match(/class="wall"/g) || []).length === 6 && (lifted.match(/class="top"/g) || []).length === 1);
 })();
 
 /* ---------- 8. the stream screen (live.js) ---------- */

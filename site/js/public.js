@@ -32,7 +32,7 @@ function homePage(s, now){
   return provinceBanner(s, now) +
     '<div class="pub-grid"><section class="pn heat-card">' + heatCard(s, now, { tips: true }) + nextLine(s, now) + '</section>' +
     '<section class="pn map-box pub-map" aria-labelledby="map-h"><h2 class="lb" id="map-h">Tap your town</h2><div class="map-slot" id="map">' +
-      (PUB.geo ? mapSVG(PUB.geo.towns, PUB.geo.neighbors, { heatLevel: L.level, spotlight: null, marked: marked, labels: 'short', interactive: true }) : '') +
+      (PUB.geo ? camHTML(mapSVG(PUB.geo.towns, PUB.geo.neighbors, { heatLevel: L.level, spotlight: PUB.from || null, lift: PUB.from || null, marked: marked, labels: 'short', interactive: true })) : '') +
       '</div><div class="attrib">Boundaries: NAMRIA / PSA</div></section></div>' +
     '<section class="pn"><h2 class="lb">Towns</h2><ul class="town-list">' + TOWNS.map(function(t){
       var n = counts[t.id];
@@ -43,6 +43,7 @@ function townPage(s, now, id){
   var t = townById(id), L = heatStatus(s, now).level, list = activeAnnouncements(s, now, id);
   return '<a class="back" href="#">' + ic('back') + 'All towns</a>' +
     '<div class="town-head"><h1 tabindex="-1">' + esc(t.name) + '</h1><button type="button" class="btn share" data-act="share">' + ic('share') + 'Share</button></div>' +
+    (PUB.geo ? '<section class="pn map-box pub-map town-map" aria-hidden="true"><div class="map-slot" id="map">' + camHTML(mapSVG(PUB.geo.towns, PUB.geo.neighbors, { heatLevel: L.level, spotlight: id, lift: id, marked: {}, labels: 'short', interactive: false })) + '</div></section>' : '') +
     '<div class="pub-grid"><section class="pn heat-card compact">' + heatCard(s, now, { compact: true, tips: true }) + nextLine(s, now) + '</section>' +
     '<section class="town-anns">' + (list.length ? list.map(function(a){ return announcementCard(a, now, { level: L, links: true, details: true }); }).join('') :
       '<div class="pn empty"><p>No announcements for ' + esc(t.name) + ' right now.</p></div>') + '</section></div>';
@@ -54,7 +55,9 @@ function renderPub(force){
   var html = r.page === 'town' ? townPage(s, now, r.id) : homePage(s, now);
   document.getElementById('onair').hidden = !s.live.onAir;
   if (html !== PUB.last || force){ var v = document.getElementById('view'); v.innerHTML = html; PUB.last = html; if (!PUB.drawnOnce && s){ PUB.drawnOnce = true; staggerIn(v); } }
+  placeCamera(r, changedPage);
   if (changedPage){
+    PUB.from = r.page === 'town' ? r.id : null;
     PUB.route = r;
     document.title = r.page === 'town' ? townById(r.id).name + ' · El Niño Heat Watch' : 'El Niño Heat Watch · Camarines Norte';
     var h = document.querySelector('#view h1') || document.getElementById('site-title');
@@ -62,7 +65,28 @@ function renderPub(force){
     PUB.started = true;
   }
 }
-function openTown(el){ var id = el && el.getAttribute('data-town'); if (id) location.hash = '#town/' + id; }
+/* the camera: on a town page it sits on the town; coming back home it starts there and glides out */
+function placeCamera(r, changedPage){
+  var cam = document.querySelector('#map .cam'); if (!cam || !PUB.geo) return;
+  PUB.boxes = PUB.boxes || townBoxes(PUB.geo.towns);
+  if (r.page === 'town') setCamera(cam, PUB.boxes, r.id, { instant: true, fill: 0.7 });
+  else if (changedPage && PUB.from && !lessMotion()){
+    setCamera(cam, PUB.boxes, PUB.from, { instant: true, fill: 0.7 });
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){ setCamera(cam, PUB.boxes, null); }); });
+  }
+}
+/* tapping a town: the map tilts and glides in, the town lifts, then its page opens. A second tap retargets. */
+var ZOOM_T = null;
+function openTown(el){
+  var id = el && el.getAttribute('data-town'); if (!id) return;
+  var cam = document.querySelector('#map .cam');
+  if (!cam || lessMotion() || !PUB.geo){ location.hash = '#town/' + id; return; }
+  PUB.boxes = PUB.boxes || townBoxes(PUB.geo.towns);
+  var svg = cam.querySelector('.plane');
+  svg.innerHTML = mapSVG(PUB.geo.towns, PUB.geo.neighbors, { heatLevel: heatStatus(PUB.state, serverNow()).level.level, spotlight: id, lift: id, marked: {}, labels: 'short', interactive: true });
+  setCamera(cam, PUB.boxes, id, { fill: 0.7 });
+  clearTimeout(ZOOM_T); ZOOM_T = setTimeout(function(){ location.hash = '#town/' + id; }, 760);
+}
 
 if (document.getElementById('view')){
   document.addEventListener('click', function(ev){

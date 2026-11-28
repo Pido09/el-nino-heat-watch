@@ -51,7 +51,12 @@ function renderLive(){
     (active.length > 2 ? '<div class="pages num">' + active.length + ' announcements</div>' : '') : '');
   show('ann', W.announcements && shown.length > 0);
 
-  if (LIVE.geo) setRegion('map', mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: s.live.spotlight, marked: marked, labels: 'full' }));
+  if (LIVE.geo){
+    var spotChanged = LIVE.spot !== undefined && LIVE.spot !== s.live.spotlight;
+    setRegion('map', camHTML(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: s.live.spotlight, lift: LIVE.flying ? s.live.spotlight : null, marked: marked, labels: 'full' })));
+    LIVE.spot = s.live.spotlight;
+    if (spotChanged) flyTo(s.live.spotlight);
+  }
 
   var b = s.live.breaking || {};
   setRegion('breaking', esc(b.text || ''));
@@ -69,6 +74,16 @@ function renderLive(){
     track.style.setProperty('--dur', Math.max(20, w / 80) + 's');   // about 80 px a second
   }
   show('ticker', W.ticker && lines.length > 0);
+}
+
+/* the camera glides to a new spotlight town, holds for 6 s, then glides back to the whole province */
+function flyTo(id){
+  if (lessMotion()) return;
+  LIVE.boxes = LIVE.boxes || townBoxes(LIVE.geo.towns);
+  LIVE.flying = true; LIVE.last.map = null; renderLive();
+  var cam = document.querySelector('#map .cam');
+  setCamera(cam, LIVE.boxes, id, { tilt: 26, fill: 0.45 });
+  clearTimeout(LIVE.flyT); LIVE.flyT = setTimeout(function(){ setCamera(document.querySelector('#map .cam'), LIVE.boxes, null); setTimeout(function(){ LIVE.flying = false; LIVE.last.map = null; renderLive(); }, 750); }, 6000);
 }
 
 /* a changed heat value counts up or down to the new number (600 ms), so the change is noticed */

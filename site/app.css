@@ -362,3 +362,17 @@ body.is-admin,body.is-public{background-color:var(--bg);background-image:radial-
 .big-input{font-size:40px;font-weight:800;text-align:center;min-height:64px;letter-spacing:-.02em}
 .value-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;min-height:36px}
 .savebar{position:sticky;bottom:0;z-index:4;margin:8px -20px -20px;padding:14px 20px;background:linear-gradient(transparent,var(--panel-solid) 30%);border-radius:0 0 var(--radius) var(--radius)}
+
+/* ---------- the 3D camera ---------- */
+.cam{position:absolute;inset:0;perspective:1400px;perspective-origin:50% 40%;overflow:hidden}
+.tilt,.plane{position:absolute;inset:0;transform-style:preserve-3d}
+.tilt{transform-origin:50% 60%;transition-property:transform;transition-duration:var(--d-camera);transition-timing-function:var(--ease-in-out)}
+.plane{transform-origin:0 0;transition-property:transform;transition-duration:var(--d-camera);transition-timing-function:var(--ease-in-out)}
+.map-svg .town{transition-property:fill,opacity}
+.zoomed .map-svg .town:not(.spot),.zoomed .map-svg .mk{opacity:.35}
+.zoomed .map-svg .mk:has(.tl-hot){opacity:1}
+.map-svg .lift .wall{fill:#0B2A1A;stroke:rgba(91,208,119,.35);stroke-width:1}
+.map-svg .lift .top{fill:var(--land-spot);stroke:#fff;stroke-width:2.5;filter:drop-shadow(0 14px 18px rgba(0,0,0,.55))}
+.map-svg .lift{animation:lift-up var(--d-camera) var(--ease-out) both}
+@keyframes lift-up{from{opacity:0;transform:translateY(10px)}}
+.pub-map .cam,.map-panel .cam{border-radius:inherit}
