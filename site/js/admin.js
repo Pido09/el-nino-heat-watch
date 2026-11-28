@@ -95,6 +95,31 @@ function syncOnAir(){
   var o = document.querySelector('[data-live="onAir"]'); if (o) o.checked = L.onAir;
   ['scene', 'spotlight'].forEach(function(k){ var e = document.querySelector('[data-live="' + k + '"]'); if (e && document.activeElement !== e) e.value = L[k]; });
 }
+/* the tab underline slides to the chosen tab */
+function moveTabInd(){
+  var a = document.querySelector('.tabs a[aria-current="page"]'), ind = document.querySelector('.tab-ind'); if (!a || !ind) return;
+  ind.style.transform = 'translateX(' + a.offsetLeft + 'px) scaleX(' + (a.offsetWidth / 100) + ')';
+}
+/* Live view: the stream full screen over the panel. The panel underneath keeps everything you typed. */
+var LV_OPEN = false, LV_IDLE = null;
+function liveView(open){
+  var box = document.getElementById('liveview'); if (!box) return;
+  LV_OPEN = open === undefined ? !LV_OPEN : open;
+  if (LV_OPEN){
+    if (!box.querySelector('iframe')){ var f = document.createElement('iframe'); f.src = '/live'; f.title = 'The stream, live'; box.insertBefore(f, box.firstChild); }
+    box.hidden = false;
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){ box.classList.add('open'); }); });
+    box.querySelector('.back-btn').focus();
+    nudgeIdle();
+  } else {
+    box.classList.remove('open');
+    setTimeout(function(){ if (!LV_OPEN) box.hidden = true; }, 300);
+    var b = document.querySelector('.ad-links [data-act="liveView"]'); if (b) b.focus();
+  }
+}
+/* the Back button fades back after 2.5 s without the mouse moving, so the view stays clean */
+function nudgeIdle(){ var box = document.getElementById('liveview'); box.classList.remove('idle'); clearTimeout(LV_IDLE); LV_IDLE = setTimeout(function(){ box.classList.add('idle'); }, 2500); }
+
 function fitPreview(){ var p = $('.preview'); if (p) p.style.setProperty('--s', p.clientWidth / 1920); }
 
 /* ---------- Heat index ---------- */
@@ -183,7 +208,8 @@ function render(force){
   if (!force && view.querySelector('form.dirty')){ var hn = document.getElementById('heat-now'); if (hn) hn.outerHTML = heatNow(ADM.state); return; }
   if (!force && t === 'onair' && ADM.rendered === 'onair'){ syncOnAir(); return; }
   view.innerHTML = TABS[t](ADM.state); ADM.rendered = t;
-  fitPreview();
+  if (!ADM.drawnOnce){ ADM.drawnOnce = true; staggerIn(view); }
+  fitPreview(); moveTabInd();
 }
 
 /* ---------- events ---------- */
@@ -220,6 +246,7 @@ function onClick(ev){
   var b = ev.target.closest('[data-act]'); if (!b) return;
   var act = b.getAttribute('data-act'), id = b.getAttribute('data-id');
   if (act === 'reload') location.reload();
+  if (act === 'liveView'){ liveView(); return; }
   if (act === 'newAnn'){ ADM.editing = 'new'; render(true); }
   if (act === 'editAnn'){ ADM.editing = id; render(true); }
   if (act === 'cancelAnn'){ ADM.editing = null; render(true); }
@@ -244,9 +271,15 @@ if (document.getElementById('view')){
   document.addEventListener('input', onInput);
   document.addEventListener('submit', onSubmit);
   document.addEventListener('click', onClick);
-  addEventListener('hashchange', function(){ ADM.editing = null; render(true); var h = $('#view .lb'); if (h){ h.setAttribute('tabindex', '-1'); h.focus(); } });
+  addEventListener('hashchange', function(){ ADM.editing = null; softSwap(function(){ render(true); }); var h = $('#view .lb'); if (h){ h.setAttribute('tabindex', '-1'); h.focus(); } });
   addEventListener('pagehide', flushDelete);
-  addEventListener('resize', fitPreview);
+  addEventListener('resize', function(){ fitPreview(); moveTabInd(); });
+  document.addEventListener('keydown', function(ev){
+    var typing = /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName) || ev.target.isContentEditable;
+    if (ev.key === 'Escape' && LV_OPEN){ liveView(false); return; }
+    if ((ev.key === 'l' || ev.key === 'L') && !typing && !ev.ctrlKey && !ev.metaKey && !ev.altKey){ ev.preventDefault(); liveView(); }
+  });
+  document.getElementById('liveview').addEventListener('mousemove', nudgeIdle);
   fetch('/api/admin/whoami').then(function(r){ return r.status === 403 ? null : r.json(); }).then(function(w){
     if (!w){ signInNeeded(); return; }
     ADM.email = w.email; $('#who').textContent = w.email;

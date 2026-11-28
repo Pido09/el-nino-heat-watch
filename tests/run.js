@@ -53,6 +53,17 @@ check('neighbouring provinces file is present', exists('site/data/neighbors.geoj
 check('logo is present', exists('site/assets/pio-logo.webp'));
 check('app.css lets [hidden] win over display rules (so toasts really hide)', /\[hidden\]\s*\{\s*display:\s*none\s*!important/.test(exists('site/app.css') ? read('site/app.css') : ''));
 check('stream: the announcement column clips instead of covering the ticker', /.ann-col{[^}]*overflow:hidden/.test(read('site/app.css')));
+
+/* ---------- Phase 1.5: look and motion ---------- */
+(function(){
+  const css = read('site/app.css');
+  check('motion tokens are defined', ['--ease-out:cubic-bezier(.22,1,.36,1)', '--ease-in-out:cubic-bezier(.65,0,.35,1)', '--d-fast:150ms', '--d-base:250ms', '--d-panel:450ms', '--d-camera:700ms', '--d-scene:1.5s'].every(function(t){ return css.indexOf(t) >= 0; }));
+  var allRe = /transition(-property)?\s*:\s*all\b/; check('no transition: all anywhere', !allRe.test(css) && allRe.test('transition: all .2s'));
+  check('everything is still with Reduce motion', css.indexOf('@media (prefers-reduced-motion: reduce)') >= 0);
+  check('control panel has a Live view button', /data-act="liveView"/.test(read('site/admin.html')));
+  check('the stream page has no buttons (OBS captures it)', read('site/live.html').indexOf('data-act') < 0 && read('site/live.html').indexOf('<button') < 0);
+  check('public site is dark by default (HUD look)', css.indexOf('body.is-public{\n  --bg:#F3F7F4') < 0 && css.indexOf('body.is-public{--bg:#F3F7F4') < 0);
+})();
 check('stream: announcements keep rotating with Reduce motion on (rotation is content, not decoration)', read('site/js/live.js').indexOf('lessMotion() ? 0') < 0);
 
 /* Manila time helper for the tests: Manila is UTC+8 all year (no daylight saving). */

@@ -17,7 +17,6 @@ function sceneFor(state, level){
 }
 
 var LIVE = { state: null, geo: null, last: {}, tickerText: '' };
-var lessMotion = function(){ return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); };
 
 /* set a region's HTML only when it changed, so nothing flickers */
 function setRegion(id, html){
@@ -41,6 +40,7 @@ function renderLive(){
   show('clock', W.clock); show('onair', !!s.live.onAir); show('logo', W.bug);
 
   setRegion('heat', heatCard(s, now)); show('heat', W.heat);
+  countTo(hs.shown ? hs.shown.value : null);
   setRegion('next', '<div class="lb">Next PAGASA update</div><div class="next num">' + esc(fmtTime(hs.next)) + '</div><div class="sub num">in ' + esc(fmtCountdown(hs.next - now)) + '</div>');
   show('next', W.next);
 
@@ -69,6 +69,19 @@ function renderLive(){
     track.style.setProperty('--dur', Math.max(20, w / 80) + 's');   // about 80 px a second
   }
   show('ticker', W.ticker && lines.length > 0);
+}
+
+/* a changed heat value counts up or down to the new number (600 ms), so the change is noticed */
+function countTo(v){
+  var prev = LIVE.heatShown; LIVE.heatShown = v;
+  var el = document.querySelector('#heat .big'); if (!el || v == null || prev == null || prev === v || lessMotion()) return;
+  var node = el.firstChild, t0 = performance.now(), from = prev;
+  (function step(t){
+    var k = Math.min(1, (t - t0) / 600), e = 1 - Math.pow(1 - k, 3);
+    if (el.firstChild !== node) return;   // the card was redrawn meanwhile: it already shows the new value
+    node.nodeValue = String(Math.round(from + (v - from) * e));
+    if (k < 1) requestAnimationFrame(step);
+  })(t0);
 }
 
 /* the 1920×1080 stage, scaled to fit the window (OBS sets the window to 1920×1080) */

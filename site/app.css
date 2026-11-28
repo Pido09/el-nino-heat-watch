@@ -13,6 +13,9 @@
   --radius:16px; --radius-in:12px;
   --font:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
   --ease:cubic-bezier(.2,0,0,1);
+  /* motion: arriving eases out, moving across eases in and out; exits are about 65% of entrances */
+  --ease-out:cubic-bezier(.22,1,.36,1); --ease-in-out:cubic-bezier(.65,0,.35,1);
+  --d-fast:150ms; --d-base:250ms; --d-panel:450ms; --d-camera:700ms; --d-scene:1.5s;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -217,20 +220,15 @@ fieldset.class-only legend{color:var(--decide-ink);font-weight:700;padding:0 6px
 /* =====================================================================
    PUBLIC SITE (/) · light by default (easier to read outdoors), dark follows the phone
    ===================================================================== */
-body.is-public{
+body.is-public{min-height:100vh;font-size:16px;line-height:1.55}
+body.is-public[data-theme="light"]{
   --bg:#F3F7F4; --panel:#FFFFFF; --panel-solid:#FFFFFF; --line:rgba(15,107,46,.22); --node:#16803A;
   --ink:#0E1E14; --ink-2:#34463B; --muted:#56665C; --mint:#0F6B2E; --brand:#16803A;
   --land:#BFE3CB; --land-spot:#94D2A9; --other:#E1E4E0; --sea-grid:rgba(15,107,46,.08); --map-ink:#0E1E14; --map-halo:rgba(255,255,255,.92);
   --decide-soft:rgba(55,138,221,.10); --decide-ink:#0C447C; --ok:#27500A; --ok-soft:rgba(91,208,119,.16);
-  color-scheme:light; min-height:100vh; font-size:16px; line-height:1.55;
+  color-scheme:light;
 }
-@media (prefers-color-scheme: dark){
-  body.is-public{--bg:#06120C; --panel:rgba(16,34,25,.78); --panel-solid:#10221A; --line:rgba(91,208,119,.26); --node:#5BD077;
-    --ink:#E9F2EC; --ink-2:#C3D3C9; --muted:#8FA699; --mint:#5BD077; --brand:#2FA34E;
-    --land:#123A26; --land-spot:#1B5634; --other:#2A302C; --sea-grid:rgba(91,208,119,.07); --map-ink:#E9F2EC; --map-halo:rgba(6,18,12,.9);
-    --decide-soft:rgba(55,138,221,.14); --decide-ink:#B5D4F4; --ok:#5BD077; --ok-soft:rgba(91,208,119,.14); color-scheme:dark}
-}
-.is-public .pn{box-shadow:0 1px 2px rgba(0,0,0,.06),0 8px 24px rgba(0,0,0,.06)}
+.is-public .pn{box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 20px 40px rgba(0,0,0,.35)}
 .is-public .pn::before,.is-public .pn::after{background:var(--bg)}
 .skip{position:absolute;left:-9999px}.skip:focus{left:16px;top:8px;z-index:30;background:var(--panel-solid);padding:10px 14px;border-radius:10px}
 .pub-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line)}
@@ -292,3 +290,46 @@ body.is-public{
   .pub-head .brand small{font-size:11px;letter-spacing:.04em}
   .pub-map .attrib{font-size:11px;right:10px;bottom:8px}
 }
+
+/* =====================================================================
+   PHASE 1.5 · the HUD look everywhere, and motion
+   ===================================================================== */
+/* the faint grid of the reference image, behind the control panel and the public site */
+body.is-admin,body.is-public{background-color:var(--bg);background-image:radial-gradient(1200px 600px at 85% -10%,rgba(91,208,119,.10),transparent 70%),linear-gradient(var(--sea-grid) 1px,transparent 1px),linear-gradient(90deg,var(--sea-grid) 1px,transparent 1px);background-size:auto,40px 40px,40px 40px;background-attachment:fixed}
+.ad-head,.pub-head{background:rgba(6,18,12,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+
+/* first load only: panels arrive one after another (80 ms apart) */
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.enter > *{animation:rise var(--d-panel) var(--ease-out) both;animation-delay:calc(var(--i,0) * 80ms)}
+/* the stream's cards rise in whenever the column turns */
+.ann-col .card{animation:rise var(--d-panel) var(--ease-out) both}
+.ann-col .card:nth-child(2){animation-delay:80ms}
+
+/* page and tab changes cross-fade with a small rise (browsers with View Transitions) */
+::view-transition-old(root){animation:vt-out calc(var(--d-base) * .65) var(--ease-out) both}
+::view-transition-new(root){animation:vt-in var(--d-base) var(--ease-out) both}
+@keyframes vt-out{to{opacity:0;transform:translateY(-6px)}}
+@keyframes vt-in{from{opacity:0;transform:translateY(12px)}}
+
+/* the tab underline slides to the chosen tab */
+.tabs{position:sticky}
+.tabs a[aria-current="page"]{box-shadow:none}
+.tab-ind{position:absolute;left:0;bottom:4px;height:2px;width:100px;background:var(--mint);border-radius:2px;transform-origin:0 0;transition-property:transform;transition-duration:var(--d-base);transition-timing-function:var(--ease-out);pointer-events:none}
+
+/* buttons and chips: quick, tactile */
+.btn,.seg span,.checks span,.chip{transition-property:transform,background-color,border-color,color;transition-duration:var(--d-fast);transition-timing-function:var(--ease-out)}
+.seg label:active span,.checks label:active span,.chip:active{transform:scale(.96)}
+
+/* the Live view switch in the control panel: the stream over the panel, live */
+.live-btn{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid rgba(200,16,46,.6);background:rgba(200,16,46,.14);color:#fff;font:inherit;font-weight:800;font-size:14px;letter-spacing:.04em;cursor:pointer;transition-property:transform,background-color;transition-duration:var(--d-fast);transition-timing-function:var(--ease-out)}
+.live-btn i{width:8px;height:8px;border-radius:50%;background:#FF4D5E;box-shadow:0 0 0 0 rgba(255,77,94,.6);animation:pulse 2s var(--ease-out) infinite}
+.live-btn:hover{background:rgba(200,16,46,.26)}.live-btn:active{transform:scale(.96)}
+@keyframes pulse{70%{box-shadow:0 0 0 8px rgba(255,77,94,0)}100%{box-shadow:0 0 0 0 rgba(255,77,94,0)}}
+.liveview{position:fixed;inset:0;z-index:50;background:#000;opacity:0;transform:scale(.98);pointer-events:none;transition-property:opacity,transform;transition-duration:calc(var(--d-panel) * .65);transition-timing-function:var(--ease-out)}
+.liveview.open{opacity:1;transform:none;pointer-events:auto;transition-duration:var(--d-panel)}
+.liveview iframe{width:100%;height:100%;border:0;display:block}
+.liveview .back-btn{position:absolute;top:16px;left:16px;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:rgba(6,18,12,.82);color:var(--ink);font:inherit;font-weight:700;cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition-property:transform,opacity;transition-duration:var(--d-fast)}
+.liveview .back-btn:active{transform:scale(.96)}
+.liveview .back-btn kbd{font:inherit;font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+.liveview:not(.idle) .back-btn,.liveview .back-btn:focus-visible{opacity:1}
+.liveview.idle .back-btn{opacity:.15}

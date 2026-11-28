@@ -53,7 +53,7 @@ function renderPub(force){
   var now = serverNow(), r = route(location.hash), changedPage = !PUB.route || PUB.route.page !== r.page || PUB.route.id !== r.id;
   var html = r.page === 'town' ? townPage(s, now, r.id) : homePage(s, now);
   document.getElementById('onair').hidden = !s.live.onAir;
-  if (html !== PUB.last || force){ document.getElementById('view').innerHTML = html; PUB.last = html; }
+  if (html !== PUB.last || force){ var v = document.getElementById('view'); v.innerHTML = html; PUB.last = html; if (!PUB.drawnOnce && s){ PUB.drawnOnce = true; staggerIn(v); } }
   if (changedPage){
     PUB.route = r;
     document.title = r.page === 'town' ? townById(r.id).name + ' · El Niño Heat Watch' : 'El Niño Heat Watch · Camarines Norte';
@@ -73,7 +73,7 @@ if (document.getElementById('view')){
     else if (navigator.clipboard) navigator.clipboard.writeText(url).then(function(){ b.lastChild.textContent = 'Link copied'; });
   });
   document.addEventListener('keydown', function(ev){ if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.hasAttribute && ev.target.hasAttribute('data-town')){ ev.preventDefault(); openTown(ev.target); } });
-  addEventListener('hashchange', function(){ renderPub(true); });
+  addEventListener('hashchange', function(){ softSwap(function(){ renderPub(true); }); });
   loadGeo().then(function(g){ PUB.geo = g; renderPub(true); }, function(){});
   connect({ live: false, onState: function(s){ PUB.state = s; renderPub(); } });
   setInterval(function(){ renderPub(); }, 30000);   // keeps the countdown fresh

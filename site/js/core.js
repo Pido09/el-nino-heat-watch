@@ -221,5 +221,20 @@ function announcementCard(a, now, opts){
     '</article>';
 }
 
+/* ---------- motion helpers ---------- */
+function lessMotion(){ try { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return true; } }
+/* swaps a page's content with a soft cross-fade where the browser supports View Transitions */
+function softSwap(fn){
+  if (!document.startViewTransition || lessMotion()) { fn(); return; }
+  try { document.startViewTransition(fn); } catch (e) { fn(); }
+}
+/* the first time a page draws, its panels arrive one after another */
+function staggerIn(el){
+  if (!el || lessMotion()) return;
+  Array.prototype.forEach.call(el.children, function(c, i){ c.style.setProperty('--i', i); });
+  el.classList.add('enter');
+  setTimeout(function(){ el.classList.remove('enter'); }, 450 + el.children.length * 80 + 100);
+}
+
 /* ---------- small helpers ---------- */
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
