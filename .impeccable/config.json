@@ -35,6 +35,33 @@
         ],
         "createdAt": "2026-11-28T14:29:40.548Z",
         "reason": "spec: the stream ticker is a requested broadcast lower-third (Phase 1 plan Task 8), static under Reduce motion; admin/public pages share app.css but show no marquee"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "site/live.html"
+        ],
+        "createdAt": "2026-11-28T14:47:39.424Z",
+        "reason": "user confirmed: the heat-colored glow around the province and screen edge carries the heat level (approved mockup docs/mockups/live.html, locked into the spec)"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "site/admin.html"
+        ],
+        "createdAt": "2026-11-28T14:47:39.883Z",
+        "reason": "user confirmed: the heat-colored glow around the province and screen edge carries the heat level (approved mockup docs/mockups/live.html, locked into the spec)"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "site/index.html"
+        ],
+        "createdAt": "2026-11-28T14:47:40.347Z",
+        "reason": "user confirmed: the heat-colored glow around the province and screen edge carries the heat level (approved mockup docs/mockups/live.html, locked into the spec)"
       }
     ]
   }
