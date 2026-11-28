@@ -242,7 +242,21 @@ const liveChecks = (async function(){
   check('announcement form: editing keeps the id', AD.formToAction('announce', Object.assign({}, base, { id: 'a1' }), now).id === 'a1');
 })();
 
-/* ---------- 10. later sections are added by later tasks ---------- */
+/* ---------- 10. the public site (public.js) ---------- */
+(function(){
+  const PB = loadBrowser(['core.js', 'map.js', 'public.js']);
+  const r = function(h){ return JSON.stringify(PB.route(h)); };
+  check('route: #town/labo', r('#town/labo') === '{"page":"town","id":"labo"}', r('#town/labo'));
+  check('route: unknown town goes home', r('#town/atlantis') === '{"page":"home"}');
+  check('route: empty goes home', r('') === '{"page":"home"}' && r('#') === '{"page":"home"}');
+  const now = M(2026, 11, 28, 13, 42);
+  const A = function(o){ return Object.assign({ id: 'x', kind: 'general', start: now - HOUR, end: null }, o); };
+  const counts = PB.townCounts({ announcements: [A({ id: 'a', towns: ['daet', 'labo'] }), A({ id: 'b', towns: 'all' }), A({ id: 'c', towns: ['daet'], end: now - 60000 })] }, now);
+  check('townCounts: Daet 2, Labo 2, Vinzons 1 (ended not counted)', counts.daet === 2 && counts.labo === 2 && counts.vinzons === 1, counts);
+  check('townCounts: lifted all-clear not counted', PB.townCounts({ announcements: [A({ towns: ['daet'], lifted: true, liftedAt: now - HOUR })] }, now).daet === 0);
+})();
+
+/* ---------- 11. later sections are added by later tasks ---------- */
 (async function(){
   await liveChecks;
   try {

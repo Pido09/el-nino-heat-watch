@@ -1,1 +1,80 @@
-/* Heat Watch · public.js */
+/* Heat Watch · public.js · the public site (/), phone first.
+   Home: province-wide notices, the heat reading with tips, the map and the list of towns.
+   Town pages (#town/labo): the heat reading, that town's announcements and a Share button.
+   It checks for new data every 60 s and when the tab comes back into view. */
+
+/* which page a link points to */
+function route(hash){
+  var m = /^#town\/([a-z-]+)$/.exec(hash || '');
+  return m && townById(m[1]) ? { page: 'town', id: m[1] } : { page: 'home' };
+}
+/* announcements in effect or coming up, per town (All towns counts for every town) */
+function townCounts(state, now){
+  var out = {}; TOWNS.forEach(function(t){ out[t.id] = 0; });
+  (state.announcements || []).forEach(function(a){
+    var st = announcementStatus(a, now); if (st !== 'in-effect' && st !== 'upcoming') return;
+    (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns).forEach(function(id){ if (id in out) out[id]++; });
+  });
+  return out;
+}
+
+var PUB = { state: null, geo: null, last: '', route: null };
+function plural(n, one, many){ return n + ' ' + (n === 1 ? one : many); }
+
+function nextLine(s, now){ var hs = heatStatus(s, now); return '<p class="next-line num">Next PAGASA update: <b>' + esc(fmtTime(hs.next)) + '</b> · in ' + esc(fmtCountdown(hs.next - now)) + '</p>'; }
+function provinceBanner(s, now){
+  var all = activeAnnouncements(s, now).filter(function(a){ return a.towns === 'all' && announcementStatus(a, now) === 'in-effect'; });
+  return all.map(function(a){ return '<div class="banner" role="status">' + ic(KIND_ICON[a.kind]) + '<span><b>' + esc(KIND_LABEL[a.kind]) + ', all towns:</b> ' + esc(a.title) + '</span></div>'; }).join('');
+}
+function homePage(s, now){
+  var L = heatStatus(s, now).level, counts = townCounts(s, now), marked = {};
+  TOWNS.forEach(function(t){ if (counts[t.id]) marked[t.id] = true; });
+  return provinceBanner(s, now) +
+    '<div class="pub-grid"><section class="pn heat-card">' + heatCard(s, now, { tips: true }) + nextLine(s, now) + '</section>' +
+    '<section class="pn map-box pub-map" aria-labelledby="map-h"><h2 class="lb" id="map-h">Tap your town</h2><div class="map-slot" id="map">' +
+      (PUB.geo ? mapSVG(PUB.geo.towns, PUB.geo.neighbors, { heatLevel: L.level, spotlight: null, marked: marked, labels: 'short', interactive: true }) : '') +
+      '</div><div class="attrib">Boundaries: NAMRIA / PSA</div></section></div>' +
+    '<section class="pn"><h2 class="lb">Towns</h2><ul class="town-list">' + TOWNS.map(function(t){
+      var n = counts[t.id];
+      return '<li><a href="#town/' + t.id + '"><span>' + esc(t.name) + '</span>' + (n ? '<span class="count">' + plural(n, 'announcement', 'announcements') + '</span>' : '<span class="none">No announcements</span>') + '</a></li>';
+    }).join('') + '</ul></section>';
+}
+function townPage(s, now, id){
+  var t = townById(id), L = heatStatus(s, now).level, list = activeAnnouncements(s, now, id);
+  return '<a class="back" href="#">' + ic('back') + 'All towns</a>' +
+    '<div class="town-head"><h1 tabindex="-1">' + esc(t.name) + '</h1><button type="button" class="btn share" data-act="share">' + ic('share') + 'Share</button></div>' +
+    '<div class="pub-grid"><section class="pn heat-card compact">' + heatCard(s, now, { compact: true, tips: true }) + nextLine(s, now) + '</section>' +
+    '<section class="town-anns">' + (list.length ? list.map(function(a){ return announcementCard(a, now, { level: L, links: true, details: true }); }).join('') :
+      '<div class="pn empty"><p>No announcements for ' + esc(t.name) + ' right now.</p></div>') + '</section></div>';
+}
+
+function renderPub(force){
+  var s = PUB.state; if (!s) return;
+  var now = serverNow(), r = route(location.hash), changedPage = !PUB.route || PUB.route.page !== r.page || PUB.route.id !== r.id;
+  var html = r.page === 'town' ? townPage(s, now, r.id) : homePage(s, now);
+  document.getElementById('onair').hidden = !s.live.onAir;
+  if (html !== PUB.last || force){ document.getElementById('view').innerHTML = html; PUB.last = html; }
+  if (changedPage){
+    PUB.route = r;
+    document.title = r.page === 'town' ? townById(r.id).name + ' · El Niño Heat Watch' : 'El Niño Heat Watch · Camarines Norte';
+    var h = document.querySelector('#view h1') || document.getElementById('site-title');
+    if (h && PUB.started){ h.setAttribute('tabindex', '-1'); h.focus(); window.scrollTo(0, 0); }
+    PUB.started = true;
+  }
+}
+function openTown(el){ var id = el && el.getAttribute('data-town'); if (id) location.hash = '#town/' + id; }
+
+if (document.getElementById('view')){
+  document.addEventListener('click', function(ev){
+    var town = ev.target.closest('[data-town]'); if (town){ openTown(town); return; }
+    var b = ev.target.closest('[data-act="share"]'); if (!b) return;
+    var url = location.href, title = document.title;
+    if (navigator.share) navigator.share({ title: title, url: url }).catch(function(){});
+    else if (navigator.clipboard) navigator.clipboard.writeText(url).then(function(){ b.lastChild.textContent = 'Link copied'; });
+  });
+  document.addEventListener('keydown', function(ev){ if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.hasAttribute && ev.target.hasAttribute('data-town')){ ev.preventDefault(); openTown(ev.target); } });
+  addEventListener('hashchange', function(){ renderPub(true); });
+  loadGeo().then(function(g){ PUB.geo = g; renderPub(true); }, function(){});
+  connect({ live: false, onState: function(s){ PUB.state = s; renderPub(); } });
+  setInterval(function(){ renderPub(); }, 30000);   // keeps the countdown fresh
+}
