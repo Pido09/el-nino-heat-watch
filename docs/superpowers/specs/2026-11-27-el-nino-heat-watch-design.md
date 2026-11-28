@@ -357,6 +357,34 @@ The user asked for these after seeing Phase 1. They come before Phase 2.
   - Reduce motion turns them into still versions;
   - heat colors still mean heat only (rain is shown in cool greys and blues, never with the heat colors).
 
+### The whole app in the HUD look, with eased motion (asked 2026-11-28)
+- **The HUD look everywhere:** the control panel and the public site use the same language as the stream and the user's reference image:
+  - near-black PIO-green background;
+  - thin line panels with corner nodes;
+  - `[ BRACKET ]` labels in tracked capitals;
+  - a faint grid behind the map;
+  - big tabular numbers;
+  - color only for meaning.
+  - **The public site is dark by default**, like the reference. This replaces the earlier light default. The light palette stays in the CSS for a later "Light" switch.
+- **Motion tokens** (make-interfaces-feel-better):
+  - `--ease-out: cubic-bezier(.22,1,.36,1)` for arriving;
+  - `--ease-in-out: cubic-bezier(.65,0,.35,1)` for moving across the screen;
+  - durations 150 ms (presses, hovers), 250 ms (state changes), 450 ms (panels), 700 ms (camera), 1.5 s (scenes);
+  - exits are about 65% of entrances.
+- **Where motion is used:**
+  - panels come in staggered by about 80 ms, only on the first load of a page;
+  - tab and page changes cross-fade with a 12 px rise (View Transitions where the browser has them, otherwise a CSS fade);
+  - the tab underline slides to the chosen tab;
+  - a changed heat value counts up or down to the new number on the stream (600 ms);
+  - cards rise in and fade out;
+  - presses scale to 0.96.
+  - Transitions name their properties, never `all`. Everything turns still with Reduce motion.
+- **Switching between the control panel and the stream:**
+  - a **Live view** button in the control panel header (shortcut **L**) opens the stream full-screen over the panel, live and moving;
+  - a floating **Back to control panel** button (or **Esc**, or **L** again) returns to the same tab with nothing lost;
+  - the switch is a quick scale and fade;
+  - the stream page itself (`/live`) never shows a button, because OBS captures it.
+
 ## Left to the builder
 
 - Exactly how the PAGASA page is read, as long as it's tested against saved copies and fails loudly.
