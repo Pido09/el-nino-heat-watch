@@ -270,6 +270,7 @@ body.is-public[data-theme="light"]{
 .pub-head .live-pill{font-size:13px;padding:6px 12px;white-space:nowrap;flex:none}
 .edit-hint{position:fixed;top:16px;right:16px;z-index:50;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .2s var(--ease),transform .2s var(--ease)}
 .edit-hint.on,.edit-hint:focus-visible{opacity:1;transform:none;pointer-events:auto}
+.empty-start{margin-top:16px}.empty-start h2{font-size:20px;margin:0 0 6px}.empty-start p{color:var(--muted);max-width:60ch;margin:0 0 14px;line-height:1.55}
 .head-acts{display:flex;align-items:center;gap:8px;flex:none}
 .hbtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:999px;font-size:14px;font-weight:700;color:var(--ink);text-decoration:none;white-space:nowrap;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px var(--line);transition:background-color .15s var(--ease),transform .1s var(--ease)}
 .hbtn:hover{background:rgba(255,255,255,.12)}.hbtn:active{transform:scale(.97)}

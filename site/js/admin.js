@@ -252,6 +252,8 @@ function viewAnnouncements(s){
   var draft = loadDraft(draftKey(null));
   var html = (draft ? '<div class="pn resume"><span>Unsaved draft: <b>' + esc(draft.title || 'Untitled announcement') + '</b></span><span class="btns"><button class="btn primary" type="button" data-act="resumeDraft">Resume</button><button class="btn" type="button" data-act="discardNew">Discard</button></span></div>' : '') +
     '<div class="bar"><button class="btn primary" type="button" data-act="newAnn">New announcement</button></div>';
+  /* nothing yet: say what goes here, and offer the common kinds as one-tap starts */
+  if (!s.announcements.length) html += '<div class="pn empty-start"><h2>No announcements yet</h2><p>Class and work suspensions, water and power interruptions, cooling stations and health advisories go here. Each one shows on the stream, on the map, and on the pages of the towns it covers.</p><div class="chips tpl" role="group" aria-label="Start a new announcement"><span class="hint">Start one:</span>' + TEMPLATES.map(function(t){ return '<button type="button" class="chip" data-act="newTpl" data-tpl="' + t.id + '">' + ic(KIND_ICON[t.fields.kind]) + esc(t.label) + '</button>'; }).join('') + '</div></div>';
   Object.keys(groups).forEach(function(k){
     if (!groups[k].length) return;
     html += '<section class="pn"><div class="lb">' + STATUS_TITLE[k] + '</div><ul class="ann-list">' + groups[k].sort(function(a, b){ return b.start - a.start; }).map(function(a){
@@ -391,6 +393,7 @@ function onClick(ev){
   var act = b.getAttribute('data-act'), id = b.getAttribute('data-id');
   if (act === 'reload') location.reload();
   if (act === 'liveView'){ liveView(); return; }
+  if (act === 'newTpl'){ var nt = TEMPLATES.filter(function(x){ return x.id === b.getAttribute('data-tpl'); })[0]; ADM.editing = 'new'; render(true); var nf = document.querySelector('form[data-form="announce"]'); if (nt && nf) applyTemplate(nf, nt); return; }
   if (act === 'newAnn' || act === 'resumeDraft'){ var d = loadDraft(draftKey(null)); ADM.restored = !!d; ADM.editing = d ? d : 'new'; render(true); ADM.restored = false; }
   if (act === 'discardNew'){ clearDraft(draftKey(null)); render(true); }
   if (act === 'tpl'){ var t = TEMPLATES.filter(function(x){ return x.id === b.getAttribute('data-tpl'); })[0]; if (t) applyTemplate(b.closest('form'), t); }

@@ -1,7 +1,6 @@
 {
-  "ver": "v6",
+  "ver": "v7",
   "notes": [
-    "Night lights are now small house lights on the ground that stay put when you switch towns",
-    "Live view and Staff sign in buttons on the public site; Open editor on the stream page when you move the mouse"
+    "Announcements: when there are none yet, the page explains what goes there and offers one-tap starts"
   ]
 }
