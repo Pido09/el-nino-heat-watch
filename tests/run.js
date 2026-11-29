@@ -236,6 +236,7 @@ const liveChecks = (async function(){
   const sea = canvas(); scene = 'clear-hot'; CW.startWeather(function(){ return c2; }, function(){ return scene; }, function(){ return []; }, { seaOf: function(){ return sea; }, seaAlways: true, birds: true, signal: function(){ return 0; } }); step();
   check('weather: on the stream the sea keeps moving, even in clear weather', queue.length === 1);
   check('weather: the sea canvas is drawn too', sea.width > 0);
+  check('birds only on clear days', read('site/js/core.js').indexOf("(sc === 'clear-hot' || sc === 'extreme-heat') && !still) drawBirds") > 0);
 })();
 
 /* ---------- 7. the map (map.js) ---------- */
@@ -312,8 +313,15 @@ const liveChecks = (async function(){
   check('spotlight off: no town', LV.tourTown({ live: { spotlight: 'none' }, announcements: tourSt.announcements }, T0) === null);
   check('pinned town: always that town', LV.tourTown({ live: { spotlight: 'mercedes' }, announcements: tourSt.announcements }, T0 + 30000) === 'mercedes');
   check('announcement pages hold for 14 s', LV.ANN_PAGE_MS === 14000);
+  const busy = { live: { spotlight: 'tour' }, announcements: [ann('x1', ['labo']), ann('x2', ['labo']), ann('x3', ['labo']), ann('y', ['vinzons'])] };
+  const plan = LV.tourPlan(busy, T0);
+  check('tour: a town with 3 announcements stays for both its pages (28 s); others 15 s', JSON.stringify(plan.slots.map(function(x){ return [x.town, x.ms]; })) === '[["labo",28000],["vinzons",15000],[null,15000]]', plan.slots);
+  const cyc = plan.cycle, base = Math.ceil(T0 / cyc) * cyc;
+  check('tour: pages turn inside the visit, every 14 s', LV.tourPage(busy, base + 1000).town === 'labo' && LV.tourPage(busy, base + 1000).page === 0 && LV.tourPage(busy, base + 15000).page === 1 && LV.tourPage(busy, base + 29000).town === 'vinzons');
   check('the ticker carries only staff lines (no heat tips)', read('site/js/live.js').indexOf('settings.tips') < 0);
   check('the public site shows no heat tips', read('site/js/public.js').indexOf('tips: true') < 0);
+  check('public: zooming out cancels a pending zoom', /if \(here\.page === 'town' && here\.id === id\)\{ clearTimeout\(ZOOM_T\);/.test(read('site/js/public.js')));
+  check('public: the zoom glide keeps the satellite image and 3D details', read('site/js/public.js').indexOf("labels: 'short', interactive: true, props: true, satellite: PUB.sat });\n  setCamera(cam, PUB.boxes, id, { fill: 0.7 });") > 0);
   /* Phase 1.5: weather mood */
   const N = function(h, m){ return M(2026, 11, 28, h, m || 0); };
   check('night from 18:00', LV.isNight(N(19)) === true && LV.isNight(N(18, 0)) === true);
@@ -500,6 +508,7 @@ const liveChecks = (async function(){
     check('typhoon signal 0 to 5 only', W.applyAction(s0, { type: 'live.set', signal: 3 }, 'x', now).state.live.signal === 3 && !W.applyAction(s0, { type: 'live.set', signal: 6 }, 'x', now).ok && !W.applyAction(s0, { type: 'live.set', signal: 1.5 }, 'x', now).ok);
     check('map style simple or satellite', W.applyAction(s0, { type: 'live.set', mapStyle: 'satellite' }, 'x', now).ok && !W.applyAction(s0, { type: 'live.set', mapStyle: 'hd' }, 'x', now).ok);
     check('typhoon scene can be locked', W.applyAction(s0, { type: 'live.set', scene: 'typhoon' }, 'x', now).ok);
+    check('older saved state moves to the town tour once', (function(){ const o = JSON.parse(JSON.stringify(s0)); o.live.spotlight = 'daet'; delete o.live.signal; delete o.live.mapStyle; o.live.breaking = { text: 'x', family: 'hazard' }; delete o.v; const m = W.migrate(o); return m.live.spotlight === 'tour' && m.live.signal === 0 && m.live.mapStyle === 'simple' && m.live.breaking.kind === 'general' && m.v === 16 && W.migrate(Object.assign({}, m, { live: Object.assign({}, m.live, { spotlight: 'labo' }) })).live.spotlight === 'labo'; })());
     check('live.set refuses an unknown banner type', !W.applyAction(s0, { type: 'live.set', breaking: { text: 'x', kind: 'party' } }, 'x', now).ok);
     const se = W.applyAction(s0, { type: 'settings.set', releaseTimes: ['17:00', '05:00', '17:00'] }, 'x', now);
     check('settings.set sorts and de-duplicates release times', se.ok && JSON.stringify(se.state.settings.releaseTimes) === '["05:00","17:00"]');
@@ -544,15 +553,35 @@ const liveChecks = (async function(){
     let accts = [Object.assign({ id: 'p1', name: 'Ana', initials: 'AN', color: '#2FA34E', admin: true, fails: 0, lockedUntil: 0 }, rec)];
     let r = await AU.login(accts, 'p1', '482915', t0);
     check('login with the right PIN gives a session token', r.ok && /^[0-9a-f]{64}$/.test(r.token) && r.accounts[0].fails === 0, r);
-    for (let i = 0; i < 5; i++) { r = await AU.login(accts, 'p1', '000000', t0 + i); accts = r.accounts; }
-    check('5 wrong PINs lock the profile for 15 minutes', !r.ok && accts[0].lockedUntil === t0 + 4 + 15 * 60000 && /15 minutes/.test(r.error), [accts[0].lockedUntil - t0, r.error]);
+    /* one device: 5 wrong PINs lock that device (not the profile) for 15 min, doubling each time */
+    let ips = {};
+    check('a fresh device may try', AU.ipCheck(ips, '1.1.1.1', t0).ok);
+    for (let i = 0; i < 5; i++) ips = AU.ipFail(ips, '1.1.1.1', t0 + i);
+    let ic = AU.ipCheck(ips, '1.1.1.1', t0 + 10);
+    check('5 wrong PINs from one device lock that device for 15 minutes', !ic.ok && ips['1.1.1.1'].lockedUntil === t0 + 4 + 15 * 60000 && /15 minutes/.test(ic.error), [ips['1.1.1.1'], ic]);
+    check('another device is not affected', AU.ipCheck(ips, '2.2.2.2', t0 + 10).ok);
+    for (let i = 0; i < 5; i++) ips = AU.ipFail(ips, '1.1.1.1', t0 + 16 * 60000 + i);
+    check('the second lock lasts twice as long (30 minutes)', ips['1.1.1.1'].lockedUntil === t0 + 16 * 60000 + 4 + 30 * 60000, ips['1.1.1.1'].lockedUntil - t0);
+    let big = {}; for (let k = 0; k < 12; k++) for (let i = 0; i < 5; i++) big = AU.ipFail(big, '3.3.3.3', t0 + k * 2 * 86400000 + i);
+    check('a device lock never exceeds 24 hours', big['3.3.3.3'].lockedUntil - (t0 + 11 * 2 * 86400000 + 4) === 86400000);
+    check('a right PIN clears the device count', !AU.ipClear(ips, '1.1.1.1')['1.1.1.1']);
+    /* the profile: 20 wrong PINs in 24 h (from any devices) lock it for 1 hour */
+    for (let i = 0; i < 19; i++) { r = await AU.login(accts, 'p1', '000000', t0 + i); accts = r.accounts; }
+    check('19 wrong PINs do not lock the profile', !(accts[0].lockedUntil > t0) && /Wrong PIN/.test(r.error), r.error);
+    r = await AU.login(accts, 'p1', '000000', t0 + 20); accts = r.accounts;
+    check('the 20th wrong PIN in a day locks the profile for 1 hour', accts[0].lockedUntil === t0 + 20 + 3600000 && /locked/i.test(r.error), [accts[0].lockedUntil - t0, r.error]);
     r = await AU.login(accts, 'p1', '482915', t0 + 60000);
-    check('while locked even the right PIN is refused', !r.ok && /locked/i.test(r.error));
-    r = await AU.login(accts, 'p1', '482915', t0 + 16 * 60000);
-    check('after 15 minutes the right PIN works again', r.ok && r.accounts[0].fails === 0);
+    check('while the profile is locked even the right PIN is refused', !r.ok && /locked/i.test(r.error));
+    r = await AU.login(accts, 'p1', '482915', t0 + 3600000 + 30);
+    check('after the hour the right PIN works and clears the count', r.ok && r.accounts[0].fails === 0);
+    accts = r.accounts;
+    let old = accts.map(function(a){ return Object.assign({}, a, { fails: 15, failsSince: t0 - 25 * 3600000 }); });
+    r = await AU.login(old, 'p1', '000000', t0);
+    check('wrong PINs older than 24 h no longer count', r.accounts[0].fails === 1, r.accounts[0]);
     check('an unknown profile is refused', !(await AU.login(accts, 'nobody', '482915', t0)).ok);
     const pubP = AU.profiles(accts, t0 + 60000);
-    check('the picker list shows names only (no hashes or salts)', JSON.stringify(pubP).indexOf('hash') < 0 && JSON.stringify(pubP).indexOf('salt') < 0 && pubP[0].name === 'Ana' && pubP[0].locked === true);
+    check('a locked profile shows as locked on the picker', AU.profiles([Object.assign({}, accts[0], { lockedUntil: t0 + 99999 })], t0)[0].locked === true);
+    check('the picker list shows names only (no hashes or salts)', JSON.stringify(pubP).indexOf('hash') < 0 && JSON.stringify(pubP).indexOf('salt') < 0 && pubP[0].name === 'Ana');
     const sess = AU.newSession('p1', t0);
     check('a session lasts 30 days', sess.exp === t0 + 30 * 86400000 && /^[0-9a-f]{64}$/.test(sess.token));
     check('setup needs the right code and no accounts yet', AU.canSetup([], 'abc', 'abc') && !AU.canSetup([], 'abc', 'xyz') && !AU.canSetup(accts, 'abc', 'abc') && !AU.canSetup([], '', ''));
@@ -569,6 +598,39 @@ const liveChecks = (async function(){
     check('cookie: HttpOnly, Secure, SameSite=Strict, 30 days', /hw_s=abc; Path=\/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000/.test(AU.sessionCookie('abc')));
     check('reading the session cookie', AU.tokenFromCookie('a=1; hw_s=deadbeef; b=2') === 'deadbeef' && AU.tokenFromCookie('') === null);
 
+    /* ---------- the Board's sign-in paths (worker/board.js), with a fake storage ---------- */
+    const BD = await loadModule('worker/board.js');
+    function fakeCtx(){ const m = new Map(); let alarm = null; return { storage: { get: async function(k){ return m.has(k) ? JSON.parse(JSON.stringify(m.get(k))) : undefined; }, put: async function(k, v){ m.set(k, JSON.parse(JSON.stringify(v))); }, getAlarm: async function(){ return alarm; }, setAlarm: async function(t){ alarm = t; } }, getWebSockets: function(){ return []; }, blockConcurrencyWhile: function(fn){ return fn(); }, _m: m }; }
+    const bctx = fakeCtx(), board = new BD.Board(bctx, {});
+    const call = async function(path, body){ const r = await board.fetch(new Request('https://board' + path, { method: 'POST', body: JSON.stringify(body || {}) })); return r.json(); };
+    check('Board: setup refused with the wrong code', !(await call('/auth/setup', { code: 'x', expected: 'right', name: 'Ana', pin: '482915' })).ok);
+    const su = await call('/auth/setup', { code: 'right', expected: 'right', name: 'Ana Reyes', pin: '482915' });
+    check('Board: setup makes the first account and a session', su.ok && /^[0-9a-f]{64}$/.test(su.token));
+    check('Board: setup can never run again', !(await call('/auth/setup', { code: 'right', expected: 'right', name: 'Eve', pin: '111111' })).ok);
+    const me = await call('/auth/session', { token: su.token });
+    check('Board: the session finds the person', me.name === 'Ana Reyes' && me.admin === true);
+    check('Board: sessions are stored hashed, never as the token itself', JSON.stringify(bctx._m.get('sessions')).indexOf(su.token) < 0);
+    const added = await call('/action', { action: { type: 'people.add', name: 'Ben Cruz', pin: '135790' }, who: me });
+    const ben = added.people.find(function(p){ return p.name === 'Ben Cruz'; });
+    const lb = await call('/auth/login', { id: ben.id, pin: '135790', ip: '9.9.9.9' });
+    check('Board: Ben signs in', lb.ok && (await call('/auth/session', { token: lb.token })).name === 'Ben Cruz');
+    check('Board: Ben cannot manage people', !(await call('/action', { action: { type: 'people.remove', id: me.id }, who: { id: ben.id, name: 'Ben Cruz' } })).ok);
+    await call('/action', { action: { type: 'people.reset', id: ben.id, pin: '246802' }, who: me });
+    check('Board: a PIN reset ends that person’s sessions', !(await call('/auth/session', { token: lb.token })).name);
+    const lb2 = await call('/auth/login', { id: ben.id, pin: '246802', ip: '9.9.9.9' });
+    await call('/action', { action: { type: 'people.remove', id: ben.id }, who: me });
+    check('Board: removing a person ends their sessions', !(await call('/auth/session', { token: lb2.token })).name);
+    await call('/auth/logout', { token: su.token });
+    check('Board: signing out ends the session', !(await call('/auth/session', { token: su.token })).name);
+    for (let i = 0; i < 5; i++) await call('/auth/login', { id: me.id, pin: '000000', ip: '6.6.6.6' });
+    const blocked = await call('/auth/login', { id: me.id, pin: '482915', ip: '6.6.6.6' });
+    check('Board: a device with 5 wrong PINs is blocked even with the right PIN', !blocked.ok && /device/i.test(blocked.error), blocked);
+    check('Board: …but the person can still sign in from another device', (await call('/auth/login', { id: me.id, pin: '482915', ip: '7.7.7.7' })).ok);
+    const many = await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(function(i){ return call('/auth/login', { id: me.id, pin: '00000' + i, ip: '8.8.8.' + i }); }));
+    const acc = (bctx._m.get('accounts') || []).find(function(a){ return a.id === me.id; });
+    check('Board: wrong PINs sent at the same moment all count', acc.fails === 8 && many.every(function(m){ return !m.ok; }), acc.fails);
+    check('Board: profiles never include hashes or salts', JSON.stringify(await call('/auth/profiles')).search(/hash|salt|token/) < 0);
+
     /* ---------- 6. worker routes (worker/worker.js) ---------- */
     const WK = await loadModule('worker/worker.js');
     const routes = [['GET', '/api/state', 'state'], ['GET', '/api/live', 'live'], ['POST', '/api/admin/action', 'action'], ['GET', '/api/admin/whoami', 'whoami'],
@@ -581,6 +643,7 @@ const liveChecks = (async function(){
     const formPost = new Request('http://x/api/admin/action', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '{"type":"live.set","breaking":{"text":"x","family":"hazard"}}' });
     const res415 = await WK.default.fetch(formPost, { ALLOW_DEV_ADMIN: 'yes' }, { waitUntil(){} });
     check('a change sent as a plain form (cross-site trick) is refused before anything else', res415.status === 415, res415.status);
+    check('worker: login passes the device address to the Board', read('worker/worker.js').indexOf("CF-Connecting-IP") > 0);
   } catch (e) { check('async checks ran without crashing', false, e.stack); }
   if (fail){ console.log(pass + ' passed, ' + fail + ' failed:\n  ' + fails.join('\n  ')); process.exit(1); }
   console.log(pass + ' passed');

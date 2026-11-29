@@ -36,7 +36,7 @@ export function defaultState(now){
       station: 'PAGASA · Daet station · applies province-wide',
       office: 'Provincial Information Office · Camarines Norte'
     },
-    rev: 0
+    rev: 0, v: 16
   };
 }
 
@@ -154,6 +154,19 @@ export function applyAction(state, action, who, now){
   if (err) return err;
   s.rev = (state.rev || 0) + 1;
   return { ok: true, state: s };
+}
+
+/* Data saved by an older version gets this version's new settings once (Town tour, no signal, simple map,
+   banner with a type). Never touches a choice made since. */
+export function migrate(state){
+  if (state.v === 16) return state;
+  const s = copy(state), L = s.live;
+  if (L.spotlight !== 'none' && L.spotlight !== 'tour') L.spotlight = 'tour';
+  if (!Number.isInteger(L.signal)) L.signal = 0;
+  if (L.mapStyle !== 'satellite') L.mapStyle = 'simple';
+  if (!L.breaking || !L.breaking.kind) L.breaking = { text: (L.breaking && L.breaking.text) || '', kind: 'general' };
+  s.v = 16;
+  return s;
 }
 
 /* Readings for days that have passed are dropped (the history keeps their values). */

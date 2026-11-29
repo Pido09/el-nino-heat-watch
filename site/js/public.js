@@ -92,12 +92,12 @@ var ZOOM_T = null;
 function openTown(el){
   var id = el && el.getAttribute('data-town'); if (!id) return;
   var here = route(location.hash);
-  if (here.page === 'town' && here.id === id){ location.hash = '#'; return; }   // the same town again: back to the whole province
+  if (here.page === 'town' && here.id === id){ clearTimeout(ZOOM_T); location.hash = '#'; return; }   // the same town again: back to the whole province
   var cam = document.querySelector('#map .cam');
   if (!cam || lessMotion() || !PUB.geo){ location.hash = '#town/' + id; return; }
   PUB.boxes = PUB.boxes || townBoxes(PUB.geo.towns);
   var svg = cam.querySelector('.plane');
-  svg.innerHTML = mapSVG(PUB.geo.towns, PUB.geo.neighbors, { heatLevel: heatStatus(PUB.state, serverNow()).level.level, spotlight: id, lift: id, marked: {}, labels: 'short', interactive: true });
+  svg.innerHTML = mapSVG(PUB.geo.towns, PUB.geo.neighbors, { heatLevel: heatStatus(PUB.state, serverNow()).level.level, spotlight: id, lift: id, marked: {}, labels: 'short', interactive: true, props: true, satellite: PUB.sat });
   setCamera(cam, PUB.boxes, id, { fill: 0.7 });
   clearTimeout(ZOOM_T); ZOOM_T = setTimeout(function(){ location.hash = '#town/' + id; }, 760);
 }

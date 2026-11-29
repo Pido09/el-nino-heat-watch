@@ -300,7 +300,7 @@ function startWeather(canvasOf, getScene, getLights, opts){
       });
       ctx.stroke();
     }
-    if (w.opts.birds && (sc === 'clear-hot' || sc === 'extreme-heat' || sc === 'cloudy') && !still) drawBirds(ctx, w, t, W, H);
+    if (w.opts.birds && (sc === 'clear-hot' || sc === 'extreme-heat') && !still) drawBirds(ctx, w, t, W, H);
     if (w.opts.seaOf) drawSea(w, t, dt, sc, still);
     if (sc === 'thunderstorm' && !still){
       if (!w.nextFlash) w.nextFlash = t + 8000 + Math.random() * 12000;

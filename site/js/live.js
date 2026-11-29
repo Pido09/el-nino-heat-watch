@@ -6,17 +6,28 @@
 var ANN_PAGE_MS = 14000, TOUR_SLOT_MS = 15000;
 /* The town tour: each town with an announcement in effect (A to Z) for 15 s, then the whole province for 15 s,
    and around again. Spotlight "none" never picks a town; a pinned town is always that town. */
-function tourTown(state, now){
-  var sp = (state.live && state.live.spotlight) || 'tour';
-  if (sp === 'none') return null;
-  if (sp !== 'tour') return sp;
+/* the tour's visits: each town stays 15 s, or longer when it has more cards (14 s a page), then the province */
+function tourPlan(state, now){
   var seen = {};
   (state.announcements || []).forEach(function(a){ if (announcementStatus(a, now) === 'in-effect') (a.towns === 'all' ? [] : a.towns).forEach(function(id){ seen[id] = 1; }); });
-  var towns = TOWNS.map(function(t){ return t.id; }).filter(function(id){ return seen[id]; });
-  if (!towns.length) return null;
-  var slots = towns.concat([null]);
-  return slots[Math.floor(now / TOUR_SLOT_MS) % slots.length];
+  var slots = TOWNS.map(function(t){ return t.id; }).filter(function(id){ return seen[id]; }).map(function(id){
+    var pages = Math.ceil(activeAnnouncements(state, now, id).length / 2);
+    return { town: id, ms: Math.max(TOUR_SLOT_MS, pages * ANN_PAGE_MS) };
+  });
+  if (slots.length) slots.push({ town: null, ms: TOUR_SLOT_MS });
+  return { slots: slots, cycle: slots.reduce(function(n, x){ return n + x.ms; }, 0) };
 }
+/* where the tour is now: the town, and which page of its cards (pages turn inside the visit) */
+function tourPage(state, now){
+  var sp = (state.live && state.live.spotlight) || 'tour';
+  if (sp === 'none') return { town: null, page: null };
+  if (sp !== 'tour') return { town: sp, page: null };
+  var plan = tourPlan(state, now); if (!plan.cycle) return { town: null, page: null };
+  var t = now % plan.cycle;
+  for (var i = 0; i < plan.slots.length; i++){ if (t < plan.slots[i].ms) return { town: plan.slots[i].town, page: plan.slots[i].town ? Math.floor(t / ANN_PAGE_MS) : null }; t -= plan.slots[i].ms; }
+  return { town: null, page: null };
+}
+function tourTown(state, now){ return tourPage(state, now).town; }
 
 /* which announcements are on screen now: 2 at a time, turning every 8 s */
 function pageAnnouncements(list, now, perPage, everyMs){
@@ -55,9 +66,10 @@ function renderLive(){
 
   var active = activeAnnouncements(s, now), marked = {};
   active.forEach(function(a){ if (announcementStatus(a, now) === 'in-effect') (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns).forEach(function(id){ if (!marked[id]) marked[id] = a.kind; }); });
-  var target = LIVE.geo ? tourTown(s, now) : null;
+  var tp = LIVE.geo ? tourPage(s, now) : { town: null, page: null }, target = tp.town;
   var pool = target ? activeAnnouncements(s, now, target) : active;
-  var shown = pageAnnouncements(pool, now, 2, ANN_PAGE_MS);   /* keeps turning with Reduce motion too: it changes content, it is not decoration */
+  var shown = tp.page !== null ? pool.slice(tp.page * 2, tp.page * 2 + 2) : pageAnnouncements(pool, now, 2, ANN_PAGE_MS);
+  if (!shown.length) shown = pool.slice(0, 2);   /* keeps turning with Reduce motion too: it changes content, it is not decoration */
   setAnn(shown.length ? (target ? '<div class="ann-town">' + ic('pin') + esc(townById(target).name) + '</div>' : '') + shown.map(function(a){ return announcementCard(a, now, { level: L }); }).join('') +
     (pool.length > 2 ? '<div class="pages num">' + pool.length + ' announcements' + (target ? ' in ' + esc(townById(target).name) : '') + '</div>' : '') : '');
   show('ann', W.announcements && shown.length > 0);

@@ -5,17 +5,19 @@
    - Uses WebSocket hibernation, so idle connections cost nothing.
    - At midnight (Manila) it drops yesterday's reading and tells everyone.
    - Keeps the staff accounts ("accounts") and their sessions ("sessions") apart from the data: never sent to anyone. */
-import { defaultState, applyAction, rollover, publicState, dateKey } from './logic.js';
-import { login, profiles, canSetup, makeAccount, newSession, peopleAction, validPin } from './auth.js';
+import { defaultState, applyAction, rollover, publicState, dateKey, migrate } from './logic.js';
+import { login, profiles, canSetup, makeAccount, newSession, peopleAction, validPin, ipCheck, ipFail, ipClear, tokenKey } from './auth.js';
 
 const msg = function(state, now){ return JSON.stringify({ t: 'state', s: publicState(state, now) }); };
 
 export class Board {
-  constructor(ctx, env){ this.ctx = ctx; this.env = env; this.state = null; }
+  constructor(ctx, env){ this.ctx = ctx; this.env = env; this.state = null; this.queue = Promise.resolve(); }
+  /* sign-in and people changes run strictly one at a time, so two attempts at the same moment both count */
+  serial(fn){ const run = this.queue.then(fn, fn); this.queue = run.catch(function(){}); return run; }
 
   async load(){
     const now = Date.now();
-    if (!this.state) this.state = (await this.ctx.storage.get('state')) || defaultState(now);
+    if (!this.state){ const saved = await this.ctx.storage.get('state'); this.state = saved ? migrate(saved) : defaultState(now); if (saved && saved !== this.state && saved.v !== this.state.v) await this.ctx.storage.put('state', this.state); }
     const rolled = rollover(this.state, now);
     if (rolled !== this.state){ this.state = rolled; await this.ctx.storage.put('state', rolled); }
     if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(nextMidnight(now));
@@ -45,10 +47,10 @@ export class Board {
       this.broadcast();
       return Response.json({ ok: true });
     }
-    if (path.indexOf('/auth/') === 0) return Response.json(await this.auth(path.slice(6), await request.json()));
+    if (path.indexOf('/auth/') === 0){ const body = await request.json(), self = this; return Response.json(await this.serial(function(){ return self.auth(path.slice(6), body); })); }
     if (path === '/action'){
       const body = await request.json(), who = body.who || {};
-      if (String((body.action || {}).type).indexOf('people.') === 0) return Response.json(await this.people(body.action, who));
+      if (String((body.action || {}).type).indexOf('people.') === 0){ const self = this; return Response.json(await this.serial(function(){ return self.people(body.action, who); })); }
       const r = applyAction(this.state, body.action, who.name || 'staff', Date.now());
       if (!r.ok) return Response.json({ ok: false, field: r.field, error: r.error });
       this.state = r.state;
@@ -66,27 +68,30 @@ export class Board {
     const now = Date.now(), accounts = await this.accounts();
     if (what === 'profiles') return { profiles: profiles(accounts, now), needsSetup: !accounts.length };
     if (what === 'login'){
+      const ip = String(body.ip || 'unknown'), ips = (await this.ctx.storage.get('ipfails')) || {};
+      const gate = ipCheck(ips, ip, now); if (!gate.ok) return { ok: false, field: 'pin', error: gate.error };   // a blocked device never touches the profile
       const r = await login(accounts, body.id, body.pin, now);
       await this.ctx.storage.put('accounts', r.accounts);
+      await this.ctx.storage.put('ipfails', r.ok ? ipClear(ips, ip) : r.counted ? ipFail(ips, ip, now) : ips);
       if (!r.ok) return { ok: false, field: 'pin', error: r.error };
-      const ss = await this.sessions(); ss[r.session.token] = { id: r.session.id, exp: r.session.exp }; await this.ctx.storage.put('sessions', ss);
+      const ss = await this.sessions(); ss[await tokenKey(r.session.token)] = { id: r.session.id, exp: r.session.exp }; await this.ctx.storage.put('sessions', ss);
       return { ok: true, token: r.token, name: r.accounts.find(function(a){ return a.id === body.id; }).name };
     }
     if (what === 'setup'){
-      if (!canSetup(accounts, body.code, body.expected)) return { ok: false, field: 'code', error: accounts.length ? 'Accounts are already set up.' : 'That setup code isn’t right.' };
+      if (!canSetup(accounts, body.code, body.expected)) return { ok: false, field: 'code', error: accounts.length ? 'Accounts are already set up.' : !body.expected ? 'Setup isn’t switched on yet: the SETUP_CODE secret is missing on the server (see the README).' : 'That setup code isn’t right.' };
       if (!String(body.name || '').trim()) return { ok: false, field: 'name', error: 'Enter your name.' };
       if (!validPin(body.pin)) return { ok: false, field: 'pin', error: 'The PIN must be 6 digits.' };
       const a = await makeAccount(body.name, body.pin, true, 0), s = newSession(a.id, now);
       await this.ctx.storage.put('accounts', [a]);
-      const ss = await this.sessions(); ss[s.token] = { id: a.id, exp: s.exp }; await this.ctx.storage.put('sessions', ss);
+      const ss = await this.sessions(); ss[await tokenKey(s.token)] = { id: a.id, exp: s.exp }; await this.ctx.storage.put('sessions', ss);
       return { ok: true, token: s.token, name: a.name };
     }
     if (what === 'session'){
-      const ss = await this.sessions(), s = ss[body.token]; if (!s) return {};
+      const ss = await this.sessions(), s = ss[await tokenKey(body.token)]; if (!s) return {};
       const a = accounts.find(function(x){ return x.id === s.id; }); if (!a) return {};
       return { id: a.id, name: a.name, admin: !!a.admin, initials: a.initials, color: a.color };
     }
-    if (what === 'logout'){ const ss = await this.sessions(); delete ss[body.token]; await this.ctx.storage.put('sessions', ss); return { ok: true }; }
+    if (what === 'logout'){ const ss = await this.sessions(); delete ss[await tokenKey(body.token)]; await this.ctx.storage.put('sessions', ss); return { ok: true }; }
     return { ok: false, error: 'Unknown' };
   }
   async people(action, who){

@@ -70,6 +70,7 @@ export default {
     if (route === 'login' || route === 'setup'){
       let body; try { body = await request.json(); } catch (e) { return json({ ok: false, error: 'Bad request' }, 400); }
       if (route === 'setup') body.expected = env.SETUP_CODE || '';
+      body.ip = request.headers.get('CF-Connecting-IP') || 'local';   // for the per-device limit
       const out = await ask(env, '/auth/' + route, body);
       if (!out.ok) return json({ ok: false, field: out.field, error: out.error }, route === 'login' ? 401 : 400);
       return json({ ok: true, name: out.name }, 200, { 'Set-Cookie': sessionCookie(out.token) });
