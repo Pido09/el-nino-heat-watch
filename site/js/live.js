@@ -105,6 +105,17 @@ function renderLive(){
     track.style.setProperty('--dur', Math.max(20, w / 80) + 's');   // about 80 px a second
   }
   show('ticker', W.ticker && lines.length > 0);
+  layoutStage(W.heat || W.next, W.announcements && shown.length > 0, W.ticker && lines.length > 0);
+}
+
+/* Whatever is switched off gives its room to the map: the side columns and the ticker row close up
+   (the change glides over 0.6 s), so the screen never shows an empty gap. */
+function layoutStage(left, right, ticker){
+  var st = document.getElementById('stage'); if (!st) return;
+  var key = [left, right, ticker].join(); if (key === LIVE.layout) return; LIVE.layout = key;
+  st.style.setProperty('--lw', left ? '460px' : '0px'); st.style.setProperty('--gl', left ? '32px' : '0px');
+  st.style.setProperty('--rw', right ? '460px' : '0px'); st.style.setProperty('--gr', right ? '32px' : '0px');
+  st.style.setProperty('--tk', ticker ? '72px' : '0px');
 }
 
 /* The camera is built once; only the map inside it is redrawn, so a change mid-flight never makes it jump. */

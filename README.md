@@ -1,6 +1,6 @@
 # PIO Bantayog Watch
 
-Government programs, the heat index, class and work suspensions, water and power interruptions and other announcements for each town in Camarines Norte, on a public site, a livestream screen and a staff control panel. Made by the Provincial Information Office (PIO); it started as an El Niño heat watch.
+Government programs, the heat index, class and work suspensions, water and power interruptions and other announcements for each town in Camarines Norte, shown on a livestream screen and run from a staff control panel. Made by the Provincial Information Office (PIO); it started as an El Niño heat watch.
 
 It has three parts:
 
@@ -8,7 +8,7 @@ It has three parts:
 |---|---|---|
 | `/live` | The broadcast screen, 1920×1080. OBS loads it as a browser source for the livestream. | OBS on the streaming computer |
 | `/admin` | The control panel: heat index, announcements, what's on the stream, people. | PIO staff (up to 3, sign in with a PIN) |
-| `/` | The public site: today's heat index, the map, and a page for each town. | Everyone |
+| `/` | Opens the control panel (there is no public site; the stream is what the public sees). | Staff |
 
 It runs on Cloudflare (free plan). Changes from the control panel reach the stream in under a second.
 
@@ -16,13 +16,12 @@ It runs on Cloudflare (free plan). Changes from the control panel reach the stre
 
 | File | What it is |
 |---|---|
-| `site/index.html`, `site/live.html`, `site/admin.html` | The three pages. |
-| `site/app.css` | All the styles: colors, the stream, the public site and the control panel. |
+| `site/live.html`, `site/admin.html` | The two pages (`site/index.html` only forwards to the control panel). |
+| `site/app.css` | All the styles: colors, the stream and the control panel. |
 | `site/js/core.js` | Shared by every page: towns, heat levels, Philippine time, the "next PAGASA update" countdown, announcement cards and the live link. |
 | `site/js/map.js` | Draws the map of the 12 towns from `site/data/towns.geojson` (and the neighbouring provinces in grey). |
 | `site/js/live.js` | The broadcast screen. |
 | `site/js/admin.js` | The control panel. |
-| `site/js/public.js` | The public site. |
 | `site/assets/pio-logo.webp` | The PIO seal. Replace it with a file of the same name to change it. |
 | `worker/worker.js` | The Cloudflare Worker: answers `/api/*`. |
 | `worker/board.js` | The "Board": where all the data is kept, and what sends changes to the stream. |
@@ -77,14 +76,14 @@ In the control panel, **Settings**:
 | Change what's on the stream | Control panel > **On air**: switches for each part, the weather scene, the spotlight town, the ticker and the breaking banner. The preview shows exactly what's on the stream. |
 | Make the stream move from town to town | **On air > Spotlight: Town tour** (the default) visits each town with an announcement, about 15 s each. **Off** keeps the whole province; or pin one town. |
 | A typhoon | **On air > PAGASA wind signal**: pick the signal number. The stream turns to the Typhoon look and the waves grow with the signal. Set it back to None when it is lifted. |
-| Satellite or simple map | **On air > Map** for the stream. On the public site, each viewer has their own Simple / Satellite switch on the map. |
+| Satellite or simple map | **On air > Map** for the stream. |
 | See the stream full screen | The red **Live view** button at the top of the control panel (or press **L**). **Esc** comes back; nothing you typed is lost. |
 | Start an announcement quickly | **New announcement**, then a **Start from** template. Tap towns on the small map, use the time chips (Now, This afternoon, Until 5 PM…). The preview on the side shows the card exactly as viewers will see it. Unsaved work is kept if the page reloads. |
 | Repeat an announcement | **Duplicate** on a past one. |
 
 **The weather look.** The map and the pages change with the weather: clear and hot, extreme heat, cloudy, rain, thunderstorm, night. On **Auto** it follows the time of day, the heat level and the current weather over Daet from Open-Meteo (checked every 15 minutes). That only changes the look, never a number. Lock any look in **On air > Weather scene**.
 
-**Tap a town** on the public site to fly into it in 3D; changing the spotlight town does the same on the stream.
+Changing the spotlight town flies the stream's 3D map into it. On the **Announcements** page, **By town** shows how many announcements each town has; tap a town to see only its own.
 
 **Colors have one meaning each.** Yellow, orange and red only ever mean the heat level. Blue means a decision (suspension, interruption). Green with a check means all clear.
 
@@ -97,7 +96,7 @@ To try changes on your computer first: copy `.dev.vars.example` to `.dev.vars` (
 
 ## Free plan notes
 
-- The public site reads a copy of the data that Cloudflare keeps for 15 seconds, and checks again every minute. A rush of visitors (for example after a class suspension) doesn't reach the stream.
+- Pages read a copy of the data that Cloudflare keeps for 15 seconds, so many viewers never slow the stream.
 - Only the stream and the control panel keep a live connection.
 
 ## Credits

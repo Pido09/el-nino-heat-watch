@@ -114,9 +114,9 @@ svg.ic{width:1em;height:1em;flex:none;stroke:currentColor;fill:none;stroke-width
    THE STREAM (/live) · a fixed 1920×1080 stage, always dark
    ===================================================================== */
 body.is-live{background:#000;overflow:hidden;height:100vh}
-.stage{width:1920px;height:1080px;position:absolute;left:50%;top:50%;transform-origin:center;overflow:hidden;display:grid;grid-template-rows:96px 1fr 72px;
+.stage{width:1920px;height:1080px;position:absolute;left:50%;top:50%;transform-origin:center;overflow:hidden;display:grid;grid-template-rows:96px 1fr var(--tk,72px);
   background:radial-gradient(900px 600px at 50% 55%,color-mix(in srgb,var(--heat) 13%,transparent),transparent 70%),radial-gradient(1200px 500px at 85% -10%,rgba(91,208,119,.10),transparent 70%),var(--bg);
-  transition-property:background;transition-duration:1.5s}
+  transition-property:background,grid-template-rows;transition-duration:1.5s,.6s}
 .stage::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 160px rgba(0,0,0,.35);transition-property:box-shadow;transition-duration:1.5s;transition-timing-function:var(--ease)}
 .off{opacity:0 !important;transform:translateY(8px);pointer-events:none}
 .stage .pn,.stage .ticker,.stage .live-pill,.stage #clock,.stage #logo{transition-property:opacity,transform;transition-duration:.25s;transition-timing-function:var(--ease)}
@@ -136,7 +136,10 @@ body.is-live{background:#000;overflow:hidden;height:100vh}
 .stage .breaking.off{opacity:1 !important;transform:translateY(100%)}
 .stage .breaking{transition-property:transform;transition-duration:var(--d-panel);transition-timing-function:var(--ease-out)}
 
-.st-main{display:grid;grid-template-columns:460px minmax(0,1fr) 460px;gap:32px;padding:32px 44px;min-height:0}
+.st-main{display:grid;grid-template-columns:var(--lw,460px) minmax(0,1fr) var(--rw,460px);gap:0;padding:32px 44px;min-height:0;transition:grid-template-columns .6s var(--ease-in-out)}
+.st-main > .map-panel{margin:0 var(--gr,32px) 0 var(--gl,32px);transition:margin .6s var(--ease-in-out)}
+.st-main > .col{overflow:hidden;min-width:0}
+.st-main > .col > .off{display:none}
 .col{display:flex;flex-direction:column;gap:28px;min-height:0}
 .stage .big{font-size:150px;font-weight:800;line-height:.9;letter-spacing:-.04em;margin-top:16px}
 .stage .big small{font-size:56px;font-weight:700;letter-spacing:0;color:var(--ink-2)}
@@ -275,6 +278,11 @@ body.is-public[data-theme="light"]{
 .pub-head .live-pill{font-size:13px;padding:6px 12px;white-space:nowrap;flex:none}
 .edit-hint{position:fixed;top:16px;right:16px;z-index:50;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .2s var(--ease),transform .2s var(--ease)}
 .edit-hint.on,.edit-hint:focus-visible{opacity:1;transform:none;pointer-events:auto}
+.town-filter .chips{display:flex;flex-wrap:wrap;gap:8px}
+.town-filter .chip{min-height:40px}
+.town-filter .chip[aria-pressed="true"]{background:var(--land-spot);color:#fff;box-shadow:inset 0 0 0 2px var(--mint)}
+.town-filter .chip.none{color:var(--muted)}
+.town-filter .cnt{display:inline-grid;place-items:center;min-width:22px;height:22px;margin-left:6px;padding:0 6px;border-radius:999px;background:var(--decide-solid);color:#fff;font-size:12px}
 .empty-start{margin-top:16px}.empty-start h2{font-size:20px;margin:0 0 6px}.empty-start p{color:var(--muted);max-width:60ch;margin:0 0 14px;line-height:1.55}
 .ask-back{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:16px;background:rgba(2,8,5,.6);animation:ask-in .16s var(--ease)}
 .ask{max-width:420px;width:100%;padding:22px;background:var(--panel-solid);box-shadow:0 20px 60px rgba(0,0,0,.6)}.ask p{margin:0 0 18px;font-size:17px;line-height:1.5}

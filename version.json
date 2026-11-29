@@ -1,7 +1,8 @@
 {
-  "ver": "v12",
+  "ver": "v13",
   "notes": [
-    "Now PIO Bantayog Watch: for government programs and every announcement, not only the heat",
-    "New announcement type: Government program, with a quick start"
+    "Stream: anything switched off gives its room to the map, no empty gaps",
+    "Map: no more wave lines; better clouds (they stay off the towns) and more natural birds",
+    "No public site: the stream is what the public sees; By town filter in Announcements"
   ]
 }

@@ -3,7 +3,7 @@
    lit by a low sun so hills and valleys show. The province is PIO green, its neighbours grey, the sea dark;
    in Satellite mode the Sentinel-2 picture is draped over the same surface. Town borders are painted onto the
    ground; names and markers are HTML on top, so they stay sharp. The camera glides into a town and back out.
-   It only draws when something moves (the camera, the water) — otherwise it sits idle.
+   It only draws when something moves (the camera, the clouds and birds) — otherwise it sits idle.
    If WebGL is not available, the pages keep the flat SVG map (map.js). */
 import * as THREE from '../vendor/three.module.min.js';
 
@@ -74,20 +74,6 @@ function create(el, opts){
   const tg = tex.getContext('2d');
   const texture = new THREE.CanvasTexture(tex); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const groundMat = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.95, metalness: 0 });
-
-  /* moving water just above sea level: faint wave lines that drift, rougher with the wind signal */
-  const wc = document.createElement('canvas'); wc.width = 512; wc.height = 512;
-  const waterTex = new THREE.CanvasTexture(wc); waterTex.wrapS = waterTex.wrapT = THREE.RepeatWrapping; waterTex.repeat.set(10, 8);
-  const waterMat = new THREE.MeshBasicMaterial({ map: waterTex, transparent: true, opacity: 0.4, depthWrite: false });
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(BOX.w * 1.6, BOX.h * 1.6), waterMat);
-  water.rotation.x = -Math.PI / 2; water.position.set(BOX.x + BOX.w / 2 - 500, 0.06, BOX.y + BOX.h / 2 - 380); scene.add(water);
-  function paintWater(signal){
-    const g = wc.getContext('2d'); g.clearRect(0, 0, 512, 512);
-    g.strokeStyle = signal ? 'rgba(215,235,250,' + (0.18 + signal * 0.06) + ')' : 'rgba(120,190,175,.16)'; g.lineWidth = signal ? 2 + signal * 0.4 : 1.5;
-    const amp = 4 + signal * 5;
-    for (let y = 16; y < 512; y += 32){ g.beginPath(); for (let x = 0; x <= 512; x += 8){ const yy = y + Math.sin((x + y * 2) / (34 - signal * 3)) * amp; if (x === 0) g.moveTo(x, yy); else g.lineTo(x, yy); } g.stroke(); }
-    waterTex.needsUpdate = true;
-  }
 
   let ground = null, H = null, sat = null, state = { spotlight: null, marked: {}, satellite: !!opts.satellite, signal: 0, heat: '#8FA699' };
   const labelEls = {};
@@ -176,41 +162,54 @@ function create(el, opts){
   }
 
   /* ---------- the sky: drifting clouds and a few birds ----------
-     Clouds are soft puffs floating well above the hills, between the province view and the town views, so the
-     camera passes through them on its way in and out. How many, and how grey, follows the weather look. */
+     Clouds are layered cumulus banks floating well above the hills, between the province view and the town
+     views, so the camera passes through them when it moves. Each bank is a pile of soft puffs, brighter on top
+     and greyer underneath, so it reads as a 3D cloud rather than a flat blob. While the camera rests, any cloud
+     over the middle of the picture thins out almost completely, so it never sits on top of the towns.
+     How many, how grey and how fast follows the weather look. */
   const CLOUD_LOW = 330, CLOUD_HIGH = 640;
   const puffTex = (function(){
-    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
     const rnd = seeded(7);
-    for (let i = 0; i < 9; i++){   // a puff made of a few soft blobs, so it is not a perfect circle
-      const x = 64 + (rnd() - 0.5) * 46, y = 64 + (rnd() - 0.5) * 30, r = 26 + rnd() * 22, gr = g.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 26; i++){   // many small soft blobs in a flattened heap: a fluffy edge, not a circle
+      const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()), x = 128 + Math.cos(a) * d * 74, y = 140 + Math.sin(a) * d * 40 - (1 - d) * 18, r = 22 + rnd() * 30;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, 'rgba(255,255,255,.42)'); gr.addColorStop(0.6, 'rgba(255,255,255,.18)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
     }
+    /* a little shade on the underside */
+    g.globalCompositeOperation = 'source-atop';
+    const sh = g.createLinearGradient(0, 90, 0, 200); sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(150,165,175,.55)');
+    g.fillStyle = sh; g.fillRect(0, 0, 256, 256);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
   const clouds = new THREE.Group(); scene.add(clouds);
-  const SKY = {   // per weather look: how many cloud banks show, their colour and opacity, and how fast they drift
-    'clear-hot': { n: 5, color: '#ffffff', op: 0.5, wind: 6 }, 'extreme-heat': { n: 4, color: '#fff3e6', op: 0.4, wind: 4 },
-    cloudy: { n: 22, color: '#dfe6e3', op: 0.72, wind: 9 }, rain: { n: 26, color: '#9aa6ad', op: 0.8, wind: 12 },
-    thunderstorm: { n: 28, color: '#6f7b84', op: 0.85, wind: 16 }, typhoon: { n: 30, color: '#7d8a93', op: 0.85, wind: 34 },
-    night: { n: 10, color: '#4a5862', op: 0.5, wind: 6 }
+  const SKY = {   // per weather look: how many cloud banks show, their colour, opacity and drift speed
+    'clear-hot': { n: 6, color: '#ffffff', op: 0.55, wind: 5 }, 'extreme-heat': { n: 4, color: '#fff6ec', op: 0.45, wind: 3 },
+    cloudy: { n: 24, color: '#e4ebe8', op: 0.75, wind: 8 }, rain: { n: 28, color: '#a7b2b8', op: 0.82, wind: 11 },
+    thunderstorm: { n: 30, color: '#7b8790', op: 0.86, wind: 15 }, typhoon: { n: 32, color: '#86929b', op: 0.86, wind: 30 },
+    night: { n: 10, color: '#56646e', op: 0.5, wind: 5 }
   };
   (function(){
     const rnd = seeded(42), span = { x0: -760, x1: 760, z0: -560, z1: 560 };
-    for (let i = 0; i < 30; i++){
-      const bank = new THREE.Group(), y = CLOUD_LOW + rnd() * (CLOUD_HIGH - CLOUD_LOW);
+    for (let i = 0; i < 32; i++){
+      const bank = new THREE.Group(), y = CLOUD_LOW + rnd() * (CLOUD_HIGH - CLOUD_LOW), w = 0.7 + rnd() * 0.8;
       bank.position.set(span.x0 + rnd() * (span.x1 - span.x0), y, span.z0 + rnd() * (span.z1 - span.z0));
-      const parts = 4 + Math.floor(rnd() * 4);
+      const parts = 7 + Math.floor(rnd() * 5);
       for (let p = 0; p < parts; p++){
+        /* a heap: bigger puffs in the middle and higher up, smaller ones low at the sides */
+        const u = (rnd() - 0.5) * 2, edge = Math.abs(u), size = (150 - edge * 70 + rnd() * 40) * w;
         const m = new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false, opacity: 0, fog: false });
-        const sp = new THREE.Sprite(m), size = 90 + rnd() * 110;
-        sp.scale.set(size * 1.6, size, 1); sp.position.set((rnd() - 0.5) * 220, (rnd() - 0.5) * 30, (rnd() - 0.5) * 120);
+        const sp = new THREE.Sprite(m);
+        sp.scale.set(size * 1.7, size * 0.95, 1);
+        sp.position.set(u * 150 * w, (1 - edge) * 34 * w + rnd() * 10, (rnd() - 0.5) * 110 * w);
+        sp.userData.shade = 0.82 + (1 - edge) * 0.18;   // the low side puffs a touch greyer
         bank.add(sp);
       }
       clouds.add(bank);
     }
   })();
-  const tmpColor = new THREE.Color(), tmpV = new THREE.Vector3();
+  const tmpColor = new THREE.Color(), tmpV = new THREE.Vector3(), tmpP = new THREE.Vector3();
   const skyNow = { op: 0, color: new THREE.Color('#ffffff') };
   function skyLook(){ return SKY[state.scene] || SKY['clear-hot']; }
   function tickClouds(dt){
@@ -218,30 +217,47 @@ function create(el, opts){
     skyNow.op += (look.op - skyNow.op) * k;
     skyNow.color.lerp(tmpColor.set(look.color), k);
     clouds.children.forEach(function(bank, i){
-      if (!still){ bank.position.x += look.wind * dt; if (bank.position.x > 800) bank.position.x = -800; }
+      if (!still){ bank.position.x += look.wind * dt; if (bank.position.x > 820) bank.position.x = -820; }
       const v = bank.userData.v = (bank.userData.v || 0) + ((i < look.n ? 1 : 0) - (bank.userData.v || 0)) * Math.min(1, dt * 0.8);
       const d = tmpV.copy(bank.position).distanceTo(camera.position);
       const near = Math.min(1, Math.max(0, (d - 60) / 260));     // a cloud thins out as the camera gets inside it
-      const op = skyNow.op * v * (fly ? Math.max(near, 0.35) : near * 0.2);   // much thinner when the camera is resting, so towns stay clear
-      bank.children.forEach(function(sp){ sp.material.opacity = op; sp.material.color.copy(skyNow.color); });
+      let op;
+      if (fly) op = Math.max(near, 0.35);
+      else {
+        /* resting: clouds near the middle of the picture almost vanish; towards the edges they can show */
+        tmpP.copy(bank.position).project(camera);
+        const off = Math.max(Math.abs(tmpP.x), Math.abs(tmpP.y));
+        op = near * (0.06 + Math.min(1, Math.max(0, (off - 0.45) / 0.5)) * 0.5);
+      }
+      const target = skyNow.op * v * op;
+      bank.userData.op = (bank.userData.op == null ? target : bank.userData.op + (target - bank.userData.op) * Math.min(1, dt * 2.5));   // eased, so nothing pops
+      bank.children.forEach(function(sp){ sp.material.opacity = bank.userData.op; sp.material.color.copy(skyNow.color).multiplyScalar(sp.userData.shade); });
     });
   }
 
   /* a soft white-out over the whole view while the camera is inside the cloud layer */
   const veil = document.createElement('div'); veil.className = 't3-veil'; el.appendChild(veil);
 
-  /* birds: small flocks circling slowly over the land on clear days, wings flapping */
+  /* birds: a few small flocks gliding over the land on clear days. Each bird has bent wings (inner and outer part)
+     and alternates a few flaps with a glide, like real birds; far ones fade into the haze. */
   const birds = new THREE.Group(); scene.add(birds);
-  const birdMat = new THREE.MeshBasicMaterial({ color: '#16241d', side: THREE.DoubleSide });
-  const wingGeo = new THREE.BufferGeometry(); wingGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -1.2, 0, 0, 1.2, 5, 0, 0.6], 3));
-  const flocks = [{ cx: 120, cz: -90, r: 120, y: 150, sp: 0.05 }, { cx: -330, cz: -170, r: 95, y: 120, sp: -0.04 }, { cx: 380, cz: 40, r: 80, y: 135, sp: 0.06 }].map(function(f, fi){
+  const birdMat = new THREE.MeshBasicMaterial({ color: '#13211a', side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+  const innerGeo = new THREE.BufferGeometry(); innerGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.9, 0, 0, 0.7, 2.2, 0, 0.1], 3));
+  const outerGeo = new THREE.BufferGeometry(); outerGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.45, 0, 0, 0.35, 2.4, 0, -0.5], 3));
+  const bodyGeo = new THREE.BufferGeometry(); bodyGeo.setAttribute('position', new THREE.Float32BufferAttribute([-0.25, 0, -1.2, 0.25, 0, -1.2, 0, 0, 1.4], 3));
+  function wing(side){
+    const inner = new THREE.Group(), outer = new THREE.Group();
+    inner.add(new THREE.Mesh(innerGeo, birdMat)); outer.add(new THREE.Mesh(outerGeo, birdMat));
+    outer.position.x = 2.2; inner.add(outer); inner.scale.x = side; return { inner: inner, outer: outer };
+  }
+  const flocks = [{ cx: 120, cz: -90, r: 110, y: 95, sp: 0.05 }, { cx: -330, cz: -170, r: 90, y: 80, sp: -0.04 }, { cx: 380, cz: 40, r: 75, y: 88, sp: 0.06 }].map(function(f, fi){
     const g = new THREE.Group(), rnd = seeded(fi + 11), list = [];
-    for (let i = 0; i < 7; i++){
-      const b = new THREE.Group(), l = new THREE.Mesh(wingGeo, birdMat), r = new THREE.Mesh(wingGeo, birdMat);
-      r.scale.x = -1; b.add(l); b.add(r); b.scale.setScalar(1.6);
+    for (let i = 0; i < 5; i++){
+      const b = new THREE.Group(), l = wing(1), r = wing(-1);
+      b.add(new THREE.Mesh(bodyGeo, birdMat)); b.add(l.inner); b.add(r.inner); b.scale.setScalar(0.95);
       const row = Math.ceil(i / 2), side = i % 2 ? 1 : -1;   // a loose V
-      b.position.set(side * row * 9 + (rnd() - 0.5) * 4, (rnd() - 0.5) * 5, -row * 10);
-      b.userData = { ph: rnd() * 6, l: l, r: r };
+      b.userData = { ph: rnd() * 6, l: l, r: r, home: new THREE.Vector3(side * row * 7 + (rnd() - 0.5) * 3, (rnd() - 0.5) * 3, -row * 8), wob: rnd() * 6 };
+      b.position.copy(b.userData.home);
       g.add(b); list.push(b);
     }
     birds.add(g); return { f: f, g: g, list: list, a: fi * 2 };
@@ -251,9 +267,16 @@ function create(el, opts){
     birds.visible = on; if (!on) return;
     flocks.forEach(function(k){
       k.a += k.f.sp * dt * 2;
-      k.g.position.set(k.f.cx + Math.cos(k.a) * k.f.r, k.f.y + Math.sin(k.a * 3) * 6, k.f.cz + Math.sin(k.a) * k.f.r * 0.7);
+      k.g.position.set(k.f.cx + Math.cos(k.a) * k.f.r, k.f.y + Math.sin(k.a * 3) * 4, k.f.cz + Math.sin(k.a) * k.f.r * 0.7);
       k.g.rotation.y = -k.a + (k.f.sp > 0 ? 0 : Math.PI);   // heading along the circle
-      k.list.forEach(function(b){ const flap = Math.sin(t / 110 + b.userData.ph) * 0.7; b.userData.l.rotation.z = flap; b.userData.r.rotation.z = -flap; });
+      k.list.forEach(function(b){
+        const u = b.userData, s = t / 1000 + u.ph;
+        const flapping = Math.max(0, Math.sin(s * 0.9));                // flap for a while, then glide
+        const beat = Math.sin(s * 9) * 0.55 * flapping + 0.12;          // a slight upward set while gliding
+        u.l.inner.rotation.z = beat; u.r.inner.rotation.z = beat;
+        u.l.outer.rotation.z = beat * 0.6; u.r.outer.rotation.z = beat * 0.6;
+        b.position.set(u.home.x + Math.sin(s * 0.7 + u.wob) * 1.2, u.home.y + Math.sin(s * 1.3 + u.wob) * 0.8, u.home.z);
+      });
     });
   }
 
@@ -363,7 +386,7 @@ function create(el, opts){
   }
   const ORBIT_S = 240, ORBIT_HALF = Math.PI / 2;   // one full swing there and back, in seconds; how far each side
   let orbitT = 0;
-  let fly = null, raf = 0, animateWater = !!opts.water, waterOffset = 0, last = 0;
+  let fly = null, raf = 0, last = 0;
   function flyTo(id, o){
     o = o || {};
     const g = goal(id);
@@ -399,7 +422,6 @@ function create(el, opts){
     /* the white-out: strongest when the gliding camera is in the middle of the cloud layer */
     const camY = camera.position.y, mid = (CLOUD_LOW + CLOUD_HIGH) / 2, half = (CLOUD_HIGH - CLOUD_LOW) / 2 + 60;
     veil.style.opacity = fly ? (Math.max(0, 1 - Math.abs(camY - mid) / half) * skyNow.op * 0.85).toFixed(3) : '0';
-    if (animateWater && !lessMotion() && !document.hidden){ waterOffset += dt * (0.01 + state.signal * 0.012); waterTex.offset.set(waterOffset, waterOffset * 0.35); moving = true; }
     renderer.render(scene, camera); placeLabels();
     if (moving && visible) kick();
   }
@@ -431,13 +453,13 @@ function create(el, opts){
   function destroy(){
     cancelAnimationFrame(raf); raf = 0; if (ro) ro.disconnect(); if (io) io.disconnect();
     document.removeEventListener('visibilitychange', kick);
-    try { renderer.dispose(); texture.dispose(); waterTex.dispose(); groundMat.dispose(); waterMat.dispose(); if (ground) ground.geometry.dispose(); renderer.forceContextLoss(); } catch (e) {}
+    try { renderer.dispose(); texture.dispose(); groundMat.dispose(); if (ground) ground.geometry.dispose(); renderer.forceContextLoss(); } catch (e) {}
   }
 
   /* ---------- start ---------- */
   const ready = Promise.all([loadHeights(), loadImage('data/satellite.jpg?v=' + APP_VER).catch(function(){ return null; })]).then(function(r){
     H = r[0]; sat = r[1];
-    buildGround(); buildLights(); buildLabels(); paintGround(); paintLabels(); paintWater(state.signal);
+    buildGround(); buildLights(); buildLabels(); paintGround(); paintLabels();
     resize(); flyTo(state.flyTarget || null, { instant: true });
   });
 
@@ -449,13 +471,11 @@ function create(el, opts){
       if (!H) return;
       if (was.satellite !== state.satellite || was.spotlight !== state.spotlight) paintGround();
       if (JSON.stringify(was.marked) !== JSON.stringify(state.marked) || was.heat !== state.heat) paintLabels();
-      if (was.signal !== state.signal) paintWater(state.signal);
       kick();
     },
     /* glide to a town (or null: the whole province). Asking again for the town it is already going to does nothing. */
     fly: function(id, o){ o = o || {}; if (id === state.flyTarget && !o.instant) return; state.flyTarget = id; if (H) flyTo(id, o); },
     el: el,
-    water: function(on){ animateWater = !!on; kick(); },
     destroy: destroy
   };
 }

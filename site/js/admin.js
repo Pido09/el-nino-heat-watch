@@ -187,7 +187,7 @@ function options(list, val){ return list.map(function(o){ return '<option value=
 var WIDGET_LABEL = [['heat', 'Heat index'], ['next', 'Next PAGASA update'], ['clock', 'Clock and date'], ['announcements', 'Announcements'], ['ticker', 'Ticker'], ['bug', 'PIO logo'], ['breaking', 'Breaking banner']];
 function viewOnAir(s){
   var L = s.live;
-  return '<section class="pn"><div class="lb">On air</div>' + toggle('onAir', 'Show the LIVE sign (stream and public site)', L.onAir, 'data-live="onAir"') +
+  return '<section class="pn"><div class="lb">On air</div>' + toggle('onAir', 'Show the LIVE sign on the stream', L.onAir, 'data-live="onAir"') +
     '<div class="preview"><iframe src="/live" title="Preview of the stream" tabindex="-1"></iframe></div></section>' +
     '<section class="pn"><div class="lb">On screen</div><div class="switches">' + WIDGET_LABEL.map(function(w){ return toggle('w-' + w[0], w[1], L.widgets[w[0]], 'data-widget="' + w[0] + '"'); }).join('') + '</div>' +
     '<div class="row2">' + field('scene', 'Weather scene', '<select id="f-scene" data-live="scene">' + options(Object.keys(SCENE_NAMES).map(function(k){ return [k, k === 'auto' ? 'Auto (time, weather and heat level)' : SCENE_NAMES[k]]; }), L.scene) + '</select>', 'Auto is showing: ' + esc(SCENE_NAMES[sceneFor(Object.assign({}, s, { live: Object.assign({}, L, { scene: 'auto' }) }), heatStatus(s, serverNow()).level.level, serverNow())]) + (s.weather ? ' (weather read at ' + esc(fmtTime(s.weather.at)) + ')' : ' (no weather reading yet)')) +
@@ -304,10 +304,15 @@ var STATUS_TITLE = { 'in-effect': 'In effect', upcoming: 'Upcoming', 'all-clear'
 function viewAnnouncements(s){
   if (ADM.editing) return annForm(typeof ADM.editing === 'object' ? ADM.editing : ADM.editing === 'new' ? null : s.announcements.find(function(a){ return a.id === ADM.editing; }));
   var now = serverNow(), groups = { 'in-effect': [], upcoming: [], 'all-clear': [], ended: [] };
-  s.announcements.forEach(function(a){ if (ADM.pending && ADM.pending.id === a.id) return; groups[announcementStatus(a, now)].push(a); });
+  var tf = ADM.townFilter || null;
+  s.announcements.forEach(function(a){ if (ADM.pending && ADM.pending.id === a.id) return; if (tf && a.towns !== 'all' && a.towns.indexOf(tf) < 0) return; groups[announcementStatus(a, now)].push(a); });
   var draft = loadDraft(draftKey(null));
   var html = (draft ? '<div class="pn resume"><span>Unsaved draft: <b>' + esc(draft.title || 'Untitled announcement') + '</b></span><span class="btns"><button class="btn primary" type="button" data-act="resumeDraft">Resume</button><button class="btn" type="button" data-act="discardNew">Discard</button></span></div>' : '') +
     '<div class="bar"><button class="btn primary" type="button" data-act="newAnn">New announcement</button></div>';
+  /* the towns at a glance: how many announcements each has (in effect or coming up); tap one to see only its own */
+  if (s.announcements.length){ var cn = townCounts(s, now); html += '<div class="pn town-filter"><div class="lb">By town</div><div class="chips" role="group" aria-label="Show announcements for">' +
+    '<button type="button" class="chip" data-act="townFilter" data-id="" aria-pressed="' + !tf + '">All towns</button>' +
+    TOWNS.map(function(t){ return '<button type="button" class="chip' + (cn[t.id] ? '' : ' none') + '" data-act="townFilter" data-id="' + t.id + '" aria-pressed="' + (tf === t.id) + '">' + esc(t.name) + (cn[t.id] ? ' <b class="cnt num">' + cn[t.id] + '</b>' : '') + '</button>'; }).join('') + '</div></div>'; }
   /* nothing yet: say what goes here, and offer the common kinds as one-tap starts */
   if (!s.announcements.length) html += '<div class="pn empty-start"><h2>No announcements yet</h2><p>Government programs, class and work suspensions, water and power interruptions, cooling stations and health advisories go here. Each one shows on the stream, on the map, and on the pages of the towns it covers.</p><div class="chips tpl" role="group" aria-label="Start a new announcement"><span class="hint">Start one:</span>' + TEMPLATES.map(function(t){ return '<button type="button" class="chip" data-act="newTpl" data-tpl="' + t.id + '">' + ic(KIND_ICON[t.fields.kind]) + esc(t.label) + '</button>'; }).join('') + '</div></div>';
   Object.keys(groups).forEach(function(k){
@@ -345,11 +350,10 @@ function annForm(a){
     '</fieldset>' +
     '<div class="row2">' + field('declaredBy', 'Declared by', '<input id="f-declaredBy" name="declaredBy" placeholder="the Governor" value="' + esc(a.declaredBy || '') + '">') +
     field('reason', 'Reason', '<select id="f-reason" name="reason">' + options([['heat', 'Heat'], ['rain', 'Rain'], ['typhoon', 'Typhoon signal'], ['other', 'Other']], a.reason) + '</select>') + '</div>' +
-    field('sourceUrl', 'Link to the official post (optional)', '<input id="f-sourceUrl" name="sourceUrl" type="url" placeholder="https://facebook.com/…" value="' + esc(a.sourceUrl || '') + '">') +
+    field('sourceUrl', 'Link to the official post (for your records, optional)', '<input id="f-sourceUrl" name="sourceUrl" type="url" placeholder="https://facebook.com/…" value="' + esc(a.sourceUrl || '') + '">') +
     field('help', 'Extra help (optional)', '<input id="f-help" name="help" placeholder="Water truck at the plaza, 10 AM" value="' + esc(a.help || '') + '">') +
-    field('details', 'Details (public site only, optional)', '<textarea id="f-details" name="details" rows="3">' + esc(a.details || '') + '</textarea>') +
     '<div class="btns savebar"><button class="btn primary" type="submit">Save and put on air</button><button class="btn" type="button" data-act="cancelAnn">Cancel</button></div></form>' +
-    '<aside class="preview-card" aria-label="Preview"><div class="lb">Preview: stream and public site</div><div id="ann-preview"></div></aside></div>';
+    '<aside class="preview-card" aria-label="Preview"><div class="lb">Preview on the stream</div><div id="ann-preview"></div></aside></div>';
 }
 
 /* ---------- Settings ---------- */
@@ -452,6 +456,7 @@ function onClick(ev){
   var act = b.getAttribute('data-act'), id = b.getAttribute('data-id');
   if (act === 'reload') location.reload();
   if (act === 'liveView'){ liveView(); return; }
+  if (act === 'townFilter'){ var tid = b.getAttribute('data-id'); ADM.townFilter = tid && tid !== ADM.townFilter ? tid : null; render(true); return; }
   if (act === 'newTpl'){ var nt = TEMPLATES.filter(function(x){ return x.id === b.getAttribute('data-tpl'); })[0]; ADM.editing = 'new'; render(true); var nf = document.querySelector('form[data-form="announce"]'); if (nt && nf) applyTemplate(nf, nt); return; }
   if (act === 'newAnn' || act === 'resumeDraft'){ var d = loadDraft(draftKey(null)); ADM.restored = !!d; ADM.editing = d ? d : 'new'; render(true); ADM.restored = false; }
   if (act === 'discardNew'){ clearDraft(draftKey(null)); render(true); }

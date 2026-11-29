@@ -31,8 +31,8 @@ function loadBrowser(files, extra){
 async function loadModule(p){ return import(pathToFileURL(path.join(root, p)).href); }
 
 /* ---------- 1. files, versions and settings ---------- */
-const PAGES = { 'index.html': ['core.js', 'map.js', 'public.js'], 'live.html': ['core.js', 'map.js', 'live.js'], 'admin.html': ['core.js', 'map.js', 'admin.js'] };
-const jsFiles = ['core.js', 'map.js', 'live.js', 'public.js', 'admin.js'];
+const PAGES = { 'live.html': ['core.js', 'map.js', 'live.js'], 'admin.html': ['core.js', 'map.js', 'admin.js'] };
+const jsFiles = ['core.js', 'map.js', 'live.js', 'admin.js'];
 jsFiles.forEach(function(f){ try { new Function(read('site/js/' + f)); check('parses: site/js/' + f, true); } catch (e) { check('parses: site/js/' + f, false, e.message); } });
 const appVer = ((exists('site/js/core.js') ? read('site/js/core.js') : '').match(/var APP_VER = '(v\d+)'/) || [])[1];
 const jsonVer = exists('version.json') ? JSON.parse(read('version.json')).ver : null;
@@ -62,9 +62,8 @@ check('stream: the announcement column clips instead of covering the ticker', /.
   check('everything is still with Reduce motion', css.indexOf('@media (prefers-reduced-motion: reduce)') >= 0);
   check('control panel has a Live view button', /data-act="liveView"/.test(read('site/admin.html')));
   check('the stream page has no buttons (OBS captures it)', read('site/live.html').indexOf('data-act') < 0 && read('site/live.html').indexOf('<button') < 0);
-  check('public site is dark by default (HUD look)', css.indexOf('body.is-public{\n  --bg:#F3F7F4') < 0 && css.indexOf('body.is-public{--bg:#F3F7F4') < 0);
   /* banner, glow, gradient (asked after Phase 1.5) */
-  check('the stream layout has fixed rows (the banner never pushes the screen)', css.indexOf('grid-template-rows:96px 1fr 72px') >= 0 && css.indexOf('grid-template-rows:96px auto 1fr 72px') < 0);
+  check('the stream layout has fixed rows (the banner never pushes the screen)', css.indexOf('grid-template-rows:96px 1fr var(--tk,72px)') >= 0 && css.indexOf('grid-template-rows:96px auto 1fr 72px') < 0);
   check('the breaking banner sits over the ticker as a lower-third', /\.breaking\{position:absolute;left:0;right:0;bottom:0/.test(css));
   check('the general stage layering rule never pulls the banner into the layout', css.indexOf('.stage > :not(.aurora):not(.scene-tint):not(.breaking){position:relative;z-index:1}') >= 0);
   check('no orange glow around the screen edge', css.indexOf('box-shadow:inset 0 0 160px color-mix(in srgb,var(--heat)') < 0 && css.indexOf('box-shadow:inset 0 0 220px color-mix(in srgb,var(--heat)') < 0);
@@ -285,7 +284,6 @@ const liveChecks = (async function(){
   const tiltEl = stub(), planeEl = stub(), camEl = { querySelector(q){ return q === '.tilt' ? tiltEl : planeEl; }, classList: { add(){}, remove(){} } };
   CM.setCamera(camEl, boxes, 'labo', { tilt: 0, instant: true });
   check('setCamera: tilt 0 means no tilt (used with Reduce motion)', tiltEl.style.transform === 'rotateX(0deg)', tiltEl.style.transform);
-  check('public town page passes no tilt with Reduce motion', /tilt: lessMotion\(\) \? 0 : 38/.test(read('site/js/public.js')));
 })();
 
 /* ---------- 8. the stream screen (live.js) ---------- */
@@ -319,9 +317,6 @@ const liveChecks = (async function(){
   const cyc = plan.cycle, base = Math.ceil(T0 / cyc) * cyc;
   check('tour: pages turn inside the visit, every 14 s', LV.tourPage(busy, base + 1000).town === 'labo' && LV.tourPage(busy, base + 1000).page === 0 && LV.tourPage(busy, base + 15000).page === 1 && LV.tourPage(busy, base + 29000).town === 'vinzons');
   check('the ticker carries only staff lines (no heat tips)', read('site/js/live.js').indexOf('settings.tips') < 0);
-  check('the public site shows no heat tips', read('site/js/public.js').indexOf('tips: true') < 0);
-  check('public: zooming out cancels a pending zoom', /if \(here\.page === 'town' && here\.id === id\)\{ clearTimeout\(ZOOM_T\);/.test(read('site/js/public.js')));
-  check('public: the zoom glide keeps the satellite image', read('site/js/public.js').indexOf("labels: 'short', interactive: true, satellite: PUB.sat });\n  setCamera(cam, PUB.boxes, id, { fill: 0.7 });") > 0);
   /* Phase 1.5: weather mood */
   const N = function(h, m){ return M(2026, 11, 28, h, m || 0); };
   check('night from 18:00', LV.isNight(N(19)) === true && LV.isNight(N(18, 0)) === true);
@@ -424,18 +419,15 @@ const liveChecks = (async function(){
   check('heat form: a release date without a time is flagged', AD.formToAction('heat', { value: '44', validFor: 'today', kind: 'forecast', releasedDate: '2026-11-28', releasedTime: '' }, now).releasedAt === 'invalid');
 })();
 
-/* ---------- 10. the public site (public.js) ---------- */
+/* ---------- 10. towns at a glance (core.js townCounts, used by the panel's town filter) ---------- */
 (function(){
-  const PB = loadBrowser(['core.js', 'map.js', 'public.js']);
-  const r = function(h){ return JSON.stringify(PB.route(h)); };
-  check('route: #town/labo', r('#town/labo') === '{"page":"town","id":"labo"}', r('#town/labo'));
-  check('route: unknown town goes home', r('#town/atlantis') === '{"page":"home"}');
-  check('route: empty goes home', r('') === '{"page":"home"}' && r('#') === '{"page":"home"}');
+  const PB = loadBrowser(['core.js']);
   const now = M(2026, 11, 28, 13, 42);
   const A = function(o){ return Object.assign({ id: 'x', kind: 'general', start: now - HOUR, end: null }, o); };
   const counts = PB.townCounts({ announcements: [A({ id: 'a', towns: ['daet', 'labo'] }), A({ id: 'b', towns: 'all' }), A({ id: 'c', towns: ['daet'], end: now - 60000 })] }, now);
   check('townCounts: Daet 2, Labo 2, Vinzons 1 (ended not counted)', counts.daet === 2 && counts.labo === 2 && counts.vinzons === 1, counts);
   check('townCounts: lifted all-clear not counted', PB.townCounts({ announcements: [A({ towns: ['daet'], lifted: true, liftedAt: now - HOUR })] }, now).daet === 0);
+  check('there is no public site: "/" opens the control panel', read('site/index.html').indexOf("location.replace('/admin'") > 0 && !fs.existsSync(path.join(root, 'site/js/public.js')));
 })();
 
 /* ---------- 11. later sections are added by later tasks ---------- */
