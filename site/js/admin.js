@@ -92,14 +92,17 @@ function toast(msg, undo){
 }
 function signInNeeded(){ showSignIn(); }
 
-/* ---------- "Who's editing?" (Netflix-style) and the PIN keypad ---------- */
-var SIGN = { profiles: [], pick: null, pin: '', busy: false };
+/* ---------- "Who's editing?" and the PIN: the same as Overwatch's sign-in ----------
+   Pick your name, then type your 6-digit PIN on the keyboard (phones get their number keyboard).
+   One real PIN field sits over six boxes that fill in as you type; nothing is redrawn while typing, so nothing
+   flickers. The 6th digit signs in by itself; a wrong PIN shakes the boxes and clears them. */
+var SIGN = { profiles: [], pick: null, last: null, busy: false, intro: true };
 function showSignIn(){
   var box = $('#signin'); box.hidden = false; document.body.classList.add('signed-out');
-  fetch('/api/auth/profiles').then(function(r){ return r.json(); }).then(function(p){ SIGN.profiles = p.profiles || []; SIGN.setup = !!p.needsSetup; SIGN.pick = null; SIGN.pin = ''; drawSignIn(); },
+  fetch('/api/auth/profiles').then(function(r){ return r.json(); }).then(function(p){ SIGN.profiles = p.profiles || []; SIGN.setup = !!p.needsSetup; SIGN.pick = null; SIGN.intro = true; drawSignIn(); },
     function(){ box.innerHTML = '<div class="signin-card"><p>Couldn’t reach the server. Check the connection, then <button type="button" class="linkish" data-act="reload">try again</button>.</p></div>'; });
 }
-function drawSignIn(msg){
+function drawSignIn(){
   var box = $('#signin');
   if (SIGN.setup){
     box.innerHTML = '<form novalidate class="signin-card" data-form="setup"><img src="assets/pio-logo.webp" alt="" width="72" height="72"><h2>Set up Heat Watch</h2><p class="hint">Make the first account. You can add two more people after.</p>' +
@@ -109,33 +112,68 @@ function drawSignIn(msg){
       '<button class="btn primary" type="submit">Create my account</button></form>';
     return;
   }
+  var intro = SIGN.intro ? ' pfx-intro' : ''; SIGN.intro = false;
+  var face = function(p, extra, vt){ return '<span class="pfx-av avatar' + (extra || '') + '" style="--c:' + esc(p.color) + (vt ? ';view-transition-name:pf-user' : '') + '">' + esc(p.initials) + '</span>'; };
   if (!SIGN.pick){
-    box.innerHTML = '<div class="who-pick"><img src="assets/pio-logo.webp" alt="" width="64" height="64"><h2>Who’s editing?</h2><div class="tiles">' +
-      SIGN.profiles.map(function(p, i){ return '<button type="button" class="tile" data-act="pickProfile" data-id="' + esc(p.id) + '" style="--c:' + esc(p.color) + ';--i:' + i + '"' + (p.locked ? ' aria-disabled="true"' : '') + '><span class="avatar">' + esc(p.initials) + (p.locked ? '<span class="lockb">' + ic('lock') + '</span>' : '') + '</span><span class="tname">' + esc(p.name) + '</span>' + (p.locked ? '<span class="hint">Locked for now</span>' : '') + '</button>'; }).join('') +
+    box.innerHTML = '<div class="pfx' + intro + '"><img class="pfx-logo" src="assets/pio-logo.webp" alt="Provincial Information Office seal" width="56" height="56"><h1 class="pfx-h">Who’s editing?</h1><div class="pfx-row">' +
+      SIGN.profiles.map(function(p){ return '<button type="button" class="pfx-tile" data-act="pickProfile" data-id="' + esc(p.id) + '"' + (p.locked ? ' aria-disabled="true"' : '') + '>' +
+        face(p, '', p.id === SIGN.last) + '<span class="pfx-n">' + esc(p.name) + '</span>' + (p.locked ? '<small class="pfx-s">' + ic('lock') + 'Locked for now</small>' : '') + '</button>'; }).join('') +
       '</div></div>';
+    var t = box.querySelector('.pfx-tile:not([aria-disabled])'); if (t && innerWidth > 860) try { t.focus({ preventScroll: true }); } catch (e) {}
     return;
   }
   var p = SIGN.profiles.filter(function(x){ return x.id === SIGN.pick; })[0];
-  box.innerHTML = '<div class="pin-pad"><button type="button" class="linkish back-link" data-act="unpick">' + ic('back') + 'Not you?</button>' +
-    '<span class="avatar big" style="--c:' + esc(p.color) + '">' + esc(p.initials) + '</span><h2>' + esc(p.name) + '</h2><p class="hint">Enter your PIN</p>' +
-    '<div class="dots' + (msg ? ' shake' : '') + '" aria-hidden="true">' + [0, 1, 2, 3, 4, 5].map(function(i){ return '<i' + (i < SIGN.pin.length ? ' class="on"' : '') + '></i>'; }).join('') + '</div>' +
-    '<p class="err" role="alert">' + esc(msg || '') + '</p>' +
-    '<div class="keys">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map(function(k){ return k === '' ? '<span></span>' : '<button type="button" class="key" data-act="pinKey" data-k="' + k + '" aria-label="' + (k === 'del' ? 'Delete' : k) + '">' + (k === 'del' ? ic('back') : k) + '</button>'; }).join('') + '</div></div>';
+  box.innerHTML = '<form class="pfx pfx-pin" data-form="login" novalidate autocomplete="on"><button type="button" class="pfx-back" data-act="unpick">' + ic('back') + 'Not you?</button>' +
+    face(p, ' pfx-me', true) + '<b class="pfx-name">' + esc(p.name) + '</b><p class="pfx-ask">Enter your PIN</p>' +
+    '<input type="text" name="username" autocomplete="username" value="' + esc(p.name) + '" readonly hidden>' +
+    '<div class="pfx-boxes"><input id="lp" name="pin" type="password" autocomplete="current-password" inputmode="numeric" pattern="[0-9]*" maxlength="6" required aria-label="6-digit PIN" aria-describedby="sign-err">' +
+      [0, 1, 2, 3, 4, 5].map(function(){ return '<i class="pfx-box" aria-hidden="true"></i>'; }).join('') + '</div>' +
+    '<p class="pfx-err" id="sign-err" role="alert"></p>' +
+    '<button class="pfx-go" type="submit">Sign in</button>' +
+    '<p class="pfx-hint">Forgot your PIN? Ask the person who added you to reset it under People.</p></form>';
+  var i = $('#lp'); if (i) try { i.focus({ preventScroll: true }); } catch (e) {}
+  pinBoxes();
 }
-function pinKey(k){
+/* the boxes follow what is typed */
+function pinBoxes(){
+  var i = $('#lp'); if (!i) return; var n = i.value.length, f = document.activeElement === i;
+  i.parentNode.querySelectorAll('.pfx-box').forEach(function(b, k){ b.classList.toggle('on', k < n); b.classList.toggle('cur', f && k === Math.min(n, 5)); });
+}
+function submitPin(form){
   if (SIGN.busy) return;
-  if (k === 'del') SIGN.pin = SIGN.pin.slice(0, -1); else if (SIGN.pin.length < 6) SIGN.pin += k;
-  drawSignIn();
-  if (SIGN.pin.length === 6){
-    SIGN.busy = true;
-    fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: SIGN.pick, pin: SIGN.pin }) })
-      .then(function(r){ return r.json(); }).then(function(res){
-        SIGN.busy = false; SIGN.pin = '';
-        if (res.ok){ $('#signin').hidden = true; document.body.classList.remove('signed-out'); start(); }
-        else drawSignIn(res.error || 'Wrong PIN.');
-      }, function(){ SIGN.busy = false; SIGN.pin = ''; drawSignIn('Couldn’t reach the server.'); });
-  }
+  var i = form.querySelector('#lp'), pin = i.value;
+  if (pin.length !== 6){ pinError('Enter all 6 digits.'); return; }
+  SIGN.busy = true; form.classList.add('pfx-busy');
+  var finish = function(){ SIGN.busy = false; form.classList.remove('pfx-busy'); };
+  fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: SIGN.pick, pin: pin }) })
+    .then(function(r){ return r.json(); }).then(function(res){
+      finish();
+      if (res.ok){ $('#signin').hidden = true; document.body.classList.remove('signed-out'); start(); }
+      else pinError(res.error || 'Wrong PIN.');
+    }, function(){ finish(); pinError('Couldn’t reach the server. Check the connection and try again.'); });
 }
+function pinError(msg){
+  var e = $('#sign-err'), bx = document.querySelector('.pfx-boxes'), i = $('#lp');
+  if (e) e.textContent = msg;
+  if (bx && !lessMotion() && bx.animate) bx.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-10px)' }, { transform: 'translateX(9px)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(4px)' }, { transform: 'none' }], { duration: 420, easing: 'ease-out' });
+  if (i){ i.value = ''; i.focus(); pinBoxes(); }
+}
+/* moving between the two steps: the picked picture glides into place (where the browser can), the rest fades */
+function goSign(change, back){
+  var run = function(){ change(); drawSignIn(); };
+  if (!document.startViewTransition || lessMotion()){ run(); return; }
+  var h = document.documentElement; h.classList.add('vt-pf'); h.classList.toggle('vt-back', !!back);
+  var done = function(){ h.classList.remove('vt-pf', 'vt-back'); };
+  try { var vt = document.startViewTransition(run); vt.finished.then(done, done); } catch (e) { run(); }
+  setTimeout(done, 1500);
+}
+document.addEventListener('input', function(ev){
+  if (ev.target.id !== 'lp' || !ev.target.closest('.pfx-boxes')) return;
+  var i = ev.target; i.value = i.value.replace(/\D/g, '').slice(0, 6); pinBoxes();
+  var e = $('#sign-err'); if (e) e.textContent = '';
+  var fm = i.form; if (i.value.length === 6 && fm) setTimeout(function(){ if (i.value.length === 6 && document.body.contains(fm) && !SIGN.busy) submitPin(fm); }, 180);
+});
+document.addEventListener('focusin', pinBoxes); document.addEventListener('focusout', function(){ setTimeout(pinBoxes, 0); });
 
 /* ---------- small form pieces ---------- */
 function field(name, label, inner, hint){ return '<div class="field" data-field="' + name + '"><label for="f-' + name + '">' + label + '</label>' + inner + (hint ? '<p class="hint">' + hint + '</p>' : '') + '</div>'; }
@@ -380,6 +418,7 @@ function onInput(ev){
 }
 function onSubmit(ev){
   ev.preventDefault();
+  if (ev.target.getAttribute('data-form') === 'login'){ submitPin(ev.target); return; }
   var form = ev.target, kind = form.getAttribute('data-form'), f = readForm(form), action;
   if (kind === 'heat' || kind === 'announce'){ if (form.getAttribute('data-id')) f.id = form.getAttribute('data-id'); action = formToAction(kind, f); }
   else if (kind === 'ticker') action = { type: 'live.set', ticker: f.ticker.split('\n').map(function(x){ return x.trim(); }).filter(Boolean) };
@@ -426,9 +465,8 @@ function onClick(ev){
   if (act === 'clearBanner') send({ type: 'live.set', breaking: { text: '', kind: 'general' }, widgets: { breaking: false } }).then(function(){ render(true); });
   if (act === 'sugTicker'){ var ta = document.getElementById('f-ticker'); ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n' : '') + b.getAttribute('data-t'); ta.closest('form').classList.add('dirty'); ta.focus(); }
   if (act === 'sugBanner'){ var bi = document.getElementById('f-breaking'), bk = document.getElementById('f-kind'); bi.value = b.getAttribute('data-t'); bk.value = b.getAttribute('data-k'); bi.closest('form').classList.add('dirty'); bi.focus(); }
-  if (act === 'pickProfile'){ if (b.getAttribute('aria-disabled') === 'true') return; SIGN.pick = b.getAttribute('data-id'); SIGN.pin = ''; drawSignIn(); }
-  if (act === 'unpick'){ SIGN.pick = null; SIGN.pin = ''; drawSignIn(); }
-  if (act === 'pinKey') pinKey(b.getAttribute('data-k'));
+  if (act === 'pickProfile'){ if (b.getAttribute('aria-disabled') === 'true') return; var pid = b.getAttribute('data-id'), av = b.querySelector('.pfx-av'); document.querySelectorAll('.pfx-tile .pfx-av').forEach(function(x){ x.style.viewTransitionName = ''; }); if (av) av.style.viewTransitionName = 'pf-user'; goSign(function(){ SIGN.pick = pid; SIGN.last = pid; }); }
+  if (act === 'unpick') goSign(function(){ SIGN.pick = null; }, true);
   if (act === 'signOut') fetch('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(function(){ location.hash = ''; location.reload(); });
   if (act === 'resetPin'){ var np = prompt('New 6-digit PIN for this person:'); if (np !== null) send({ type: 'people.reset', id: id, pin: np.trim() }).then(function(r){ if (r.ok){ ADM.people = r.people; toast('PIN reset. Their other sessions were signed out.'); render(true); } }); }
   if (act === 'removePerson') askInPage('Remove this person? They will be signed out everywhere.', 'Remove', 'Keep them').then(function(ok){ if (ok) send({ type: 'people.remove', id: id }).then(function(r){ if (r.ok){ ADM.people = r.people; render(true); } }); });
@@ -484,7 +522,7 @@ if (document.getElementById('view')){
   });
   document.getElementById('liveview').addEventListener('mousemove', nudgeIdle);
   document.querySelectorAll('.side a[data-ic]').forEach(function(a){ a.insertAdjacentHTML('afterbegin', ic(a.getAttribute('data-ic'))); });
-  /* the PIN can also be typed on a keyboard */
-  document.addEventListener('keydown', function(ev){ if ($('#signin').hidden || !SIGN.pick) return; if (/^\d$/.test(ev.key)) pinKey(ev.key); else if (ev.key === 'Backspace') pinKey('del'); else if (ev.key === 'Escape'){ SIGN.pick = null; SIGN.pin = ''; drawSignIn(); } });
+  /* Esc on the PIN step goes back to the names */
+  document.addEventListener('keydown', function(ev){ if (ev.key === 'Escape' && !$('#signin').hidden && SIGN.pick) goSign(function(){ SIGN.pick = null; }, true); });
   start();
 }

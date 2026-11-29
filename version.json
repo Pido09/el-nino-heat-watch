@@ -1,6 +1,6 @@
 {
-  "ver": "v8",
+  "ver": "v9",
   "notes": [
-    "The control panel asks its questions inside the page instead of a browser pop-up, so it never gets stuck"
+    "Sign-in works like Overwatch: pick your name, type your PIN on the keyboard into six boxes, no keypad and no flicker"
   ]
 }
