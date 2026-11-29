@@ -321,7 +321,7 @@ const liveChecks = (async function(){
   check('the ticker carries only staff lines (no heat tips)', read('site/js/live.js').indexOf('settings.tips') < 0);
   check('the public site shows no heat tips', read('site/js/public.js').indexOf('tips: true') < 0);
   check('public: zooming out cancels a pending zoom', /if \(here\.page === 'town' && here\.id === id\)\{ clearTimeout\(ZOOM_T\);/.test(read('site/js/public.js')));
-  check('public: the zoom glide keeps the satellite image and 3D details', read('site/js/public.js').indexOf("labels: 'short', interactive: true, props: true, satellite: PUB.sat });\n  setCamera(cam, PUB.boxes, id, { fill: 0.7 });") > 0);
+  check('public: the zoom glide keeps the satellite image', read('site/js/public.js').indexOf("labels: 'short', interactive: true, satellite: PUB.sat });\n  setCamera(cam, PUB.boxes, id, { fill: 0.7 });") > 0);
   /* Phase 1.5: weather mood */
   const N = function(h, m){ return M(2026, 11, 28, h, m || 0); };
   check('night from 18:00', LV.isNight(N(19)) === true && LV.isNight(N(18, 0)) === true);

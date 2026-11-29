@@ -39,7 +39,7 @@ function homePage(s, now){
   return provinceBanner(s, now) +
     '<div class="pub-grid"><section class="pn heat-card">' + heatCard(s, now) + nextLine(s, now) + '</section>' +
     '<section class="pn map-box pub-map' + (PUB.sat ? ' sat-on' : '') + '" aria-labelledby="map-h"><h2 class="lb" id="map-h">Tap your town</h2><canvas class="sea" id="sea" aria-hidden="true"></canvas><div class="map-slot" id="map">' +
-      (PUB.geo ? camHTML(mapSVG(PUB.geo.towns, PUB.geo.neighbors, { heatLevel: L.level, spotlight: PUB.from || null, lift: PUB.from || null, marked: marked, labels: 'short', interactive: true, props: true, satellite: PUB.sat })) : '') +
+      (PUB.geo ? camHTML(mapSVG(PUB.geo.towns, PUB.geo.neighbors, { heatLevel: L.level, spotlight: PUB.from || null, lift: PUB.from || null, marked: marked, labels: 'short', interactive: true, satellite: PUB.sat })) : '') +
       '</div><canvas class="wx" id="wx" aria-hidden="true"></canvas>' + mapToggle() + '<div class="attrib">' + mapCredit() + '</div></section></div>' +
     '<section class="pn"><h2 class="lb">Towns</h2><ul class="town-list">' + TOWNS.map(function(t){
       var n = counts[t.id];
@@ -50,7 +50,7 @@ function townPage(s, now, id){
   var t = townById(id), L = heatStatus(s, now).level, list = activeAnnouncements(s, now, id);
   return '<a class="back" href="#">' + ic('back') + 'All towns</a>' +
     '<div class="town-head"><h1 tabindex="-1">' + esc(t.name) + '</h1><button type="button" class="btn share" data-act="share">' + ic('share') + 'Share</button></div>' +
-    (PUB.geo ? '<section class="pn map-box pub-map town-map' + (PUB.sat ? ' sat-on' : '') + '" aria-label="Map: tap another town to go there, or ' + esc(t.name) + ' again to see the whole province"><canvas class="sea" id="sea" aria-hidden="true"></canvas><div class="map-slot" id="map">' + camHTML(mapSVG(PUB.geo.towns, PUB.geo.neighbors, { heatLevel: L.level, spotlight: id, lift: id, marked: {}, labels: 'short', interactive: true, props: true, satellite: PUB.sat })) + '</div><canvas class="wx" id="wx" aria-hidden="true"></canvas>' + mapToggle() + '<div class="attrib">' + mapCredit() + '</div></section>' : '') +
+    (PUB.geo ? '<section class="pn map-box pub-map town-map' + (PUB.sat ? ' sat-on' : '') + '" aria-label="Map: tap another town to go there, or ' + esc(t.name) + ' again to see the whole province"><canvas class="sea" id="sea" aria-hidden="true"></canvas><div class="map-slot" id="map">' + camHTML(mapSVG(PUB.geo.towns, PUB.geo.neighbors, { heatLevel: L.level, spotlight: id, lift: id, marked: {}, labels: 'short', interactive: true, satellite: PUB.sat })) + '</div><canvas class="wx" id="wx" aria-hidden="true"></canvas>' + mapToggle() + '<div class="attrib">' + mapCredit() + '</div></section>' : '') +
     '<div class="pub-grid"><section class="pn heat-card compact">' + heatCard(s, now, { compact: true }) + nextLine(s, now) + '</section>' +
     '<section class="town-anns">' + (list.length ? list.map(function(a){ return announcementCard(a, now, { level: L, links: true, details: true }); }).join('') :
       '<div class="pn empty"><p>No announcements for ' + esc(t.name) + ' right now.</p></div>') + '</section></div>';
@@ -97,7 +97,7 @@ function openTown(el){
   if (!cam || lessMotion() || !PUB.geo){ location.hash = '#town/' + id; return; }
   PUB.boxes = PUB.boxes || townBoxes(PUB.geo.towns);
   var svg = cam.querySelector('.plane');
-  svg.innerHTML = mapSVG(PUB.geo.towns, PUB.geo.neighbors, { heatLevel: heatStatus(PUB.state, serverNow()).level.level, spotlight: id, lift: id, marked: {}, labels: 'short', interactive: true, props: true, satellite: PUB.sat });
+  svg.innerHTML = mapSVG(PUB.geo.towns, PUB.geo.neighbors, { heatLevel: heatStatus(PUB.state, serverNow()).level.level, spotlight: id, lift: id, marked: {}, labels: 'short', interactive: true, satellite: PUB.sat });
   setCamera(cam, PUB.boxes, id, { fill: 0.7 });
   clearTimeout(ZOOM_T); ZOOM_T = setTimeout(function(){ location.hash = '#town/' + id; }, 760);
 }

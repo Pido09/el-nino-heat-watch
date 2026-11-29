@@ -76,7 +76,7 @@ function renderLive(){
 
   if (LIVE.geo){
     var sat = s.live.mapStyle === 'satellite';
-    drawMap(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: target, lift: target, marked: marked, labels: 'full', props: true, satellite: sat }));
+    drawMap(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: target, lift: target, marked: marked, labels: 'full', satellite: sat }));
     document.querySelector('.map-panel').classList.toggle('sat-on', sat);
     setRegion('attrib', sat ? 'NAMRIA / PSA · Sentinel-2 cloudless by EOX (Copernicus 2016)' : 'Boundaries: NAMRIA / PSA');
     if (target !== LIVE.camTarget){ LIVE.camTarget = target; aimCamera(target); }
@@ -113,7 +113,7 @@ function drawMap(svg){
 function aimCamera(id){
   if (lessMotion()) return;
   LIVE.boxes = LIVE.boxes || townBoxes(LIVE.geo.towns);
-  setCamera(document.querySelector('#map .cam'), LIVE.boxes, id, { tilt: 26, fill: 0.45 });
+  setCamera(document.querySelector('#map .cam'), LIVE.boxes, id, { tilt: 30, fill: 0.8 });
 }
 
 /* The announcement column: when its cards change, the old ones slide out (300 ms) before the new ones rise in,
