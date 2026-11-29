@@ -26,9 +26,12 @@ function provinceBanner(s, now){
   var all = activeAnnouncements(s, now).filter(function(a){ return a.towns === 'all' && announcementStatus(a, now) === 'in-effect'; });
   return all.map(function(a){ return '<div class="banner" role="status">' + ic(KIND_ICON[a.kind]) + '<span><b>' + esc(KIND_LABEL[a.kind]) + ', all towns:</b> ' + esc(a.title) + '</span></div>'; }).join('');
 }
+/* small icons of the types of announcement a town has (class, water, power…) */
+function kindsFor(s, now, id){ var seen = {}; return activeAnnouncements(s, now, id).filter(function(a){ var st = announcementStatus(a, now); if (st === 'all-clear' || seen[a.kind]) return false; seen[a.kind] = 1; return true; }).map(function(a){ return ic(KIND_ICON[a.kind]); }).join(''); }
+
 function homePage(s, now){
   var L = heatStatus(s, now).level, counts = townCounts(s, now), marked = {};
-  TOWNS.forEach(function(t){ if (counts[t.id]) marked[t.id] = true; });
+  activeAnnouncements(s, now).forEach(function(a){ if (announcementStatus(a, now) === 'all-clear') return; (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns).forEach(function(id){ if (!marked[id]) marked[id] = a.kind; }); });
   return provinceBanner(s, now) +
     '<div class="pub-grid"><section class="pn heat-card">' + heatCard(s, now, { tips: true }) + nextLine(s, now) + '</section>' +
     '<section class="pn map-box pub-map" aria-labelledby="map-h"><h2 class="lb" id="map-h">Tap your town</h2><div class="map-slot" id="map">' +
@@ -36,7 +39,7 @@ function homePage(s, now){
       '</div><canvas class="wx" id="wx" aria-hidden="true"></canvas><div class="attrib">Boundaries: NAMRIA / PSA</div></section></div>' +
     '<section class="pn"><h2 class="lb">Towns</h2><ul class="town-list">' + TOWNS.map(function(t){
       var n = counts[t.id];
-      return '<li><a href="#town/' + t.id + '"><span>' + esc(t.name) + '</span>' + (n ? '<span class="count">' + plural(n, 'announcement', 'announcements') + '</span>' : '<span class="none">No announcements</span>') + '</a></li>';
+      return '<li><a href="#town/' + t.id + '"><span>' + esc(t.name) + '</span>' + (n ? '<span><span class="kinds" aria-hidden="true">' + kindsFor(s, now, t.id) + '</span><span class="count">' + plural(n, 'announcement', 'announcements') + '</span></span>' : '<span class="none">No announcements</span>') + '</a></li>';
     }).join('') + '</ul></section>';
 }
 function townPage(s, now, id){

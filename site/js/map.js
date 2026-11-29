@@ -31,6 +31,13 @@ function mapCentroid(ring){
 }
 function mapArea(ring){ var a = 0; for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) a += (ring[j][0] + ring[i][0]) * (ring[j][1] - ring[i][1]); return Math.abs(a / 2); }
 
+/* the blue announcement marker above a town: with the type's icon when the type is known */
+function markerSVG(kind){
+  var icon = typeof kind === 'string' && ICONS[KIND_ICON[kind]];
+  if (!icon) return '<rect class="ann" x="-9" y="-30" width="18" height="14" rx="3"/>';
+  return '<rect class="ann" x="-14" y="-44" width="28" height="28" rx="7"/><g class="ann-ic" transform="translate(-9 -39) scale(.75)">' + icon + '</g>';
+}
+
 /* opts: { heatLevel 0..4, spotlight townId|null, marked {townId:true}, labels 'full'|'short', interactive bool } */
 function mapSVG(towns, neighbors, opts){
   opts = opts || {}; var pt = mapProjector(towns), marked = opts.marked || {};
@@ -48,7 +55,7 @@ function mapSVG(towns, neighbors, opts){
     var c = pt(mapCentroid(big)), n = MAP_NUDGE[town.id] || [0, 0], x = (c[0] + n[0]).toFixed(1), y = (c[1] + n[1]).toFixed(1);
     var label = opts.labels === 'short' && MAP_SHORT[town.id] ? MAP_SHORT[town.id] : opts.labels === 'short' ? town.name : (MAP_SHORT[town.id] || town.name);
     labels += '<g class="mk" transform="translate(' + x + ' ' + y + ')" aria-hidden="true">' +
-      (marked[town.id] ? '<rect class="ann" x="-9" y="-30" width="18" height="14" rx="3"/>' : '') +
+      (marked[town.id] ? markerSVG(marked[town.id]) : '') +
       '<circle class="dot" r="' + (hot ? 6 : 4.5) + '"/><text class="tl' + (hot ? ' tl-hot' : '') + '" y="20">' + esc(label) + '</text></g>';
   });
   return '<svg class="map-svg' + (opts.lift ? ' zoomed' : '') + '" viewBox="0 0 ' + MAP_W + ' ' + MAP_H + '" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of the 12 towns of Camarines Norte">' +

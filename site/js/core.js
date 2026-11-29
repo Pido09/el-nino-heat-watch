@@ -161,7 +161,7 @@ var ICONS = {
   work: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
   water: '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
   power: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
-  cooling: '<path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/>',
+  cooling: '<path d="M12 2v20M4.9 4.9l14.2 14.2M2 12h20M4.9 19.1 19.1 4.9"/><path d="m9 4 3 3 3-3M9 20l3-3 3 3M4 9l3 3-3 3M20 9l-3 3 3 3"/>',
   health: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
   general: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
   back: '<path d="m15 18-6-6 6-6"/>',
@@ -213,7 +213,7 @@ function announcementCard(a, now, opts){
   if (!clear && a.reason === 'heat' && opts.level && opts.level.level) rows.push('<span>Reason: <em class="mini" style="--heat:' + opts.level.fill + ';--heat-ink:' + opts.level.ink + '">' + opts.level.level + ' · ' + esc(opts.level.name) + '</em></span>');
   if (a.help) rows.push('<span>' + esc(a.help) + '</span>');
   return '<article class="pn card ' + (clear ? 'ok' : 'dec') + '" data-id="' + esc(a.id) + '">' +
-    '<div class="lb">' + esc(KIND_LABEL[a.kind]) + '</div>' + tag +
+    '<div class="lb">' + ic(KIND_ICON[a.kind]) + '<span>' + esc(KIND_LABEL[a.kind]) + '</span></div>' + tag +
     '<h3 class="clamp2">' + esc(clear && KIND_CLEAR[a.kind] ? KIND_CLEAR[a.kind] : a.title) + '</h3>' +
     '<div class="rows">' + rows.join('') + '</div>' +
     (a.declaredBy ? '<div class="who">Declared by ' + esc(a.declaredBy) + (a.sourceUrl && opts.links ? ' · <a href="' + esc(a.sourceUrl) + '" target="_blank" rel="noopener">source</a>' : '') + '</div>' : '') +

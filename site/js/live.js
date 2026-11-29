@@ -38,7 +38,7 @@ function renderLive(){
   show('next', W.next);
 
   var active = activeAnnouncements(s, now), marked = {};
-  active.forEach(function(a){ if (announcementStatus(a, now) === 'in-effect') (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns).forEach(function(id){ marked[id] = true; }); });
+  active.forEach(function(a){ if (announcementStatus(a, now) === 'in-effect') (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns).forEach(function(id){ if (!marked[id]) marked[id] = a.kind; }); });
   var shown = pageAnnouncements(active, now, 2, 8000)   /* keeps turning with Reduce motion too: it changes content, it is not decoration */;
   setRegion('ann', shown.length ? shown.map(function(a){ return announcementCard(a, now, { level: L }); }).join('') +
     (active.length > 2 ? '<div class="pages num">' + active.length + ' announcements</div>' : '') : '');
@@ -52,7 +52,7 @@ function renderLive(){
   }
 
   var b = s.live.breaking || {};
-  setRegion('breaking', esc(b.text || ''));
+  setRegion('breaking', (b.family === 'hazard' ? ic('general') : ic('general')) + '<span>' + esc(b.text || '') + '</span>');
   var brk = document.getElementById('breaking'); brk.classList.toggle('hazard', b.family === 'hazard');
   show('breaking', W.breaking && !!b.text);
 

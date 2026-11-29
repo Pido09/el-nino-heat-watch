@@ -63,6 +63,13 @@ check('stream: the announcement column clips instead of covering the ticker', /.
   check('control panel has a Live view button', /data-act="liveView"/.test(read('site/admin.html')));
   check('the stream page has no buttons (OBS captures it)', read('site/live.html').indexOf('data-act') < 0 && read('site/live.html').indexOf('<button') < 0);
   check('public site is dark by default (HUD look)', css.indexOf('body.is-public{\n  --bg:#F3F7F4') < 0 && css.indexOf('body.is-public{--bg:#F3F7F4') < 0);
+  /* banner, glow, gradient (asked after Phase 1.5) */
+  check('the stream layout has fixed rows (the banner never pushes the screen)', css.indexOf('grid-template-rows:96px 1fr 72px') >= 0 && css.indexOf('grid-template-rows:96px auto 1fr 72px') < 0);
+  check('the breaking banner sits over the ticker as a lower-third', /\.breaking\{position:absolute;left:0;right:0;bottom:0/.test(css));
+  check('no orange glow around the screen edge', css.indexOf('box-shadow:inset 0 0 160px color-mix(in srgb,var(--heat)') < 0 && css.indexOf('box-shadow:inset 0 0 220px color-mix(in srgb,var(--heat)') < 0);
+  check('no orange glow around the province outline', css.indexOf('drop-shadow(0 0 18px color-mix(in srgb,var(--heat)') < 0);
+  check('an animated gradient sits behind everything, in PIO greens (never heat colors)', /@keyframes drift/.test(css) && /\.aurora\{/.test(css) && !/\.aurora\{[^}]*var\(--h[1-4]\)/.test(css));
+  check('the gradient is still with Reduce motion (global rule) and moves by transform only', /\.aurora\{[^}]*animation:drift/.test(css) && !/@keyframes drift\{[^}]*(left|top|background-position)/.test(css));
 })();
 check('stream: announcements keep rotating with Reduce motion on (rotation is content, not decoration)', read('site/js/live.js').indexOf('lessMotion() ? 0') < 0);
 
@@ -216,6 +223,8 @@ const liveChecks = (async function(){
   const evil = JSON.parse(JSON.stringify(towns)); evil.features[0].properties.adm3_en = 'Basud<script>';
   check('map: names are escaped', CM.mapSVG(evil, nb, { marked: {} }).indexOf('<script>') < 0);
   check('map: picked towns are filled (town picker)', (CM.mapSVG(towns, nb, { selected: { labo: true, daet: true } }).match(/class="town sel"|class="town sel spot"/g) || []).length === 2);
+  const withIcon = CM.mapSVG(towns, nb, { marked: { labo: 'water', daet: 'class', talisay: true } });
+  check('map: markers show the announcement type icon', withIcon.indexOf(CM.ICONS.water) > 0 && withIcon.indexOf(CM.ICONS.school) > 0 && (withIcon.match(/class="ann"/g) || []).length === 3);
   /* Phase 1.5: 3D zoom */
   const boxes = CM.townBoxes(towns);
   check('townBoxes: 12 boxes inside the 1000x760 map', Object.keys(boxes).length === 12 && Object.keys(boxes).every(function(k){ const b = boxes[k]; return b.x >= 0 && b.y >= 0 && b.x + b.w <= 1000 && b.y + b.h <= 760 && b.w > 0 && b.h > 0; }), boxes.daet);
@@ -282,6 +291,8 @@ const liveChecks = (async function(){
   check('announcement card: an all clear does not show the heat reason', LV.announcementCard(Object.assign({}, cls, { lifted: true, liftedAt: now - HOUR }), now, { level: LV.heatLevel(44) }).indexOf('Reason') < 0);
   check('announcement card: all towns', LV.announcementCard(Object.assign({}, cls, { towns: 'all' }), now, {}).indexOf('All towns') > 0);
   check('icons are inline SVG', LV.ic('check').indexOf('<svg class="ic"') === 0);
+  check('every announcement type has its own icon', Object.keys(LV.KIND_LABEL).every(function(k){ return LV.ICONS[LV.KIND_ICON[k]]; }) && new Set(Object.keys(LV.KIND_ICON).map(function(k){ return LV.KIND_ICON[k]; })).size === 7);
+  check('announcement card label carries its icon', LV.announcementCard(cls, now, {}).indexOf('<div class="lb"><svg class="ic"') >= 0);
 })();
 
 /* ---------- 9. the control panel (admin.js) ---------- */
