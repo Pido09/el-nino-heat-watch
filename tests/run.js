@@ -70,6 +70,8 @@ check('stream: the announcement column clips instead of covering the ticker', /.
   check('no orange glow around the province outline', css.indexOf('drop-shadow(0 0 18px color-mix(in srgb,var(--heat)') < 0);
   check('an animated gradient sits behind everything, in PIO greens (never heat colors)', /@keyframes drift/.test(css) && /\.aurora\{/.test(css) && !/\.aurora\{[^}]*var\(--h[1-4]\)/.test(css));
   check('the gradient is still with Reduce motion (global rule) and moves by transform only', /\.aurora\{[^}]*animation:drift/.test(css) && !/@keyframes drift\{[^}]*(left|top|background-position)/.test(css));
+  check('weather scenes never filter the whole stream (heat colors stay true, cheap on a weak PC)', !/\.stage\.scene-[a-z-]+\{[^}]*filter:/.test(css) && css.indexOf('hue-rotate') < 0);
+  check('weather scenes tint with a layer behind the panels', /\.scene-tint\{/.test(css) && read('site/live.html').indexOf('class="scene-tint"') > 0);
 })();
 check('stream: announcements keep rotating with Reduce motion on (rotation is content, not decoration)', read('site/js/live.js').indexOf('lessMotion() ? 0') < 0);
 
@@ -203,6 +205,34 @@ const liveChecks = (async function(){
   check('a pong keeps the connection', ok.sockets.length === 1, ok.sockets.length);
 })().catch(function(e){ check('live link checks ran', false, e.stack); });
 
+/* ---------- weather loop: one per page, stops when idle (review findings) ---------- */
+(function(){
+  let queue = [], handlers = {}, reduced = false;
+  const ctxStub = new Proxy({}, { get: function(t, k){ return k === 'createRadialGradient' ? function(){ return { addColorStop(){} }; } : function(){}; } });
+  function canvas(){ return { clientWidth: 200, clientHeight: 100, width: 0, height: 0, isConnected: true, getContext(){ return ctxStub; } }; }
+  const doc = { hidden: false, visibilityState: 'visible', addEventListener(n, fn){ (handlers[n] = handlers[n] || []).push(fn); }, documentElement: { classList: { toggle(){} } }, querySelector(){ return null; }, querySelectorAll(){ return []; }, body: {}, createElement(){ return {}; }, getElementById(){ return null; } };
+  const CW = loadBrowser(['core.js'], { document: doc, requestAnimationFrame(fn){ queue.push(fn); return queue.length; }, matchMedia(){ return { matches: reduced, addEventListener(){} }; }, addEventListener(n, fn){ (handlers['w' + n] = handlers['w' + n] || []).push(fn); } });
+  function step(){ const q = queue; queue = []; q.forEach(function(fn){ fn(16 * (step.n = (step.n || 0) + 1)); }); }
+  let scene = 'rain'; const c1 = canvas();
+  CW.startWeather(function(){ return c1; }, function(){ return scene; }, function(){ return []; });
+  CW.startWeather(function(){ return c1; }, function(){ return scene; }, function(){ return []; });
+  check('weather: starting it twice still runs one loop', queue.length === 1, queue.length);
+  step(); step();
+  check('weather: rain keeps exactly one frame queued', queue.length === 1, queue.length);
+  (handlers.visibilitychange || []).forEach(function(h){ h(); }); (handlers.visibilitychange || []).forEach(function(h){ h(); });
+  check('weather: hiding and showing the page never doubles the loop', queue.length === 1, queue.length);
+  scene = 'clear-hot'; step();
+  check('weather: clear weather stops the loop (nothing moves)', queue.length === 0, queue.length);
+  scene = 'rain'; CW.startWeather(function(){ return c1; }, function(){ return scene; }, function(){ return []; });
+  check('weather: a scene change wakes it again', queue.length === 1);
+  c1.isConnected = false; step();
+  check('weather: a canvas that was removed stops the loop', queue.length === 0, queue.length);
+  const c2 = canvas(); CW.startWeather(function(){ return c2; }, function(){ return scene; }, function(){ return []; }); step();
+  check('weather: a redrawn page picks up its new canvas', queue.length === 1 && c2.width > 0, [queue.length, c2.width]);
+  reduced = true; step();
+  check('weather: with Reduce motion it draws one still frame and stops', queue.length === 0);
+})();
+
 /* ---------- 7. the map (map.js) ---------- */
 (function(){
   const CM = loadBrowser(['core.js', 'map.js']);
@@ -235,6 +265,11 @@ const liveChecks = (async function(){
   check('zoomTransform is pure (a second tap can safely retarget)', JSON.stringify(CM.zoomTransform(boxes.labo, 1000, 760, 0.55)) === JSON.stringify(z));
   const lifted = CM.mapSVG(towns, nb, { lift: 'labo' });
   check('the chosen town is lifted: side walls plus a top', lifted.indexOf('class="lift"') > 0 && (lifted.match(/class="wall"/g) || []).length === 6 && (lifted.match(/class="top"/g) || []).length === 1);
+  const stub = function(){ const st = {}; return { style: st, clientWidth: 1000, offsetWidth: 1000 }; };
+  const tiltEl = stub(), planeEl = stub(), camEl = { querySelector(q){ return q === '.tilt' ? tiltEl : planeEl; }, classList: { add(){}, remove(){} } };
+  CM.setCamera(camEl, boxes, 'labo', { tilt: 0, instant: true });
+  check('setCamera: tilt 0 means no tilt (used with Reduce motion)', tiltEl.style.transform === 'rotateX(0deg)', tiltEl.style.transform);
+  check('public town page passes no tilt with Reduce motion', /tilt: lessMotion\(\) \? 0 : 38/.test(read('site/js/public.js')));
 })();
 
 /* ---------- 8. the stream screen (live.js) ---------- */
@@ -327,6 +362,15 @@ const liveChecks = (async function(){
   check('a cleared draft is gone', AD2.loadDraft('announce') === null);
   const AD3 = loadBrowser(['core.js', 'map.js', 'admin.js'], { localStorage: { getItem(){ throw new Error('blocked'); }, setItem(){ throw new Error('blocked'); }, removeItem(){ throw new Error('blocked'); } } });
   check('drafts never crash when storage is blocked', AD3.loadDraft('announce') === null && (AD3.saveDraft('announce', { a: 1 }), true));
+  /* drafts: new and each edit are kept apart (review finding) */
+  check('draft key: new announcement', AD.draftKey(null) === 'announce:new' && AD.draftKey(undefined) === 'announce:new');
+  check('draft key: an edit has its own key per announcement', AD.draftKey('a1') === 'announce:a1');
+  AD2.saveDraft(AD2.draftKey('a1'), { id: 'a1', title: 'Edit in progress' });
+  check('an edit draft never comes back as a new announcement', AD2.loadDraft(AD2.draftKey(null)) === null);
+  const st2 = { announcements: [], settings: { releaseTimes: ['05:00'] } };
+  check('no draft, no resume bar', AD2.viewAnnouncements(st2).indexOf('data-act="resumeDraft"') < 0);
+  AD2.saveDraft(AD2.draftKey(null), { title: 'Half done', towns: ['labo'] });
+  check('a new-announcement draft shows a Resume bar on the list', AD2.viewAnnouncements(st2).indexOf('data-act="resumeDraft"') > 0 && AD2.viewAnnouncements(st2).indexOf('Half done') > 0);
   check('a template with no start time still draws the form (start = now)', (function(){ try { const h = AD.annForm(Object.assign({ towns: [] }, AD.TEMPLATES[0].fields)); return h.indexOf('No face-to-face classes this afternoon') > 0 && h.indexOf('name="startDate" type="date" value="20') > 0; } catch (e) { return false; } })());
   check('announcement form: an end date without a time is not silently dropped', AD.formToAction('announce', Object.assign({}, base, { endDate: '2026-11-28', endTime: '' }), now).end === 'invalid');
   check('announcement form: an end time without a date is not silently dropped', AD.formToAction('announce', Object.assign({}, base, { endDate: '', endTime: '17:00' }), now).end === 'invalid');

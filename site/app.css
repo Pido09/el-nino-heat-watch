@@ -383,17 +383,11 @@ body.is-admin,body.is-public{background-color:var(--bg);background-image:radial-
 .map-panel .lb,.map-panel .legend,.map-panel .attrib,.pub-map .lb,.pub-map .attrib{z-index:3}
 /* each scene tints the page; heat colors are never used for weather (rain is cool grey-blue) */
 .stage,body.is-public{transition-property:background-color,filter;transition-duration:var(--d-scene);transition-timing-function:var(--ease-in-out)}
-.stage.scene-cloudy{filter:saturate(.88) brightness(.97)}
-.stage.scene-rain{filter:saturate(.8) brightness(.95) hue-rotate(-6deg)}
-.stage.scene-thunderstorm{filter:saturate(.72) brightness(.9) hue-rotate(-10deg)}
-.stage.scene-night{filter:brightness(.9) saturate(.9)}
 .stage.scene-rain::after,.stage.scene-thunderstorm::after{box-shadow:inset 0 0 180px rgba(40,70,100,.45)}
 .stage.scene-night::after{box-shadow:inset 0 0 200px rgba(0,0,0,.6)}
 html.scene-cloudy body.is-public{background-color:#07110D}
 html.scene-rain body.is-public,html.scene-thunderstorm body.is-public{background-color:#060E12}
 html.scene-night body.is-public{background-color:#030806}
-html.scene-rain .pub-map .map-svg,html.scene-thunderstorm .pub-map .map-svg{filter:saturate(.85) brightness(.96)}
-html.scene-night .pub-map .map-svg{filter:brightness(.85)}
 
 /* ---------- the animated gradient behind everything ----------
    Two large soft blobs in PIO greens and teal drift slowly (about 40 s a loop). Transform only, so it is cheap;
@@ -403,11 +397,10 @@ html.scene-night .pub-map .map-svg{filter:brightness(.85)}
   animation:drift 40s var(--ease-in-out) infinite alternate;will-change:transform}
 @keyframes drift{0%{transform:translate3d(-4%,-2%,0) rotate(0deg) scale(1)}50%{transform:translate3d(3%,2%,0) rotate(8deg) scale(1.08)}100%{transform:translate3d(-2%,4%,0) rotate(-6deg) scale(1.02)}}
 .stage .aurora{position:absolute;inset:-25%}
-.stage > :not(.aurora){position:relative;z-index:1}
+.stage > :not(.aurora):not(.scene-tint){position:relative;z-index:1}
 .stage > .breaking{position:absolute;z-index:6}
-body.is-admin > :not(.aurora):not(.liveview):not(.toast):not(.tabs),body.is-public > :not(.aurora){position:relative;z-index:1}
+body.is-admin > :not(.aurora):not(.liveview):not(.toast):not(.tabs),body.is-public > :not(.aurora):not(.scene-tint){position:relative;z-index:1}
 .tabs{z-index:5}
-html.scene-rain .aurora,html.scene-thunderstorm .aurora,.stage.scene-rain .aurora,.stage.scene-thunderstorm .aurora{filter:hue-rotate(40deg) saturate(.7)}
 html.scene-night .aurora,.stage.scene-night .aurora{opacity:.5}
 /* announcement type icons */
 .lb .ic{width:1.05em;height:1.05em;margin-right:6px;vertical-align:-.15em}
@@ -418,3 +411,16 @@ html.scene-night .aurora,.stage.scene-night .aurora{opacity:.5}
 .kinds{display:inline-flex;gap:4px;margin-right:8px;vertical-align:middle;color:var(--decide-ink)}
 .kinds .ic{width:16px;height:16px}
 .chip .ic,.ann-list .ic{width:16px;height:16px;margin-right:6px;vertical-align:-3px;color:var(--decide-ink)}
+.resume{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-color:rgba(255,210,122,.45)}
+
+/* each scene tints with one layer behind the panels: the panels, text and heat colors are never filtered,
+   and nothing has to be re-filtered while the weather canvas animates */
+.scene-tint{position:absolute;inset:0;z-index:0;pointer-events:none;background:transparent;transition-property:background-color;transition-duration:var(--d-scene);transition-timing-function:var(--ease-in-out)}
+body > .scene-tint{position:fixed}
+.stage.scene-cloudy .scene-tint,html.scene-cloudy body > .scene-tint{background-color:rgba(20,30,28,.22)}
+.stage.scene-rain .scene-tint,html.scene-rain body > .scene-tint{background-color:rgba(18,40,62,.30)}
+.stage.scene-thunderstorm .scene-tint,html.scene-thunderstorm body > .scene-tint{background-color:rgba(14,26,46,.40)}
+.stage.scene-night .scene-tint,html.scene-night body > .scene-tint{background-color:rgba(0,0,0,.34)}
+html.scene-rain .aurora,html.scene-thunderstorm .aurora,.stage.scene-rain .aurora,.stage.scene-thunderstorm .aurora{opacity:.55}
+.stage > .scene-tint{position:absolute;z-index:0}
+body.is-admin > .scene-tint,body.is-public > .scene-tint{z-index:0}

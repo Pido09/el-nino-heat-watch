@@ -57,8 +57,11 @@ function renderPub(force){
   var now = serverNow(), r = route(location.hash), changedPage = !PUB.route || PUB.route.page !== r.page || PUB.route.id !== r.id;
   var html = r.page === 'town' ? townPage(s, now, r.id) : homePage(s, now);
   document.getElementById('onair').hidden = !s.live.onAir;
-  PUB.scene = sceneFor(s, heatStatus(s, now).level.level, now); applyScene(document.documentElement, PUB.scene);
-  if (html !== PUB.last || force){ var v = document.getElementById('view'); v.innerHTML = html; PUB.last = html; startWeather(document.getElementById('wx'), function(){ return PUB.scene; }, function(){ return mapLights('.pub-map'); }); if (!PUB.drawnOnce && s){ PUB.drawnOnce = true; staggerIn(v); } }
+  var scene = sceneFor(s, heatStatus(s, now).level.level, now);
+  if (scene !== PUB.scene){ PUB.scene = scene; applyScene(document.documentElement, scene); if (WX) WX.kick(); }
+  if (html !== PUB.last || force){ var v = document.getElementById('view'); v.innerHTML = html; PUB.last = html; PUB.lights = null;
+    /* one weather loop for the page; it follows the map's newest canvas. Night lights are measured once per redraw. */
+    startWeather(function(){ return document.getElementById('wx'); }, function(){ return PUB.scene; }, function(){ if (!PUB.lights) PUB.lights = mapLights('.pub-map'); return PUB.lights; }); if (!PUB.drawnOnce && s){ PUB.drawnOnce = true; staggerIn(v); } }
   placeCamera(r, changedPage);
   if (changedPage){
     PUB.from = r.page === 'town' ? r.id : null;
@@ -73,7 +76,7 @@ function renderPub(force){
 function placeCamera(r, changedPage){
   var cam = document.querySelector('#map .cam'); if (!cam || !PUB.geo) return;
   PUB.boxes = PUB.boxes || townBoxes(PUB.geo.towns);
-  if (r.page === 'town') setCamera(cam, PUB.boxes, r.id, { instant: true, fill: 0.7 });
+  if (r.page === 'town') setCamera(cam, PUB.boxes, r.id, { instant: true, fill: 0.7, tilt: lessMotion() ? 0 : 38 });
   else if (changedPage && PUB.from && !lessMotion()){
     setCamera(cam, PUB.boxes, PUB.from, { instant: true, fill: 0.7 });
     requestAnimationFrame(function(){ requestAnimationFrame(function(){ setCamera(cam, PUB.boxes, null); }); });

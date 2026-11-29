@@ -25,8 +25,8 @@ function renderLive(){
   var now = serverNow(), hs = heatStatus(s, now), L = hs.level, W = s.live.widgets, stage = document.getElementById('stage');
   stage.style.setProperty('--heat', L.level ? L.fill : '#8FA699');
   stage.style.setProperty('--heat-ink', L.ink);
-  var scene = sceneFor(s, L.level, now); LIVE.scene = scene;
-  applyScene(stage, scene);
+  var scene = sceneFor(s, L.level, now);
+  if (scene !== LIVE.scene){ LIVE.scene = scene; applyScene(stage, scene); if (WX) WX.kick(); }   // wakes the weather layer (and redraws its still frame)
 
   setRegion('office', esc(s.settings.office));
   setRegion('clock', esc(fmtDate(now)) + ' · ' + esc(fmtTime(now)));
@@ -46,9 +46,10 @@ function renderLive(){
 
   if (LIVE.geo){
     var spotChanged = LIVE.spot !== undefined && LIVE.spot !== s.live.spotlight;
-    setRegion('map', camHTML(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: s.live.spotlight, lift: LIVE.flying ? s.live.spotlight : null, marked: marked, labels: 'full' })));
     LIVE.spot = s.live.spotlight;
+    drawMap(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: s.live.spotlight, lift: LIVE.flying || null, marked: marked, labels: 'full' }));
     if (spotChanged) flyTo(s.live.spotlight);
+    LIVE.lights = mapLights('#map');   // measured once a second, not every frame
   }
 
   var b = s.live.breaking || {};
@@ -69,14 +70,24 @@ function renderLive(){
   show('ticker', W.ticker && lines.length > 0);
 }
 
-/* the camera glides to a new spotlight town, holds for 6 s, then glides back to the whole province */
+/* The camera is built once; only the map inside it is redrawn, so a change mid-flight never makes it jump. */
+function drawMap(svg){
+  var box = document.getElementById('map'); if (!box) return;
+  if (!box.querySelector('.cam')){ box.innerHTML = camHTML(''); LIVE.mapSvg = null; }
+  if (svg !== LIVE.mapSvg){ box.querySelector('.plane').innerHTML = svg; LIVE.mapSvg = svg; }
+}
+/* the camera glides to a new spotlight town, holds for 6 s, then glides back to the whole province.
+   A new spotlight during any part of that simply retargets (both timers are cleared). */
 function flyTo(id){
   if (lessMotion()) return;
   LIVE.boxes = LIVE.boxes || townBoxes(LIVE.geo.towns);
-  LIVE.flying = true; LIVE.last.map = null; renderLive();
-  var cam = document.querySelector('#map .cam');
-  setCamera(cam, LIVE.boxes, id, { tilt: 26, fill: 0.45 });
-  clearTimeout(LIVE.flyT); LIVE.flyT = setTimeout(function(){ setCamera(document.querySelector('#map .cam'), LIVE.boxes, null); setTimeout(function(){ LIVE.flying = false; LIVE.last.map = null; renderLive(); }, 750); }, 6000);
+  clearTimeout(LIVE.flyT); clearTimeout(LIVE.flyT2);
+  LIVE.flying = id; renderLive();
+  setCamera(document.querySelector('#map .cam'), LIVE.boxes, id, { tilt: 26, fill: 0.45 });
+  LIVE.flyT = setTimeout(function(){
+    setCamera(document.querySelector('#map .cam'), LIVE.boxes, null);
+    LIVE.flyT2 = setTimeout(function(){ LIVE.flying = false; renderLive(); }, 750);
+  }, 6000);
 }
 
 /* a changed heat value counts up or down to the new number (600 ms), so the change is noticed */
@@ -100,7 +111,7 @@ function getGeo(){ loadGeo().then(function(g){ LIVE.geo = g; renderLive(); }, fu
 if (document.getElementById('stage')){
   fitStage(); addEventListener('resize', fitStage);
   getGeo();
-  startWeather(document.getElementById('wx'), function(){ return LIVE.scene; }, function(){ return mapLights('#map'); });
+  startWeather(function(){ return document.getElementById('wx'); }, function(){ return LIVE.scene; }, function(){ return LIVE.lights; });
   connect({ live: true, onState: function(s){ LIVE.state = s; renderLive(); } });
   setInterval(renderLive, 1000);
 }

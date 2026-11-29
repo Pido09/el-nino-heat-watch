@@ -241,58 +241,70 @@ var SCENES_ALL = ['clear-hot', 'extreme-heat', 'cloudy', 'rain', 'thunderstorm',
 function applyScene(el, scene){ SCENES_ALL.forEach(function(n){ el.classList.toggle('scene-' + n, n === scene); }); }
 
 /* One canvas draws the weather over the map: drifting cloud shadows, rain streaks, a rare lightning flash,
-   and warm lights in the town centres at night. It pauses when the page is hidden, and with Reduce motion
-   it draws one still frame. getScene() and getLights() are read every frame, so a change shows at once. */
-function startWeather(canvas, getScene, getLights){
-  if (!canvas || !canvas.getContext) return;
-  var ctx = canvas.getContext('2d'), drops = [], clouds = [], flashAt = 0, nextFlash = 0, last = 0, W = 0, H = 0;
+   and warm lights in the town centres at night.
+   There is only ever ONE loop per page: calling startWeather again just updates what it draws and wakes it.
+   The loop stops by itself when nothing moves (clear weather), when its canvas has left the page, when the
+   page is hidden, and after one still frame with Reduce motion. canvasOf can be a canvas or a function
+   returning the current one (the public site redraws its map, and with it the canvas). */
+var WX = null;
+var WX_MOVING = { cloudy: 1, rain: 1, thunderstorm: 1, night: 1 };
+function startWeather(canvasOf, getScene, getLights){
+  if (WX){ WX.canvasOf = canvasOf; WX.getScene = getScene; WX.getLights = getLights; WX.kick(); return WX; }
+  var w = WX = { canvasOf: canvasOf, getScene: getScene, getLights: getLights, raf: 0, cur: null, ctx: null, W: 0, H: 0,
+    drops: [], clouds: [], flashAt: 0, nextFlash: 0, last: 0 };
+  w.kick = function(){ if (!w.raf) w.raf = requestAnimationFrame(frame) || 1; };
+  function canvas(){ return typeof w.canvasOf === 'function' ? w.canvasOf() : w.canvasOf; }
   /* layout size, not on-screen size: the stream's stage is scaled down to fit, and the canvas must not be stretched */
-  function size(){ var d = Math.min(2, window.devicePixelRatio || 1); W = canvas.clientWidth; H = canvas.clientHeight; canvas.width = W * d; canvas.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); }
-  function seed(){
-    drops = []; for (var i = 0; i < 220; i++) drops.push({ x: Math.random() * W, y: Math.random() * H, l: 10 + Math.random() * 14, v: 500 + Math.random() * 300 });
-    clouds = []; for (var j = 0; j < 7; j++) clouds.push({ x: Math.random() * W, y: Math.random() * H, r: 120 + Math.random() * 180 });
+  function size(c){
+    var d = Math.min(2, window.devicePixelRatio || 1); w.W = c.clientWidth; w.H = c.clientHeight;
+    c.width = w.W * d; c.height = w.H * d; if (w.ctx.setTransform) w.ctx.setTransform(d, 0, 0, d, 0, 0);
+    w.drops = []; for (var i = 0; i < 220; i++) w.drops.push({ x: Math.random() * w.W, y: Math.random() * w.H, l: 10 + Math.random() * 14, v: 500 + Math.random() * 300 });
+    w.clouds = []; for (var j = 0; j < 7; j++) w.clouds.push({ x: Math.random() * w.W, y: Math.random() * w.H, r: 120 + Math.random() * 180 });
   }
   function frame(t){
-    var dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
-    if (canvas.clientWidth !== W || canvas.clientHeight !== H){ size(); seed(); }   // re-measure once the page has its real size
-    var sc = getScene(), still = lessMotion();
+    w.raf = 0;
+    var c = canvas();
+    if (!c || c.isConnected === false || !c.getContext) return;          // its canvas is gone: stop
+    if (c !== w.cur){ w.cur = c; w.ctx = c.getContext('2d'); w.W = -1; }
+    if (c.clientWidth !== w.W || c.clientHeight !== w.H) size(c);       // re-measure once the page has its real size
+    var ctx = w.ctx, W = w.W, H = w.H, dt = Math.min(0.05, (t - w.last) / 1000 || 0); w.last = t;
+    var sc = w.getScene(), still = lessMotion();
     ctx.clearRect(0, 0, W, H);
     if (sc === 'cloudy' || sc === 'rain' || sc === 'thunderstorm'){
-      clouds.forEach(function(c){
-        if (!still){ c.x += 8 * dt; if (c.x - c.r > W) c.x = -c.r; }
-        var g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, c.r);
+      w.clouds.forEach(function(k){
+        if (!still){ k.x += 8 * dt; if (k.x - k.r > W) k.x = -k.r; }
+        var g = ctx.createRadialGradient(k.x, k.y, 0, k.x, k.y, k.r);
         g.addColorStop(0, sc === 'cloudy' ? 'rgba(10,20,16,.18)' : 'rgba(8,14,20,.22)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 6.3); ctx.fill();
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(k.x, k.y, k.r, 0, 6.3); ctx.fill();
       });
     }
     if (sc === 'rain' || sc === 'thunderstorm'){
       ctx.strokeStyle = 'rgba(190,215,235,.30)'; ctx.lineWidth = 1; ctx.beginPath();
-      drops.forEach(function(d){
+      w.drops.forEach(function(d){
         if (!still){ d.y += d.v * dt; d.x -= d.v * dt * 0.21; if (d.y > H){ d.y = -d.l; d.x = Math.random() * W * 1.2; } }
         ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - d.l * 0.21, d.y + d.l);
       });
       ctx.stroke();
     }
     if (sc === 'thunderstorm' && !still){
-      if (!nextFlash) nextFlash = t + 8000 + Math.random() * 12000;
-      if (t > nextFlash){ flashAt = t; nextFlash = t + 8000 + Math.random() * 12000; }   // never closer than 8 s
-      if (t - flashAt < 120){ ctx.fillStyle = 'rgba(230,240,255,.35)'; ctx.fillRect(0, 0, W, H); }
+      if (!w.nextFlash) w.nextFlash = t + 8000 + Math.random() * 12000;
+      if (t > w.nextFlash){ w.flashAt = t; w.nextFlash = t + 8000 + Math.random() * 12000; }   // never closer than 8 s
+      if (t - w.flashAt < 120){ ctx.fillStyle = 'rgba(230,240,255,.35)'; ctx.fillRect(0, 0, W, H); }
     }
     if (sc === 'night'){
-      (getLights() || []).forEach(function(p, i){
+      (w.getLights() || []).forEach(function(p, i){
         var a = still ? 0.8 : 0.65 + 0.25 * Math.sin(t / 1400 + i);
         var g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], 26);
         g.addColorStop(0, 'rgba(255,214,140,' + a + ')'); g.addColorStop(1, 'rgba(255,214,140,0)');
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p[0], p[1], 26, 0, 6.3); ctx.fill();
       });
     }
-    if (!still && !document.hidden) requestAnimationFrame(frame);
+    if (!still && WX_MOVING[sc] && !document.hidden) w.kick();
   }
-  size(); seed();
-  addEventListener('resize', function(){ size(); seed(); });
-  document.addEventListener('visibilitychange', function(){ if (!document.hidden) requestAnimationFrame(frame); });
-  canvas.redraw = function(){ requestAnimationFrame(frame); };
-  requestAnimationFrame(frame);
+  addEventListener('resize', w.kick);
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) w.kick(); });
+  w.kick();
+  return w;
 }
 
 /* ---------- motion helpers ---------- */

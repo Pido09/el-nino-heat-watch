@@ -57,7 +57,10 @@ function timeShortcut(name, now){
 /* drafts survive a reload (kept only in this browser); nothing breaks if storage is blocked */
 function saveDraft(key, fields){ try { localStorage.setItem('hw_draft_' + key, JSON.stringify(fields)); } catch (e) {} }
 function loadDraft(key){ try { var v = localStorage.getItem('hw_draft_' + key); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
-function clearDraft(key){ try { localStorage.removeItem('hw_draft_' + key); } catch (e) {} }
+function clearDraft(key){ clearTimeout(draftTimer); try { localStorage.removeItem('hw_draft_' + key); } catch (e) {} }   // also cancels a draft save still waiting
+/* a new announcement and each edit keep separate drafts, so an old edit can never come back as a new one */
+function draftKey(id){ return 'announce:' + (id || 'new'); }
+function formKey(form){ return draftKey(form && form.getAttribute('data-id')); }
 
 var ADM = { state: null, email: '', editing: null, pending: null, rendered: '' };
 var $ = function(sel){ return document.querySelector(sel); };
@@ -195,7 +198,9 @@ function viewAnnouncements(s){
   if (ADM.editing) return annForm(typeof ADM.editing === 'object' ? ADM.editing : ADM.editing === 'new' ? null : s.announcements.find(function(a){ return a.id === ADM.editing; }));
   var now = serverNow(), groups = { 'in-effect': [], upcoming: [], 'all-clear': [], ended: [] };
   s.announcements.forEach(function(a){ if (ADM.pending && ADM.pending.id === a.id) return; groups[announcementStatus(a, now)].push(a); });
-  var html = '<div class="bar"><button class="btn primary" type="button" data-act="newAnn">New announcement</button></div>';
+  var draft = loadDraft(draftKey(null));
+  var html = (draft ? '<div class="pn resume"><span>Unsaved draft: <b>' + esc(draft.title || 'Untitled announcement') + '</b></span><span class="btns"><button class="btn primary" type="button" data-act="resumeDraft">Resume</button><button class="btn" type="button" data-act="discardNew">Discard</button></span></div>' : '') +
+    '<div class="bar"><button class="btn primary" type="button" data-act="newAnn">New announcement</button></div>';
   Object.keys(groups).forEach(function(k){
     if (!groups[k].length) return;
     html += '<section class="pn"><div class="lb">' + STATUS_TITLE[k] + '</div><ul class="ann-list">' + groups[k].sort(function(a, b){ return b.start - a.start; }).map(function(a){
@@ -282,7 +287,7 @@ var draftTimer = null;
 function formChanged(form){
   if (!form || form.getAttribute('data-form') !== 'announce') return;
   form.classList.add('dirty'); drawPreview(form); drawPickMap(form);
-  clearTimeout(draftTimer); draftTimer = setTimeout(function(){ var f = readForm(form); f.id = form.getAttribute('data-id') || undefined; saveDraft('announce', draftToEditing(f)); }, 400);
+  clearTimeout(draftTimer); draftTimer = setTimeout(function(){ var f = readForm(form); f.id = form.getAttribute('data-id') || undefined; saveDraft(draftKey(f.id), draftToEditing(f)); }, 400);
 }
 /* a draft is stored in the same shape the form is drawn from */
 function draftToEditing(f){ var a = formToAction('announce', f); var o = { id: f.id, kind: a.kind, title: a.title, towns: a.towns, barangays: a.barangays, start: Date.parse(a.start) || serverNow(), end: a.end && a.end !== 'invalid' ? Date.parse(a.end) : null, part: a.part, declaredBy: a.declaredBy, reason: a.reason, levels: a.levels, schools: a.schools, shiftModular: a.shiftModular, sourceUrl: a.sourceUrl, help: a.help, details: a.details }; if (!o.id) delete o.id; return o; }
@@ -306,7 +311,7 @@ function onSubmit(ev){
     if (!res.ok) return;
     form.classList.remove('dirty');
     toast(kind === 'heat' ? 'Heat index saved and on air' : kind === 'announce' ? 'Announcement saved and on air' : 'Saved');
-    if (kind === 'announce') clearDraft('announce');
+    if (kind === 'announce') clearDraft(formKey(form));
     if (kind === 'announce' || kind === 'heat'){ ADM.editing = null; render(true); }
   });
 }
@@ -317,16 +322,17 @@ function onClick(ev){
   var act = b.getAttribute('data-act'), id = b.getAttribute('data-id');
   if (act === 'reload') location.reload();
   if (act === 'liveView'){ liveView(); return; }
-  if (act === 'newAnn'){ var d = loadDraft('announce'); ADM.restored = !!d; ADM.editing = d ? d : 'new'; render(true); ADM.restored = false; }
+  if (act === 'newAnn' || act === 'resumeDraft'){ var d = loadDraft(draftKey(null)); ADM.restored = !!d; ADM.editing = d ? d : 'new'; render(true); ADM.restored = false; }
+  if (act === 'discardNew'){ clearDraft(draftKey(null)); render(true); }
   if (act === 'tpl'){ var t = TEMPLATES.filter(function(x){ return x.id === b.getAttribute('data-tpl'); })[0]; if (t) applyTemplate(b.closest('form'), t); }
-  if (act === 'discardDraft'){ clearDraft('announce'); ADM.editing = 'new'; render(true); }
+  if (act === 'discardDraft'){ var fd = b.closest('form'), did = fd && fd.getAttribute('data-id'); clearDraft(draftKey(did)); ADM.editing = did || 'new'; render(true); }
   if (act === 'dupAnn'){ var src = ADM.state.announcements.filter(function(x){ return x.id === id; })[0]; if (src){ var copy = JSON.parse(JSON.stringify(src)); delete copy.id; delete copy.lifted; delete copy.liftedAt; copy.start = serverNow(); copy.end = null; ADM.editing = copy; render(true); } }
   if (act === 'when'){ var w = timeShortcut(b.getAttribute('data-w')), fm = b.closest('form'), tg = b.getAttribute('data-t'); fm.querySelector('[name="' + tg + 'Date"]').value = w.date; fm.querySelector('[name="' + tg + 'Time"]').value = w.time; fm.classList.add('dirty'); formChanged(fm); }
   if (act === 'clearTowns'){ var fc = b.closest('form'); fc.querySelectorAll('[name="towns"]').forEach(function(c){ c.checked = false; }); fc.querySelector('[name="allTowns"]').checked = false; formChanged(fc); }
   if (act === 'step'){ var vi = document.getElementById('f-value'), n = Number(vi.value || lastValue(ADM.state) || 40) + Number(b.getAttribute('data-d')); vi.value = Math.max(15, Math.min(70, n)); vi.dispatchEvent(new Event('input', { bubbles: true })); }
   if (act === 'sameAsLast'){ var vs = document.getElementById('f-value'); vs.value = b.getAttribute('data-v'); vs.dispatchEvent(new Event('input', { bubbles: true })); }
-  if (act === 'editAnn'){ ADM.editing = id; render(true); }
-  if (act === 'cancelAnn'){ clearDraft('announce'); ADM.editing = null; render(true); }
+  if (act === 'editAnn'){ var de = loadDraft(draftKey(id)); ADM.restored = !!de; ADM.editing = de || id; render(true); ADM.restored = false; }
+  if (act === 'cancelAnn'){ clearDraft(formKey(b.closest('form'))); ADM.editing = null; render(true); }
   if (act === 'liftAnn') send({ type: 'announce.lift', id: id }).then(function(r){ if (r.ok){ toast('Lifted: shown as all clear for 12 hours'); render(true); } });
   if (act === 'clearBanner') send({ type: 'live.set', breaking: { text: '', family: 'decision' }, widgets: { breaking: false } }).then(function(){ render(true); });
   if (act === 'delAnn'){
@@ -348,7 +354,11 @@ if (document.getElementById('view')){
   document.addEventListener('input', onInput);
   document.addEventListener('submit', onSubmit);
   document.addEventListener('click', onClick);
-  addEventListener('hashchange', function(){ ADM.editing = null; softSwap(function(){ render(true); }); var h = $('#view .lb'); if (h){ h.setAttribute('tabindex', '-1'); h.focus(); } });
+  var lastHash = location.hash;
+  addEventListener('hashchange', function(){
+    if (document.querySelector('form.dirty') && !confirm('You have unsaved changes on this tab. Leave without saving?')){ history.replaceState(null, '', lastHash || '#onair'); return; }
+    lastHash = location.hash;
+    ADM.editing = null; softSwap(function(){ render(true); }); var h = $('#view .lb'); if (h){ h.setAttribute('tabindex', '-1'); h.focus(); } });
   addEventListener('pagehide', flushDelete);
   /* a warning before leaving with unsaved changes (the announcement draft is also kept) */
   addEventListener('beforeunload', function(ev){ if (document.querySelector('form.dirty')){ ev.preventDefault(); ev.returnValue = ''; } });

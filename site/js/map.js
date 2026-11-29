@@ -109,7 +109,7 @@ function setCamera(camEl, boxes, id, o){
   var k = plane.clientWidth / MAP_W || 1;
   if (id && boxes[id]){
     var z = zoomTransform(boxes[id], MAP_W, MAP_H, o.fill || 0.55);
-    tilt.style.transform = 'rotateX(' + (o.tilt || 38) + 'deg)';
+    tilt.style.transform = 'rotateX(' + (o.tilt == null ? 38 : o.tilt) + 'deg)';
     plane.style.transform = 'translate(' + (z.tx * k).toFixed(1) + 'px,' + (z.ty * k).toFixed(1) + 'px) scale(' + z.s.toFixed(3) + ')';
     camEl.classList.add('zoomed');
   } else {
