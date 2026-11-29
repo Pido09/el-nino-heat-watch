@@ -232,6 +232,10 @@ const liveChecks = (async function(){
   check('weather: a redrawn page picks up its new canvas', queue.length === 1 && c2.width > 0, [queue.length, c2.width]);
   reduced = true; step();
   check('weather: with Reduce motion it draws one still frame and stops', queue.length === 0);
+  reduced = false;
+  const sea = canvas(); scene = 'clear-hot'; CW.startWeather(function(){ return c2; }, function(){ return scene; }, function(){ return []; }, { seaOf: function(){ return sea; }, seaAlways: true, birds: true, signal: function(){ return 0; } }); step();
+  check('weather: on the stream the sea keeps moving, even in clear weather', queue.length === 1);
+  check('weather: the sea canvas is drawn too', sea.width > 0);
 })();
 
 /* ---------- 7. the map (map.js) ---------- */
@@ -254,6 +258,16 @@ const liveChecks = (async function(){
   const evil = JSON.parse(JSON.stringify(towns)); evil.features[0].properties.adm3_en = 'Basud<script>';
   check('map: names are escaped', CM.mapSVG(evil, nb, { marked: {} }).indexOf('<script>') < 0);
   check('map: picked towns are filled (town picker)', (CM.mapSVG(towns, nb, { selected: { labo: true, daet: true } }).match(/class="town sel"|class="town sel spot"/g) || []).length === 2);
+  /* 3D details: mountains, trees and houses */
+  const withProps = CM.mapSVG(towns, nb, { props: true });
+  check('3D details: a props layer with mountains at the real high ground', withProps.indexOf('class="props"') > 0 && (withProps.match(/class="mtn"/g) || []).length === CM.MOUNTAINS.length && CM.MOUNTAINS.length >= 6);
+  check('3D details: trees and houses in every town', (withProps.match(/class="tree"/g) || []).length >= 12 * 6 && (withProps.match(/class="house"/g) || []).length === 12 * 4);
+  check('3D details: placed the same way every time', CM.mapSVG(towns, nb, { props: true }) === withProps);
+  check('3D details: no props unless asked', CM.mapSVG(towns, nb, {}).indexOf('class="props"') < 0);
+  const treeXY = (withProps.match(/class="tree" transform="translate\(([-\d.]+) ([-\d.]+)/g) || []).map(function(t){ return t.match(/translate\(([-\d.]+) ([-\d.]+)/).slice(1).map(Number); });
+  check('3D details: every tree stands inside the picture', treeXY.length > 0 && treeXY.every(function(p){ return p[0] >= 0 && p[0] <= 1000 && p[1] >= 0 && p[1] <= 760; }));
+  const sat = CM.mapSVG(towns, nb, { satellite: true });
+  check('satellite: the saved image sits under the town borders', sat.indexOf('<image') > 0 && sat.indexOf('data/satellite.jpg') > 0 && sat.indexOf('<image') < sat.indexOf('class="land"') && sat.indexOf('map-svg sat') > 0);
   const withIcon = CM.mapSVG(towns, nb, { marked: { labo: 'water', daet: 'class', talisay: true } });
   check('map: markers show the announcement type icon', withIcon.indexOf(CM.ICONS.water) > 0 && withIcon.indexOf(CM.ICONS.school) > 0 && (withIcon.match(/class="ann"/g) || []).length === 3);
   /* Phase 1.5: 3D zoom */

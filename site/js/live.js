@@ -63,7 +63,10 @@ function renderLive(){
   show('ann', W.announcements && shown.length > 0);
 
   if (LIVE.geo){
-    drawMap(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: target, lift: target, marked: marked, labels: 'full' }));
+    var sat = s.live.mapStyle === 'satellite';
+    drawMap(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: target, lift: target, marked: marked, labels: 'full', props: true, satellite: sat }));
+    document.querySelector('.map-panel').classList.toggle('sat-on', sat);
+    setRegion('attrib', sat ? 'NAMRIA / PSA · Sentinel-2 cloudless by EOX (Copernicus 2016)' : 'Boundaries: NAMRIA / PSA');
     if (target !== LIVE.camTarget){ LIVE.camTarget = target; aimCamera(target); }
     LIVE.lights = mapLights('#map');   // measured once a second, not every frame
   }
@@ -134,7 +137,8 @@ function getGeo(){ loadGeo().then(function(g){ LIVE.geo = g; renderLive(); }, fu
 if (document.getElementById('stage')){
   fitStage(); addEventListener('resize', fitStage);
   getGeo();
-  startWeather(function(){ return document.getElementById('wx'); }, function(){ return LIVE.scene; }, function(){ return LIVE.lights; });
+  startWeather(function(){ return document.getElementById('wx'); }, function(){ return LIVE.scene; }, function(){ return LIVE.lights; },
+    { seaOf: function(){ return document.getElementById('sea'); }, seaAlways: true, birds: true, signal: function(){ return LIVE.state ? LIVE.state.live.signal || 0 : 0; } });
   connect({ live: true, onState: function(s){ LIVE.state = s; renderLive(); } });
   setInterval(renderLive, 1000);
 }

@@ -58,8 +58,54 @@ function mapSVG(towns, neighbors, opts){
       (marked[town.id] ? markerSVG(marked[town.id]) : '') +
       '<circle class="dot" r="' + (hot ? 6 : 4.5) + '"/><text class="tl' + (hot ? ' tl-hot' : '') + '" y="20">' + esc(label) + '</text></g>';
   });
-  return '<svg class="map-svg' + (opts.lift ? ' zoomed' : '') + '" viewBox="0 0 ' + MAP_W + ' ' + MAP_H + '" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of the 12 towns of Camarines Norte">' +
-    others + '<g class="land">' + shapes + '</g>' + (opts.lift ? liftSVG(towns, opts.lift, pt) : '') + labels + '</svg>';
+  return '<svg class="map-svg' + (opts.lift ? ' zoomed' : '') + (opts.satellite ? ' sat' : '') + '" viewBox="0 0 ' + MAP_W + ' ' + MAP_H + '" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of the 12 towns of Camarines Norte">' +
+    (opts.satellite ? '<image href="data/satellite.jpg?v=' + (typeof APP_VER === 'string' ? APP_VER : '') + '" x="' + SAT_BOX.x + '" y="' + SAT_BOX.y + '" width="' + SAT_BOX.w + '" height="' + SAT_BOX.h + '" preserveAspectRatio="none"/>' : '') +
+    others + '<g class="land">' + shapes + '</g>' + (opts.props ? propsSVG(towns, pt) : '') + (opts.lift ? liftSVG(towns, opts.lift, pt) : '') + labels + '</svg>';
+}
+
+/* ---------- satellite ----------
+   One saved image (Sentinel-2 cloudless 2016 by EOX, CC BY 4.0), covering the map box plus a 30% margin all round,
+   in the same plain lon/lat projection as the map, so it lines up by simply stretching it over this box. */
+var SAT_BOX = { x: -300, y: -228, w: 1600, h: 1216 };
+
+/* ---------- 3D details ----------
+   Stylised mountains at the real high ground, trees inland and small houses round each town centre.
+   They are drawn about 1.27x taller so they read upright on the tilted map, and only show when zoomed in (CSS).
+   Placement uses a fixed seed, so they sit in the same spots on every load. */
+var MOUNTAINS = [
+  [122.79, 14.035, 1.5],   // Mt. Labo
+  [122.73, 14.09, 1.0], [122.84, 14.07, 0.9],    // the Labo range
+  [122.47, 14.27, 0.9], [122.53, 14.24, 0.8],    // Capalonga hills
+  [122.65, 14.235, 0.8],                          // Jose Panganiban
+  [122.76, 14.225, 0.75],                         // Paracale
+  [122.43, 14.14, 0.8], [122.48, 14.1, 0.7]       // Santa Elena
+];
+function seeded(n){ return function(){ n = (n * 1103515245 + 12345) & 0x7fffffff; return n / 0x7fffffff; }; }
+function inRing(p, ring){ var c = false; for (var i = 0, j = ring.length - 1; i < ring.length; j = i++){ var a = ring[i], b = ring[j]; if (((a[1] > p[1]) !== (b[1] > p[1])) && (p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0])) c = !c; } return c; }
+function mtnSVG(x, y, k, i){
+  var w = 34 * k, h = 30 * k * 1.27;
+  return '<g class="mtn" transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')" style="--i:' + i + '"><path class="mtn-l" d="M' + (-w) + ' 0L0 ' + (-h) + 'L' + (w * 0.15) + ' 0Z"/><path class="mtn-r" d="M0 ' + (-h) + 'L' + w + ' 0L' + (w * 0.15) + ' 0Z"/><path class="mtn-cap" d="M0 ' + (-h) + 'L' + (-w * 0.28) + ' ' + (-h * 0.72) + 'L' + (w * 0.05) + ' ' + (-h * 0.78) + 'L' + (w * 0.26) + ' ' + (-h * 0.7) + 'Z"/></g>';
+}
+function treeSVG(x, y, k, i){ return '<g class="tree" transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')" style="--i:' + i + '"><rect class="trunk" x="-1.2" y="-5" width="2.4" height="5"/><ellipse class="crown" cx="0" cy="' + (-9 * k).toFixed(1) + '" rx="' + (5.5 * k).toFixed(1) + '" ry="' + (7.5 * k).toFixed(1) + '"/></g>'; }
+function houseSVG(x, y, i){ return '<g class="house" transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')" style="--i:' + i + '"><rect class="wall-h" x="-5" y="-7" width="10" height="7"/><path class="roof" d="M-6.5 -7L0 -13L6.5 -7Z"/></g>'; }
+function propsSVG(towns, pt){
+  var out = '', n = 0;
+  MOUNTAINS.forEach(function(m){ var q = pt([m[0], m[1]]); out += mtnSVG(q[0], q[1], m[2], n++); });
+  towns.features.forEach(function(f){
+    var t = townFor(f); if (!t) return;
+    var big = mapPolys(f)[0][0]; mapPolys(f).forEach(function(p){ if (mapArea(p[0]) > mapArea(big)) big = p[0]; });
+    var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; big.forEach(function(c){ x0 = Math.min(x0, c[0]); x1 = Math.max(x1, c[0]); y0 = Math.min(y0, c[1]); y1 = Math.max(y1, c[1]); });
+    var rnd = seeded(t.psgc % 100000), placed = 0, tries = 0;
+    while (placed < 7 && tries++ < 400){
+      var p = [x0 + (x1 - x0) * rnd(), y0 + (y1 - y0) * rnd()];
+      if (!inRing(p, big)) continue;
+      var q = pt(p); if (q[0] < 0 || q[0] > MAP_W || q[1] < 0 || q[1] > MAP_H) continue;
+      out += treeSVG(q[0], q[1], 0.8 + rnd() * 0.5, n++); placed++;
+    }
+    var c = pt(mapCentroid(big)), ring = [[-14, 4], [12, 6], [-4, 14], [16, -6]];
+    ring.forEach(function(o){ out += houseSVG(c[0] + o[0], c[1] + o[1], n++); });
+  });
+  return '<g class="props" aria-hidden="true">' + out + '</g>';
 }
 
 /* night lights: the centre of each town dot, relative to the container (skipped while zoomed in) */

@@ -510,3 +510,29 @@ body.signed-out .shell{filter:blur(6px);pointer-events:none}
 .breaking .bk{display:inline-flex;align-items:center;gap:10px;padding:6px 14px;border-radius:8px;background:rgba(255,255,255,.16);font-size:20px;letter-spacing:.08em;flex:none}
 .breaking .bk .ic{width:24px;height:24px}
 .breaking.typhoon{background:#0E2240}
+
+/* ---------- 3D details (only when zoomed in) ---------- */
+.map-svg .props > g{opacity:0;transform-box:fill-box;transform-origin:50% 100%;scale:.2;transition-property:opacity,scale;transition-duration:var(--d-panel);transition-timing-function:var(--ease-out);transition-delay:calc(min(var(--i,0), 40) * 12ms)}
+.zoomed .map-svg .props > g,.cam.zoomed .props > g{opacity:1;scale:1}
+.map-svg .mtn-l{fill:#2C5A3A}.map-svg .mtn-r{fill:#1B3D27}.map-svg .mtn-cap{fill:#C9D8CF;opacity:.85}
+.map-svg .tree .trunk{fill:#4A3523}.map-svg .tree .crown{fill:#2F7A45;stroke:#1C4D2B;stroke-width:.8}
+.map-svg .house .wall-h{fill:#E8E2D4}.map-svg .house .roof{fill:#A8412B}
+.map-svg .props{pointer-events:none}
+/* ---------- satellite ---------- */
+.map-svg.sat .town{fill:rgba(0,0,0,.04);stroke:rgba(255,255,255,.9);stroke-width:1.4}
+.map-svg.sat .town.spot,.map-svg.sat .town:hover{fill:rgba(255,255,255,.12);stroke:#fff;stroke-width:3}
+.map-svg.sat .other{fill:rgba(0,0,0,.5);stroke:rgba(255,255,255,.25)}
+.map-svg.sat .land{filter:none}
+.map-svg.sat ~ .sea,.sat-on .sea{display:none}
+/* ---------- the sea ---------- */
+.sea{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+/* ---------- typhoon ---------- */
+.stage.scene-typhoon .scene-tint,html.scene-typhoon body > .scene-tint{background-color:rgba(10,20,40,.45)}
+.stage.scene-typhoon .aurora,html.scene-typhoon .aurora{opacity:.35}
+.map-toggle{position:absolute;right:14px;top:12px;z-index:3;display:flex;gap:4px;padding:3px;border-radius:999px;background:rgba(6,18,12,.75);border:1px solid var(--line)}
+.map-toggle button{font:inherit;font-size:13px;font-weight:700;min-height:34px;padding:0 12px;border-radius:999px;border:0;background:none;color:var(--ink-2);cursor:pointer;position:relative}
+.map-toggle button::after{content:"";position:absolute;inset:-5px 0}
+.map-toggle button[aria-pressed="true"]{background:var(--land);color:var(--ink)}
+.map-svg.sat .lift .top{fill:rgba(255,255,255,.14);stroke:#fff}
+.map-svg.sat .lift .wall{fill:rgba(0,0,0,.35);stroke:rgba(255,255,255,.3)}
+.map-panel .attrib,.pub-map .attrib{max-width:46%;text-align:right;line-height:1.3}

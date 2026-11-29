@@ -29,14 +29,18 @@ function provinceBanner(s, now){
 /* small icons of the types of announcement a town has (class, water, power…) */
 function kindsFor(s, now, id){ var seen = {}; return activeAnnouncements(s, now, id).filter(function(a){ var st = announcementStatus(a, now); if (st === 'all-clear' || seen[a.kind]) return false; seen[a.kind] = 1; return true; }).map(function(a){ return ic(KIND_ICON[a.kind]); }).join(''); }
 
+/* Simple or Satellite, remembered on this phone */
+function mapToggle(){ return '<div class="map-toggle" role="group" aria-label="Map style"><button type="button" data-act="mapStyle" data-v="simple" aria-pressed="' + !PUB.sat + '">Simple</button><button type="button" data-act="mapStyle" data-v="satellite" aria-pressed="' + !!PUB.sat + '">Satellite</button></div>'; }
+function mapCredit(){ return PUB.sat ? 'NAMRIA / PSA · Sentinel-2 cloudless by EOX (Copernicus 2016)' : 'Boundaries: NAMRIA / PSA'; }
+
 function homePage(s, now){
   var L = heatStatus(s, now).level, counts = townCounts(s, now), marked = {};
   activeAnnouncements(s, now).forEach(function(a){ if (announcementStatus(a, now) === 'all-clear') return; (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns).forEach(function(id){ if (!marked[id]) marked[id] = a.kind; }); });
   return provinceBanner(s, now) +
     '<div class="pub-grid"><section class="pn heat-card">' + heatCard(s, now) + nextLine(s, now) + '</section>' +
-    '<section class="pn map-box pub-map" aria-labelledby="map-h"><h2 class="lb" id="map-h">Tap your town</h2><div class="map-slot" id="map">' +
-      (PUB.geo ? camHTML(mapSVG(PUB.geo.towns, PUB.geo.neighbors, { heatLevel: L.level, spotlight: PUB.from || null, lift: PUB.from || null, marked: marked, labels: 'short', interactive: true })) : '') +
-      '</div><canvas class="wx" id="wx" aria-hidden="true"></canvas><div class="attrib">Boundaries: NAMRIA / PSA</div></section></div>' +
+    '<section class="pn map-box pub-map' + (PUB.sat ? ' sat-on' : '') + '" aria-labelledby="map-h"><h2 class="lb" id="map-h">Tap your town</h2><canvas class="sea" id="sea" aria-hidden="true"></canvas><div class="map-slot" id="map">' +
+      (PUB.geo ? camHTML(mapSVG(PUB.geo.towns, PUB.geo.neighbors, { heatLevel: L.level, spotlight: PUB.from || null, lift: PUB.from || null, marked: marked, labels: 'short', interactive: true, props: true, satellite: PUB.sat })) : '') +
+      '</div><canvas class="wx" id="wx" aria-hidden="true"></canvas>' + mapToggle() + '<div class="attrib">' + mapCredit() + '</div></section></div>' +
     '<section class="pn"><h2 class="lb">Towns</h2><ul class="town-list">' + TOWNS.map(function(t){
       var n = counts[t.id];
       return '<li><a href="#town/' + t.id + '"><span>' + esc(t.name) + '</span>' + (n ? '<span><span class="kinds" aria-hidden="true">' + kindsFor(s, now, t.id) + '</span><span class="count">' + plural(n, 'announcement', 'announcements') + '</span></span>' : '<span class="none">No announcements</span>') + '</a></li>';
@@ -46,7 +50,7 @@ function townPage(s, now, id){
   var t = townById(id), L = heatStatus(s, now).level, list = activeAnnouncements(s, now, id);
   return '<a class="back" href="#">' + ic('back') + 'All towns</a>' +
     '<div class="town-head"><h1 tabindex="-1">' + esc(t.name) + '</h1><button type="button" class="btn share" data-act="share">' + ic('share') + 'Share</button></div>' +
-    (PUB.geo ? '<section class="pn map-box pub-map town-map" aria-hidden="true"><div class="map-slot" id="map">' + camHTML(mapSVG(PUB.geo.towns, PUB.geo.neighbors, { heatLevel: L.level, spotlight: id, lift: id, marked: {}, labels: 'short', interactive: false })) + '</div></section>' : '') +
+    (PUB.geo ? '<section class="pn map-box pub-map town-map' + (PUB.sat ? ' sat-on' : '') + '" aria-label="Map: tap another town to go there, or ' + esc(t.name) + ' again to see the whole province"><canvas class="sea" id="sea" aria-hidden="true"></canvas><div class="map-slot" id="map">' + camHTML(mapSVG(PUB.geo.towns, PUB.geo.neighbors, { heatLevel: L.level, spotlight: id, lift: id, marked: {}, labels: 'short', interactive: true, props: true, satellite: PUB.sat })) + '</div><canvas class="wx" id="wx" aria-hidden="true"></canvas>' + mapToggle() + '<div class="attrib">' + mapCredit() + '</div></section>' : '') +
     '<div class="pub-grid"><section class="pn heat-card compact">' + heatCard(s, now, { compact: true }) + nextLine(s, now) + '</section>' +
     '<section class="town-anns">' + (list.length ? list.map(function(a){ return announcementCard(a, now, { level: L, links: true, details: true }); }).join('') :
       '<div class="pn empty"><p>No announcements for ' + esc(t.name) + ' right now.</p></div>') + '</section></div>';
@@ -61,7 +65,8 @@ function renderPub(force){
   if (scene !== PUB.scene){ PUB.scene = scene; applyScene(document.documentElement, scene); if (WX) WX.kick(); }
   if (html !== PUB.last || force){ var v = document.getElementById('view'); v.innerHTML = html; PUB.last = html; PUB.lights = null;
     /* one weather loop for the page; it follows the map's newest canvas. Night lights are measured once per redraw. */
-    startWeather(function(){ return document.getElementById('wx'); }, function(){ return PUB.scene; }, function(){ if (!PUB.lights) PUB.lights = mapLights('.pub-map'); return PUB.lights; }); if (!PUB.drawnOnce && s){ PUB.drawnOnce = true; staggerIn(v); } }
+    startWeather(function(){ return document.getElementById('wx'); }, function(){ return PUB.scene; }, function(){ if (!PUB.lights) PUB.lights = mapLights('.pub-map'); return PUB.lights; },
+      { seaOf: function(){ return document.getElementById('sea'); }, signal: function(){ return (PUB.state.live || {}).signal || 0; } }); if (!PUB.drawnOnce && s){ PUB.drawnOnce = true; staggerIn(v); } }
   placeCamera(r, changedPage);
   if (changedPage){
     PUB.from = r.page === 'town' ? r.id : null;
@@ -86,6 +91,8 @@ function placeCamera(r, changedPage){
 var ZOOM_T = null;
 function openTown(el){
   var id = el && el.getAttribute('data-town'); if (!id) return;
+  var here = route(location.hash);
+  if (here.page === 'town' && here.id === id){ location.hash = '#'; return; }   // the same town again: back to the whole province
   var cam = document.querySelector('#map .cam');
   if (!cam || lessMotion() || !PUB.geo){ location.hash = '#town/' + id; return; }
   PUB.boxes = PUB.boxes || townBoxes(PUB.geo.towns);
@@ -98,6 +105,8 @@ function openTown(el){
 if (document.getElementById('view')){
   document.addEventListener('click', function(ev){
     var town = ev.target.closest('[data-town]'); if (town){ openTown(town); return; }
+    var ms = ev.target.closest('[data-act="mapStyle"]');
+    if (ms){ PUB.sat = ms.getAttribute('data-v') === 'satellite'; try { localStorage.setItem('hw_map', PUB.sat ? 'satellite' : 'simple'); } catch (e) {} renderPub(true); return; }
     var b = ev.target.closest('[data-act="share"]'); if (!b) return;
     var url = location.href, title = document.title;
     if (navigator.share) navigator.share({ title: title, url: url }).catch(function(){});
@@ -105,6 +114,7 @@ if (document.getElementById('view')){
   });
   document.addEventListener('keydown', function(ev){ if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.hasAttribute && ev.target.hasAttribute('data-town')){ ev.preventDefault(); openTown(ev.target); } });
   addEventListener('hashchange', function(){ softSwap(function(){ renderPub(true); }); });
+  try { PUB.sat = localStorage.getItem('hw_map') === 'satellite'; } catch (e) {}
   loadGeo().then(function(g){ PUB.geo = g; renderPub(true); }, function(){});
   connect({ live: false, onState: function(s){ PUB.state = s; renderPub(); } });
   setInterval(function(){ renderPub(); }, 30000);   // keeps the countdown fresh

@@ -257,11 +257,13 @@ function applyScene(el, scene){ SCENES_ALL.forEach(function(n){ el.classList.tog
    page is hidden, and after one still frame with Reduce motion. canvasOf can be a canvas or a function
    returning the current one (the public site redraws its map, and with it the canvas). */
 var WX = null;
-var WX_MOVING = { cloudy: 1, rain: 1, thunderstorm: 1, night: 1 };
-function startWeather(canvasOf, getScene, getLights){
-  if (WX){ WX.canvasOf = canvasOf; WX.getScene = getScene; WX.getLights = getLights; WX.kick(); return WX; }
-  var w = WX = { canvasOf: canvasOf, getScene: getScene, getLights: getLights, raf: 0, cur: null, ctx: null, W: 0, H: 0,
-    drops: [], clouds: [], flashAt: 0, nextFlash: 0, last: 0 };
+var WX_MOVING = { cloudy: 1, rain: 1, thunderstorm: 1, night: 1, typhoon: 1 };
+/* opts (the stream): seaOf → a canvas behind the land for moving water; seaAlways keeps it moving;
+   birds → a few birds cross on clear days; signal() → the PAGASA wind signal, which grows the waves */
+function startWeather(canvasOf, getScene, getLights, opts){
+  if (WX){ WX.canvasOf = canvasOf; WX.getScene = getScene; WX.getLights = getLights; if (opts) WX.opts = opts; WX.kick(); return WX; }
+  var w = WX = { canvasOf: canvasOf, getScene: getScene, getLights: getLights, opts: opts || {}, raf: 0, cur: null, ctx: null, W: 0, H: 0,
+    drops: [], clouds: [], flashAt: 0, nextFlash: 0, last: 0, birds: null, nextBirds: 0, sea: { cur: null, ctx: null, W: 0, H: 0, t: 0 } };
   w.kick = function(){ if (!w.raf) w.raf = requestAnimationFrame(frame) || 1; };
   function canvas(){ return typeof w.canvasOf === 'function' ? w.canvasOf() : w.canvasOf; }
   /* layout size, not on-screen size: the stream's stage is scaled down to fit, and the canvas must not be stretched */
@@ -280,7 +282,8 @@ function startWeather(canvasOf, getScene, getLights){
     var ctx = w.ctx, W = w.W, H = w.H, dt = Math.min(0.05, (t - w.last) / 1000 || 0); w.last = t;
     var sc = w.getScene(), still = lessMotion();
     ctx.clearRect(0, 0, W, H);
-    if (sc === 'cloudy' || sc === 'rain' || sc === 'thunderstorm'){
+    if (sc === 'typhoon'){ ctx.fillStyle = 'rgba(6,14,26,.16)'; ctx.fillRect(0, 0, W, H); }
+    if (sc === 'cloudy' || sc === 'rain' || sc === 'thunderstorm' || sc === 'typhoon'){
       w.clouds.forEach(function(k){
         if (!still){ k.x += 8 * dt; if (k.x - k.r > W) k.x = -k.r; }
         var g = ctx.createRadialGradient(k.x, k.y, 0, k.x, k.y, k.r);
@@ -288,14 +291,17 @@ function startWeather(canvasOf, getScene, getLights){
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(k.x, k.y, k.r, 0, 6.3); ctx.fill();
       });
     }
-    if (sc === 'rain' || sc === 'thunderstorm'){
-      ctx.strokeStyle = 'rgba(190,215,235,.30)'; ctx.lineWidth = 1; ctx.beginPath();
+    if (sc === 'rain' || sc === 'thunderstorm' || sc === 'typhoon'){
+      var ty = sc === 'typhoon', slant = ty ? 0.55 : 0.21, fast = ty ? 1.6 : 1;
+      ctx.strokeStyle = ty ? 'rgba(200,220,240,.38)' : 'rgba(190,215,235,.30)'; ctx.lineWidth = 1; ctx.beginPath();
       w.drops.forEach(function(d){
-        if (!still){ d.y += d.v * dt; d.x -= d.v * dt * 0.21; if (d.y > H){ d.y = -d.l; d.x = Math.random() * W * 1.2; } }
-        ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - d.l * 0.21, d.y + d.l);
+        if (!still){ d.y += d.v * fast * dt; d.x -= d.v * fast * dt * slant; if (d.y > H){ d.y = -d.l; d.x = Math.random() * W * 1.6; } }
+        ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - d.l * slant, d.y + d.l);
       });
       ctx.stroke();
     }
+    if (w.opts.birds && (sc === 'clear-hot' || sc === 'extreme-heat' || sc === 'cloudy') && !still) drawBirds(ctx, w, t, W, H);
+    if (w.opts.seaOf) drawSea(w, t, dt, sc, still);
     if (sc === 'thunderstorm' && !still){
       if (!w.nextFlash) w.nextFlash = t + 8000 + Math.random() * 12000;
       if (t > w.nextFlash){ w.flashAt = t; w.nextFlash = t + 8000 + Math.random() * 12000; }   // never closer than 8 s
@@ -309,7 +315,37 @@ function startWeather(canvasOf, getScene, getLights){
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p[0], p[1], 26, 0, 6.3); ctx.fill();
       });
     }
-    if (!still && WX_MOVING[sc] && !document.hidden) w.kick();
+    var moving = WX_MOVING[sc] || (w.opts.birds && sc !== 'night') || w.opts.seaAlways;
+    if (!still && moving && !document.hidden) w.kick();
+  }
+  /* a small flock now and then (every 20 to 40 s), wings flapping, drifting across */
+  function drawBirds(ctx, w, t, W, H){
+    if (!w.birds && t > w.nextBirds){ var y = H * (0.15 + Math.random() * 0.35), n = 3 + Math.floor(Math.random() * 3); w.birds = []; for (var i = 0; i < n; i++) w.birds.push({ x: -40 - i * 26, y: y + (i % 2 ? 10 : -6) * i * 0.6, ph: Math.random() * 6 }); }
+    if (!w.birds) return;
+    ctx.strokeStyle = 'rgba(20,30,24,.75)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+    var gone = true;
+    w.birds.forEach(function(b){
+      b.x += 0.045 * (t - (w.lastBird || t)); var f = Math.sin(t / 140 + b.ph) * 4;
+      if (b.x < W + 40) gone = false;
+      ctx.beginPath(); ctx.moveTo(b.x - 7, b.y - f); ctx.quadraticCurveTo(b.x - 3, b.y - 2, b.x, b.y); ctx.quadraticCurveTo(b.x + 3, b.y - 2, b.x + 7, b.y - f); ctx.stroke();
+    });
+    w.lastBird = t;
+    if (gone){ w.birds = null; w.lastBird = 0; w.nextBirds = t + 20000 + Math.random() * 20000; }
+  }
+  /* moving water behind the land: gentle swell, growing with the wind signal (typhoon) */
+  function drawSea(w, t, dt, sc, still){
+    var c = w.opts.seaOf(), S = w.sea; if (!c || c.isConnected === false || !c.getContext) return;
+    if (c !== S.cur){ S.cur = c; S.ctx = c.getContext('2d'); S.W = -1; }
+    if (c.clientWidth !== S.W || c.clientHeight !== S.H){ var d = Math.min(2, window.devicePixelRatio || 1); S.W = c.clientWidth; S.H = c.clientHeight; c.width = S.W * d; c.height = S.H * d; if (S.ctx.setTransform) S.ctx.setTransform(d, 0, 0, d, 0, 0); }
+    var sig = (w.opts.signal && w.opts.signal()) || (sc === 'typhoon' ? 2 : 0), amp = 2 + sig * 2.4, speed = 14 + sig * 16, ctx = S.ctx;
+    if (!still) S.t += dt * speed;
+    ctx.clearRect(0, 0, S.W, S.H);
+    ctx.strokeStyle = sig ? 'rgba(200,225,240,' + (0.10 + sig * 0.035) + ')' : 'rgba(120,190,170,.10)'; ctx.lineWidth = sig ? 1.4 : 1;
+    for (var y = 18; y < S.H; y += 22){
+      ctx.beginPath();
+      for (var x = 0; x <= S.W; x += 12){ var yy = y + Math.sin((x + S.t + y * 3) / (40 - sig * 3)) * amp + Math.sin((x * 0.6 - S.t * 1.3) / 23) * amp * 0.4; if (x === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy); }
+      ctx.stroke();
+    }
   }
   addEventListener('resize', w.kick);
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) w.kick(); });
