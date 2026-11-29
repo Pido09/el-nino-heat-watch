@@ -1,6 +1,6 @@
 {
-  "ver": "v7",
+  "ver": "v8",
   "notes": [
-    "Announcements: when there are none yet, the page explains what goes there and offers one-tap starts"
+    "The control panel asks its questions inside the page instead of a browser pop-up, so it never gets stuck"
   ]
 }

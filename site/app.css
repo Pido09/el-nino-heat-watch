@@ -271,6 +271,11 @@ body.is-public[data-theme="light"]{
 .edit-hint{position:fixed;top:16px;right:16px;z-index:50;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .2s var(--ease),transform .2s var(--ease)}
 .edit-hint.on,.edit-hint:focus-visible{opacity:1;transform:none;pointer-events:auto}
 .empty-start{margin-top:16px}.empty-start h2{font-size:20px;margin:0 0 6px}.empty-start p{color:var(--muted);max-width:60ch;margin:0 0 14px;line-height:1.55}
+.ask-back{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:16px;background:rgba(2,8,5,.6);animation:ask-in .16s var(--ease)}
+.ask{max-width:420px;width:100%;padding:22px;background:var(--panel-solid);box-shadow:0 20px 60px rgba(0,0,0,.6)}.ask p{margin:0 0 18px;font-size:17px;line-height:1.5}
+.ask .btns{display:flex;gap:10px;flex-wrap:wrap}.ask .btn{min-height:44px}
+.btn.danger{background:transparent;color:#FF8A73;box-shadow:inset 0 0 0 1px rgba(255,138,115,.5)}
+@keyframes ask-in{from{opacity:0}}
 .head-acts{display:flex;align-items:center;gap:8px;flex:none}
 .hbtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:999px;font-size:14px;font-weight:700;color:var(--ink);text-decoration:none;white-space:nowrap;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px var(--line);transition:background-color .15s var(--ease),transform .1s var(--ease)}
 .hbtn:hover{background:rgba(255,255,255,.12)}.hbtn:active{transform:scale(.97)}
@@ -438,7 +443,7 @@ html.scene-night body.is-public{background-color:#030806}
 .stage .aurora{position:absolute;inset:-25%}
 .stage > :not(.aurora):not(.scene-tint):not(.breaking){position:relative;z-index:1}
 .stage > .breaking{position:absolute;z-index:6}
-body.is-admin > :not(.aurora):not(.liveview):not(.toast):not(.tabs):not(.signin),body.is-public > :not(.aurora):not(.scene-tint){position:relative;z-index:1}
+body.is-admin > :not(.aurora):not(.liveview):not(.toast):not(.tabs):not(.signin):not(.ask-back),body.is-public > :not(.aurora):not(.scene-tint){position:relative;z-index:1}
 .tabs{z-index:5}
 html.scene-night .aurora,.stage.scene-night .aurora{opacity:.5}
 /* announcement type icons */

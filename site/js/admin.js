@@ -243,6 +243,23 @@ function heatNow(s){
     (hs.waiting ? '<p class="warn">The stream says “Waiting for PAGASA’s ' + hs.waiting + ' release”.</p>' : '') + '</section>';
 }
 
+/* ---------- a question inside the page (instead of the browser's pop-up, which some browsers block) ----------
+   Resolves true for the first button, false for the second, Esc or a tap outside. Focus goes to the safe choice. */
+function askInPage(text, yes, no){
+  return new Promise(function(done){
+    var old = document.getElementById('ask'); if (old) old.remove();
+    var back = document.activeElement, box = document.createElement('div');
+    box.id = 'ask'; box.className = 'ask-back';
+    box.innerHTML = '<div class="ask pn" role="alertdialog" aria-modal="true" aria-labelledby="ask-t"><p id="ask-t">' + esc(text) + '</p><div class="btns"><button type="button" class="btn danger" data-ask="1">' + esc(yes) + '</button><button type="button" class="btn primary" data-ask="0">' + esc(no) + '</button></div></div>';
+    document.body.appendChild(box);
+    var finish = function(v){ box.remove(); document.removeEventListener('keydown', key, true); if (back && back.focus) back.focus(); done(v); };
+    var key = function(ev){ if (ev.key === 'Escape'){ ev.preventDefault(); finish(false); } };
+    box.addEventListener('click', function(ev){ var b = ev.target.closest('[data-ask]'); if (b) finish(b.getAttribute('data-ask') === '1'); else if (ev.target === box) finish(false); });
+    document.addEventListener('keydown', key, true);
+    box.querySelector('[data-ask="0"]').focus();
+  });
+}
+
 /* ---------- Announcements ---------- */
 var STATUS_TITLE = { 'in-effect': 'In effect', upcoming: 'Upcoming', 'all-clear': 'All clear (shown for 12 hours)', ended: 'Ended' };
 function viewAnnouncements(s){
@@ -414,7 +431,7 @@ function onClick(ev){
   if (act === 'pinKey') pinKey(b.getAttribute('data-k'));
   if (act === 'signOut') fetch('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(function(){ location.hash = ''; location.reload(); });
   if (act === 'resetPin'){ var np = prompt('New 6-digit PIN for this person:'); if (np !== null) send({ type: 'people.reset', id: id, pin: np.trim() }).then(function(r){ if (r.ok){ ADM.people = r.people; toast('PIN reset. Their other sessions were signed out.'); render(true); } }); }
-  if (act === 'removePerson' && confirm('Remove this person? They will be signed out everywhere.')) send({ type: 'people.remove', id: id }).then(function(r){ if (r.ok){ ADM.people = r.people; render(true); } });
+  if (act === 'removePerson') askInPage('Remove this person? They will be signed out everywhere.', 'Remove', 'Keep them').then(function(ok){ if (ok) send({ type: 'people.remove', id: id }).then(function(r){ if (r.ok){ ADM.people = r.people; render(true); } }); });
   if (act === 'delAnn'){
     flushDelete();
     ADM.pending = { id: id, timer: setTimeout(flushDelete, 6000) };
@@ -445,7 +462,15 @@ if (document.getElementById('view')){
   document.addEventListener('click', onClick);
   var lastHash = location.hash;
   addEventListener('hashchange', function(){
-    if (document.querySelector('form.dirty') && !confirm('You have unsaved changes on this tab. Leave without saving?')){ history.replaceState(null, '', lastHash || '#onair'); return; }
+    if (document.querySelector('form.dirty')){
+      var want = location.hash; history.replaceState(null, '', lastHash || '#onair');
+      askInPage('You have unsaved changes here. Leave without saving them?', 'Leave without saving', 'Stay').then(function(leave){
+        if (!leave) return;
+        document.querySelectorAll('form.dirty').forEach(function(f){ f.classList.remove('dirty'); });
+        location.hash = want;
+      });
+      return;
+    }
     lastHash = location.hash;
     ADM.editing = null; softSwap(function(){ render(true); }); var h = $('#view .lb'); if (h){ h.setAttribute('tabindex', '-1'); h.focus(); } });
   addEventListener('pagehide', flushDelete);
