@@ -385,6 +385,53 @@ The user asked for these after seeing Phase 1. They come before Phase 2.
   - the switch is a quick scale and fade;
   - the stream page itself (`/live`) never shows a button, because OBS captures it.
 
+## Phase 1.6: accounts, a livelier stream, satellite view (asked 2026-11-29)
+
+### Accounts (decided by the user: Netflix-style picker with a PIN; this replaces Cloudflare Access)
+- **Up to 3 staff accounts**, each with a name, initials, a colour and a 6-digit PIN.
+- **Signing in:** `/admin` shows "Who's editing?" with one big tile per person. Tap your tile, then type your PIN on a keypad.
+- **Security:**
+  - PINs are stored hashed (PBKDF2-SHA-256, 100,000 rounds, random salt per account);
+  - 5 wrong PINs lock that profile for 15 minutes;
+  - a session is a random token in an HttpOnly, Secure, SameSite=Strict cookie, valid for 30 days on that device;
+  - Sign out ends it.
+- **Accounts and sessions** live in the Board's storage, never in the public data.
+- **The first account** is created with a one-time setup code: the Worker secret `SETUP_CODE`, set with `wrangler secret put`. That account can add the other two and reset PINs in **People**.
+- The `ALLOW_DEV_ADMIN` bypass stays, for local development only.
+
+### The stream comes alive
+- **Spotlight** becomes one of three choices (decided by the user):
+  - **Town tour** (the default): the camera visits each town with an announcement in effect, about 15 s each, with that town's cards beside it, then 15 s on the whole province, then repeats. If no town has an announcement, the map stays on the province.
+  - **Off**: no spotlight.
+  - **Pin a town**: the camera stays on that town.
+- **Announcements:**
+  - a page now holds for 14 s (was 8);
+  - outgoing cards slide and fade out (300 ms), then the new ones rise in, staggered;
+  - the type is a large capital-letter bar on each card, with its icon (CLASS SUSPENSION, WATER INTERRUPTION, POWER INTERRUPTION, ANNOUNCEMENT…).
+- **The clock shows seconds.**
+- **Heat tips are removed** from the screen, the ticker and the public site. The ticker carries only what staff type, following the authorities' advisories.
+- **Breaking banner:** staff pick the type of message (class, work, water, power, cooling, health, typhoon or general), which sets its icon. This replaces the Hazard / Decision choice. The banner is always decision blue (typhoon in deep navy); the heat colors still mean heat only.
+- **Suggestions:** the ticker and banner editors offer ready-made lines from today's heat reading, the next release time and the active announcements. Tapping one adds it.
+
+### The map comes alive
+- **Clicks on the public site:** while zoomed in on a town, tapping another town switches to it, and tapping the same town zooms back out to the province.
+- **3D details** appear when zoomed in, popping up in a short stagger:
+  - stylised mountains at the real high ground (Mt. Labo, the hills of Capalonga, Jose Panganiban, Paracale and Santa Elena);
+  - clusters of trees inland, placed the same way on every load;
+  - small houses around each town centre.
+  - They're drawn about 1.27× taller so they read upright on the tilted map.
+- **Sea:** soft wave lines move in the sea around the province (a canvas behind the land).
+- **Typhoon scene:** staff set the PAGASA Tropical Cyclone Wind Signal (0–5) in On air. Any signal above 0 makes Auto show **Typhoon**: dark sky, heavy rain, and waves whose speed and height grow with the signal.
+- **Birds:** on clear days (not at night), a few birds drift across the map now and then.
+- **Satellite view** (decided by the user: Sentinel-2 cloudless):
+  - a Simple / Satellite switch in On air, for the stream; the public site has its own toggle on the map;
+  - Satellite uses one saved image of the area from EOX's Sentinel-2 cloudless 2016 mosaic (CC BY 4.0), kept in the project as `site/data/satellite.jpg`, so nothing loads from outside;
+  - town borders are drawn over the image, with neighbours dimmed;
+  - credit line: "Sentinel-2 cloudless by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016)".
+
+### Control panel
+- **A sidebar** like Overwatch's: On air, Heat index, Announcements, People, Settings, with icons, plus the signed-in person at the bottom with Sign out. On phones it becomes a bottom bar.
+
 ## Left to the builder
 
 - Exactly how the PAGASA page is read, as long as it's tested against saved copies and fails loudly.

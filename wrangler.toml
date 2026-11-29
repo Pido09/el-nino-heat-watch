@@ -22,6 +22,4 @@ new_sqlite_classes = ["Board"]
 crons = ["*/15 * * * *"]
 
 [vars]
-# From Cloudflare Zero Trust > Access > your application (README step 3).
-ACCESS_TEAM = ""
-ACCESS_AUD = ""
+# (none yet) The first account is made with the SETUP_CODE secret: npx wrangler secret put SETUP_CODE

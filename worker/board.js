@@ -3,8 +3,10 @@
    - Saves the data in its own storage (one record, "state").
    - Holds the WebSockets of /live and /admin, and sends everyone the full public data after each change.
    - Uses WebSocket hibernation, so idle connections cost nothing.
-   - At midnight (Manila) it drops yesterday's reading and tells everyone. */
+   - At midnight (Manila) it drops yesterday's reading and tells everyone.
+   - Keeps the staff accounts ("accounts") and their sessions ("sessions") apart from the data: never sent to anyone. */
 import { defaultState, applyAction, rollover, publicState, dateKey } from './logic.js';
+import { login, profiles, canSetup, makeAccount, newSession, peopleAction, validPin } from './auth.js';
 
 const msg = function(state, now){ return JSON.stringify({ t: 'state', s: publicState(state, now) }); };
 
@@ -43,9 +45,11 @@ export class Board {
       this.broadcast();
       return Response.json({ ok: true });
     }
+    if (path.indexOf('/auth/') === 0) return Response.json(await this.auth(path.slice(6), await request.json()));
     if (path === '/action'){
-      const body = await request.json();
-      const r = applyAction(this.state, body.action, body.who, Date.now());
+      const body = await request.json(), who = body.who || {};
+      if (String((body.action || {}).type).indexOf('people.') === 0) return Response.json(await this.people(body.action, who));
+      const r = applyAction(this.state, body.action, who.name || 'staff', Date.now());
       if (!r.ok) return Response.json({ ok: false, field: r.field, error: r.error });
       this.state = r.state;
       await this.ctx.storage.put('state', r.state);
@@ -53,6 +57,50 @@ export class Board {
       return Response.json({ ok: true, rev: r.state.rev });
     }
     return new Response('Not found', { status: 404 });
+  }
+
+  /* ---------- accounts and sessions ---------- */
+  async accounts(){ return (await this.ctx.storage.get('accounts')) || []; }
+  async sessions(){ const now = Date.now(), all = (await this.ctx.storage.get('sessions')) || {}, live = {}; for (const t in all) if (all[t].exp > now) live[t] = all[t]; return live; }
+  async auth(what, body){
+    const now = Date.now(), accounts = await this.accounts();
+    if (what === 'profiles') return { profiles: profiles(accounts, now), needsSetup: !accounts.length };
+    if (what === 'login'){
+      const r = await login(accounts, body.id, body.pin, now);
+      await this.ctx.storage.put('accounts', r.accounts);
+      if (!r.ok) return { ok: false, field: 'pin', error: r.error };
+      const ss = await this.sessions(); ss[r.session.token] = { id: r.session.id, exp: r.session.exp }; await this.ctx.storage.put('sessions', ss);
+      return { ok: true, token: r.token, name: r.accounts.find(function(a){ return a.id === body.id; }).name };
+    }
+    if (what === 'setup'){
+      if (!canSetup(accounts, body.code, body.expected)) return { ok: false, field: 'code', error: accounts.length ? 'Accounts are already set up.' : 'That setup code isn’t right.' };
+      if (!String(body.name || '').trim()) return { ok: false, field: 'name', error: 'Enter your name.' };
+      if (!validPin(body.pin)) return { ok: false, field: 'pin', error: 'The PIN must be 6 digits.' };
+      const a = await makeAccount(body.name, body.pin, true, 0), s = newSession(a.id, now);
+      await this.ctx.storage.put('accounts', [a]);
+      const ss = await this.sessions(); ss[s.token] = { id: a.id, exp: s.exp }; await this.ctx.storage.put('sessions', ss);
+      return { ok: true, token: s.token, name: a.name };
+    }
+    if (what === 'session'){
+      const ss = await this.sessions(), s = ss[body.token]; if (!s) return {};
+      const a = accounts.find(function(x){ return x.id === s.id; }); if (!a) return {};
+      return { id: a.id, name: a.name, admin: !!a.admin, initials: a.initials, color: a.color };
+    }
+    if (what === 'logout'){ const ss = await this.sessions(); delete ss[body.token]; await this.ctx.storage.put('sessions', ss); return { ok: true }; }
+    return { ok: false, error: 'Unknown' };
+  }
+  async people(action, who){
+    const accounts = await this.accounts();
+    /* on a developer's computer (ALLOW_DEV_ADMIN) the developer acts as the first account */
+    const asId = who.dev ? ((accounts.find(function(a){ return a.admin; }) || {}).id) : who.id;
+    if (who.dev && !asId && action.type === 'people.add'){ await this.ctx.storage.put('accounts', [await makeAccount(action.name, action.pin, true, 0)]); return { ok: true, people: profiles(await this.accounts(), Date.now()) }; }
+    const r = await peopleAction(accounts, action, asId);
+    if (!r.ok) return { ok: false, field: r.field, error: r.error };
+    await this.ctx.storage.put('accounts', r.accounts);
+    if (action.type === 'people.remove' || action.type === 'people.reset'){   // their sessions end
+      const ss = await this.sessions(); for (const t in ss) if (ss[t].id === action.id) delete ss[t]; await this.ctx.storage.put('sessions', ss);
+    }
+    return { ok: true, people: profiles(r.accounts, Date.now()) };
   }
 
   async webSocketMessage(ws, message){ if (message === 'ping') ws.send('pong'); }

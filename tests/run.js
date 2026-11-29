@@ -487,41 +487,52 @@ const liveChecks = (async function(){
     const cases = [{ start: now + 86400000 }, { start: now - 3600000 }, { lifted: true, liftedAt: now - 7200000, start: 0 }, { lifted: true, liftedAt: now - 13 * 3600000, start: 0 }];
     check('announcementStatus agrees in core.js and logic.js', cases.every(function(a){ return C.announcementStatus(a, now) === W.announcementStatus(a, now); }));
 
-    /* ---------- 5. Cloudflare Access sign-in check (worker/access.js) ---------- */
-    const A = await loadModule('worker/access.js');
-    const subtle = globalThis.crypto.subtle;
-    const kp = await subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
-    const jwk = Object.assign(await subtle.exportKey('jwk', kp.publicKey), { kid: 'k1', alg: 'RS256' });
-    const jwks = { keys: [jwk] }, aud = 'aud-123', issuer = 'https://pio.cloudflareaccess.com', t0 = Date.now();
-    const b64 = function(x){ return Buffer.from(typeof x === 'string' ? x : JSON.stringify(x)).toString('base64url'); };
-    async function token(payload, header){
-      const h = b64(Object.assign({ alg: 'RS256', kid: 'k1', typ: 'JWT' }, header)), p = b64(Object.assign({ aud: [aud], iss: issuer, email: 'staff@example.com', exp: Math.floor(t0 / 1000) + 600, iat: Math.floor(t0 / 1000) }, payload));
-      const sig = await subtle.sign('RSASSA-PKCS1-v1_5', kp.privateKey, new TextEncoder().encode(h + '.' + p));
-      return h + '.' + p + '.' + Buffer.from(sig).toString('base64url');
-    }
-    const opts = { jwks: jwks, aud: aud, issuer: issuer, nowMs: t0 };
-    check('Access: a valid token gives the email', await A.verifyAccess(await token({}), opts) === 'staff@example.com');
-    check('Access: wrong audience is refused', await A.verifyAccess(await token({ aud: ['other'] }), opts) === null);
-    check('Access: wrong issuer is refused', await A.verifyAccess(await token({ iss: 'https://evil.cloudflareaccess.com' }), opts) === null);
-    check('Access: an expired token is refused', await A.verifyAccess(await token({ exp: Math.floor(t0 / 1000) - 120 }), opts) === null);
-    check('Access: a token not valid yet is refused', await A.verifyAccess(await token({ nbf: Math.floor(t0 / 1000) + 600 }), opts) === null);
-    const good = await token({}), parts = good.split('.');
-    const tampered = parts[0] + '.' + b64({ aud: [aud], iss: issuer, email: 'boss@example.com', exp: Math.floor(t0 / 1000) + 600 }) + '.' + parts[2];
-    check('Access: a changed payload is refused', await A.verifyAccess(tampered, opts) === null);
-    check('Access: an unknown key id is refused', await A.verifyAccess(await token({}, { kid: 'k2' }), opts) === null);
-    check('Access: alg none is refused', await A.verifyAccess(b64({ alg: 'none', kid: 'k1' }) + '.' + parts[1] + '.', opts) === null);
-    check('Access: garbage is refused without crashing', await A.verifyAccess('not.a.token', opts) === null && await A.verifyAccess('', opts) === null && await A.verifyAccess(null, opts) === null);
+    /* ---------- 5. staff accounts (worker/auth.js) ---------- */
+    const AU = await loadModule('worker/auth.js');
+    check('PIN must be 6 digits', AU.validPin('123456') && !AU.validPin('12345') && !AU.validPin('12345a') && !AU.validPin(123456));
+    const rec = await AU.hashPin('482915');
+    check('a PIN is stored hashed with its own salt', rec.hash && rec.salt && rec.hash.indexOf('482915') < 0 && rec.iter === 100000);
+    check('the right PIN checks out', await AU.verifyPin('482915', rec) === true);
+    check('a wrong PIN does not', await AU.verifyPin('482916', rec) === false);
+    check('two accounts with the same PIN get different hashes', (await AU.hashPin('482915')).hash !== rec.hash);
+    const t0 = Date.now();
+    let accts = [Object.assign({ id: 'p1', name: 'Ana', initials: 'AN', color: '#2FA34E', admin: true, fails: 0, lockedUntil: 0 }, rec)];
+    let r = await AU.login(accts, 'p1', '482915', t0);
+    check('login with the right PIN gives a session token', r.ok && /^[0-9a-f]{64}$/.test(r.token) && r.accounts[0].fails === 0, r);
+    for (let i = 0; i < 5; i++) { r = await AU.login(accts, 'p1', '000000', t0 + i); accts = r.accounts; }
+    check('5 wrong PINs lock the profile for 15 minutes', !r.ok && accts[0].lockedUntil === t0 + 4 + 15 * 60000 && /15 minutes/.test(r.error), [accts[0].lockedUntil - t0, r.error]);
+    r = await AU.login(accts, 'p1', '482915', t0 + 60000);
+    check('while locked even the right PIN is refused', !r.ok && /locked/i.test(r.error));
+    r = await AU.login(accts, 'p1', '482915', t0 + 16 * 60000);
+    check('after 15 minutes the right PIN works again', r.ok && r.accounts[0].fails === 0);
+    check('an unknown profile is refused', !(await AU.login(accts, 'nobody', '482915', t0)).ok);
+    const pubP = AU.profiles(accts, t0 + 60000);
+    check('the picker list shows names only (no hashes or salts)', JSON.stringify(pubP).indexOf('hash') < 0 && JSON.stringify(pubP).indexOf('salt') < 0 && pubP[0].name === 'Ana' && pubP[0].locked === true);
+    const sess = AU.newSession('p1', t0);
+    check('a session lasts 30 days', sess.exp === t0 + 30 * 86400000 && /^[0-9a-f]{64}$/.test(sess.token));
+    check('setup needs the right code and no accounts yet', AU.canSetup([], 'abc', 'abc') && !AU.canSetup([], 'abc', 'xyz') && !AU.canSetup(accts, 'abc', 'abc') && !AU.canSetup([], '', ''));
+    const add = await AU.peopleAction(accts, { type: 'people.add', name: 'Ben Cruz', pin: '135790' }, 'p1');
+    check('the first account can add people', add.ok && add.accounts.length === 2 && add.accounts[1].initials === 'BC' && !add.accounts[1].admin);
+    let full = add.accounts; full = (await AU.peopleAction(full, { type: 'people.add', name: 'Cy', pin: '246802' }, 'p1')).accounts;
+    check('no more than 3 accounts', !(await AU.peopleAction(full, { type: 'people.add', name: 'Dee', pin: '111222' }, 'p1')).ok);
+    check('only the first account can manage people', !(await AU.peopleAction(full, { type: 'people.add', name: 'X', pin: '111222' }, full[1].id)).ok);
+    const reset = await AU.peopleAction(full, { type: 'people.reset', id: full[1].id, pin: '999000' }, 'p1');
+    check('resetting a PIN works and unlocks the profile', reset.ok && await AU.verifyPin('999000', reset.accounts[1]) && reset.accounts[1].fails === 0);
+    check('a bad new PIN is refused', !(await AU.peopleAction(full, { type: 'people.reset', id: full[1].id, pin: '12' }, 'p1')).ok);
+    check('the first account cannot remove itself', !(await AU.peopleAction(full, { type: 'people.remove', id: 'p1' }, 'p1')).ok);
+    check('removing someone else works', (await AU.peopleAction(full, { type: 'people.remove', id: full[2].id }, 'p1')).accounts.length === 2);
+    check('cookie: HttpOnly, Secure, SameSite=Strict, 30 days', /hw_s=abc; Path=\/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000/.test(AU.sessionCookie('abc')));
+    check('reading the session cookie', AU.tokenFromCookie('a=1; hw_s=deadbeef; b=2') === 'deadbeef' && AU.tokenFromCookie('') === null);
 
     /* ---------- 6. worker routes (worker/worker.js) ---------- */
     const WK = await loadModule('worker/worker.js');
     const routes = [['GET', '/api/state', 'state'], ['GET', '/api/live', 'live'], ['POST', '/api/admin/action', 'action'], ['GET', '/api/admin/whoami', 'whoami'],
-      ['GET', '/api/admin/action', 'notfound'], ['POST', '/api/state', 'notfound'], ['GET', '/api/nope', 'notfound']];
+      ['GET', '/api/admin/action', 'notfound'], ['GET', '/api/auth/profiles', 'profiles'], ['POST', '/api/auth/login', 'login'], ['POST', '/api/auth/logout', 'logout'], ['POST', '/api/auth/setup', 'setup'], ['POST', '/api/state', 'notfound'], ['GET', '/api/nope', 'notfound']];
     routes.forEach(function(r){ check('route ' + r[0] + ' ' + r[1] + ' → ' + r[2], WK.routeOf(r[0], r[1]) === r[2], WK.routeOf(r[0], r[1])); });
     const req = function(h){ return new Request('http://x/api/admin/action', { method: 'POST', headers: h || {} }); };
     check('isAdmin: no token and no dev flag → refused', await WK.isAdmin(req(), {}) === null);
-    check('isAdmin: dev flag "yes" → dev@localhost', await WK.isAdmin(req(), { ALLOW_DEV_ADMIN: 'yes' }) === 'dev@localhost');
+    check('isAdmin: dev flag "yes" → Developer', (await WK.isAdmin(req(), { ALLOW_DEV_ADMIN: 'yes' })).name === 'Developer');
     check('isAdmin: dev flag "true" does not count', await WK.isAdmin(req(), { ALLOW_DEV_ADMIN: 'true' }) === null);
-    check('isAdmin: a token with Access not set up → refused', await WK.isAdmin(req({ 'Cf-Access-Jwt-Assertion': good }), { ACCESS_TEAM: '', ACCESS_AUD: '' }) === null);
     const formPost = new Request('http://x/api/admin/action', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '{"type":"live.set","breaking":{"text":"x","family":"hazard"}}' });
     const res415 = await WK.default.fetch(formPost, { ALLOW_DEV_ADMIN: 'yes' }, { waitUntil(){} });
     check('a change sent as a plain form (cross-site trick) is refused before anything else', res415.status === 415, res415.status);
