@@ -359,7 +359,7 @@ function create(el, opts){
   function paintLabels(){
     shapes.forEach(function(s){
       const e = labelEls[s.id]; if (!e) return; const kind = state.marked[s.id], a = e.querySelector('.t3-ann');
-      a.hidden = !kind; a.innerHTML = kind ? ic(typeof kind === 'string' ? KIND_ICON[kind] || 'general' : 'general') : '';
+      a.hidden = !kind; a.className = 't3-ann' + (typeof kind === 'string' ? ' k-' + kind : ''); a.innerHTML = kind ? ic(typeof kind === 'string' ? KIND_ICON[kind] || 'general' : 'general') : '';
       e.querySelector('.dot').style.background = state.heat;
     });
   }

@@ -18,7 +18,8 @@ function formToAction(kind, f, now){
       barangays: f.barangays || '', start: manilaISO(f.startDate, f.startTime), end: manilaISO(f.endDate, f.endTime),
       declaredBy: f.declaredBy || '', reason: f.reason, sourceUrl: String(f.sourceUrl || '').trim(), details: f.details || '', help: f.help || '' };
     if (f.id) a.id = f.id;
-    if (f.kind === 'class'){
+    if (a.kind === 'class'){
+      a.alsoWork = !!f.alsoWork;   // case by case: the same declaration can also suspend work in government offices
       /* tick groups where one choice covers the rest: Whole day = morning and afternoon; Both = public and private; All levels */
       var pt = [].concat(f.part || []), sc = [].concat(f.schools || []), lv = [].concat(f.levels || []);
       a.part = !pt.length || pt.indexOf('whole') >= 0 || (pt.indexOf('am') >= 0 && pt.indexOf('pm') >= 0) ? 'whole' : pt[0];
@@ -332,7 +333,7 @@ function viewAnnouncements(s){
   Object.keys(groups).forEach(function(k){
     if (!groups[k].length) return;
     html += '<section class="pn"><div class="lb">' + STATUS_TITLE[k] + '</div><ul class="ann-list">' + groups[k].sort(function(a, b){ return b.start - a.start; }).map(function(a){
-      return '<li><div><b title="' + esc(a.title) + '">' + ic(KIND_ICON[a.kind]) + esc(a.title) + '</b><span>' + esc(KIND_LABEL[a.kind]) + ' · ' + esc(townsText(a.towns)) + ' · ' + esc(whenText(a)) + '</span></div><div class="btns">' +
+      return '<li><div><b title="' + esc(a.title) + '"><span class="kic k-' + esc(a.kind) + '">' + ic(KIND_ICON[a.kind]) + '</span>' + esc(a.title) + '</b><span>' + esc(kindLabel(a)) + ' · ' + esc(townsText(a.towns)) + ' · ' + esc(whenText(a)) + '</span></div><div class="btns">' +
         (k !== 'ended' ? '<button class="btn" type="button" data-act="editAnn" data-id="' + esc(a.id) + '">Edit</button>' : '') +
         '<button class="btn" type="button" data-act="dupAnn" data-id="' + esc(a.id) + '">Duplicate</button>' +
         (!a.lifted && k !== 'ended' ? '<button class="btn" type="button" data-act="liftAnn" data-id="' + esc(a.id) + '">Lift</button>' : '') +
@@ -346,7 +347,7 @@ function annForm(a){
   a = a || { kind: 'class', towns: [], part: 'whole', reason: 'heat', levels: [], schools: 'both' };
   var towns = a.towns === 'all' ? [] : a.towns;
   var checks = function(name, list, chosen){ return '<div class="checks">' + list.map(function(o){ return '<label><input type="checkbox" name="' + name + '" value="' + o[0] + '"' + (chosen.indexOf(o[0]) >= 0 ? ' checked' : '') + '><span>' + esc(o[1]) + '</span></label>'; }).join('') + '</div>'; };
-  var chips = function(target){ return '<div class="chips" role="group" aria-label="Quick times">' + [['now', 'Now'], ['noon', 'This afternoon'], ['tomorrow', 'Tomorrow'], ['5pm', 'Until 5 PM'], ['eod', 'End of day']].filter(function(c){ return target === 'start' ? ['5pm', 'eod'].indexOf(c[0]) < 0 : ['now', 'noon'].indexOf(c[0]) < 0; }).map(function(c){ return '<button type="button" class="chip" data-act="when" data-t="' + target + '" data-w="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>'; };
+  var chips = function(target){ return '<div class="chips" role="group" aria-label="Quick times">' + [['now', 'Now'], ['noon', 'This afternoon'], ['tomorrow', 'Tomorrow'], ['5pm', 'Until 5 PM'], ['eod', 'End of day'], ['lifted', 'Until lifted']].filter(function(c){ return target === 'start' ? ['5pm', 'eod', 'lifted'].indexOf(c[0]) < 0 : ['now', 'noon'].indexOf(c[0]) < 0; }).map(function(c){ return '<button type="button" class="chip" data-act="when" data-t="' + target + '" data-w="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>'; };
   return '<div class="ann-edit"><form novalidate class="pn ann-form" data-form="announce"' + (a.id ? ' data-id="' + esc(a.id) + '"' : '') + ' data-kind="' + esc(a.kind) + '"><div class="lb">' + (a.id ? 'Edit announcement' : 'New announcement') + '</div>' +
     (a.id ? '' : '<div class="chips tpl" role="group" aria-label="Start from"><span class="hint">Start from:</span>' + TEMPLATES.map(function(t){ return '<button type="button" class="chip" data-act="tpl" data-tpl="' + t.id + '">' + ic(KIND_ICON[t.fields.kind]) + esc(t.label) + '</button>'; }).join('') + '</div>') +
     (ADM.restored ? '<p class="restored">Your unsaved draft was brought back. <button type="button" class="linkish" data-act="discardDraft">Start over</button></p>' : '') +
@@ -355,12 +356,13 @@ function annForm(a){
     field('towns', 'Towns', '<div class="town-pick"><div class="pick-map map-box" id="pick-map" aria-hidden="true"></div><div>' + toggle('allTowns', 'All towns', a.towns === 'all') + '<button type="button" class="chip" data-act="clearTowns">Clear</button>' + checks('towns', TOWNS.map(function(t){ return [t.id, t.name]; }), towns) + '</div></div>', 'Tap towns on the map or in the list.') +
     field('barangays', 'Barangays (optional)', '<input id="f-barangays" name="barangays" value="' + esc(a.barangays || '') + '">') +
     '<div class="row2">' + field('start', 'Starts', '<div class="dt"><input id="f-start" name="startDate" type="date" value="' + st.date + '"><input name="startTime" type="time" value="' + st.time + '" aria-label="Start time"></div>' + chips('start')) +
-    field('end', 'Ends (optional)', '<div class="dt"><input id="f-end" name="endDate" type="date" value="' + en.date + '"><input name="endTime" type="time" value="' + en.time + '" aria-label="End time"></div>' + chips('end')) + '</div>' +
+    field('end', 'Ends', '<div class="dt"><input id="f-end" name="endDate" type="date" value="' + en.date + '"><input name="endTime" type="time" value="' + en.time + '" aria-label="End time"></div>' + chips('end'), 'No end time yet? Tap Until lifted: it stays on until you press Lift.') + '</div>' +
     '<fieldset class="class-only"><legend>For class suspensions</legend>' +
       field('part', 'Part of the day', checks('part', [['am', 'Morning'], ['pm', 'Afternoon'], ['whole', 'Whole day']], [a.part || 'whole'])) +
       field('levels', 'Levels', checks('levels', Object.keys(LEVEL_LABEL).map(function(l){ return [l, LEVEL_LABEL[l]]; }), a.levels || [])) +
       field('schools', 'Schools', checks('schools', [['public', 'Public'], ['private', 'Private'], ['both', 'Both']], [a.schools || 'both'])) +
       toggle('shiftModular', 'Shift to modular / alternative learning', a.shiftModular) +
+      toggle('alsoWork', 'Also suspend work in government offices', a.alsoWork) +
     '</fieldset>' +
     '<div class="row2">' + field('declaredBy', 'Declared by', '<input id="f-declaredBy" name="declaredBy" placeholder="the Governor" value="' + esc(a.declaredBy || '') + '">') +
     field('reason', 'Reason', '<select id="f-reason" name="reason">' + options([['heat', 'Heat'], ['rain', 'Rain'], ['typhoon', 'Typhoon signal'], ['other', 'Other']], a.reason) + '</select>') + '</div>' +
@@ -431,7 +433,7 @@ function formChanged(form){
   clearTimeout(draftTimer); draftTimer = setTimeout(function(){ var f = readForm(form); f.id = form.getAttribute('data-id') || undefined; saveDraft(draftKey(f.id), draftToEditing(f)); }, 400);
 }
 /* a draft is stored in the same shape the form is drawn from */
-function draftToEditing(f){ var a = formToAction('announce', f); var o = { id: f.id, kind: a.kind, title: a.title, towns: a.towns, barangays: a.barangays, start: Date.parse(a.start) || serverNow(), end: a.end && a.end !== 'invalid' ? Date.parse(a.end) : null, part: a.part, declaredBy: a.declaredBy, reason: a.reason, levels: a.levels, schools: a.schools, shiftModular: a.shiftModular, sourceUrl: a.sourceUrl, help: a.help, details: a.details }; if (!o.id) delete o.id; return o; }
+function draftToEditing(f){ var a = formToAction('announce', f); var o = { id: f.id, kind: a.kind, title: a.title, towns: a.towns, barangays: a.barangays, start: Date.parse(a.start) || serverNow(), end: a.end && a.end !== 'invalid' ? Date.parse(a.end) : null, part: a.part, declaredBy: a.declaredBy, reason: a.reason, levels: a.levels, schools: a.schools, shiftModular: a.shiftModular, alsoWork: a.alsoWork, sourceUrl: a.sourceUrl, help: a.help, details: a.details }; if (!o.id) delete o.id; return o; }
 
 function onInput(ev){
   var t = ev.target; if (t.closest('form')) t.closest('form').classList.add('dirty');
@@ -478,6 +480,7 @@ function onClick(ev){
   if (act === 'tpl'){ var t = TEMPLATES.filter(function(x){ return x.id === b.getAttribute('data-tpl'); })[0]; if (t) applyTemplate(b.closest('form'), t); }
   if (act === 'discardDraft'){ var fd = b.closest('form'), did = fd && fd.getAttribute('data-id'); clearDraft(draftKey(did)); ADM.editing = did || 'new'; render(true); }
   if (act === 'dupAnn'){ var src = ADM.state.announcements.filter(function(x){ return x.id === id; })[0]; if (src){ var copy = JSON.parse(JSON.stringify(src)); delete copy.id; delete copy.lifted; delete copy.liftedAt; copy.start = serverNow(); copy.end = null; ADM.editing = copy; render(true); } }
+  if (act === 'when' && b.getAttribute('data-w') === 'lifted'){ var lf = b.closest('form'); lf.querySelector('[name="endDate"]').value = ''; lf.querySelector('[name="endTime"]').value = ''; lf.classList.add('dirty'); formChanged(lf); return; }   // no end: it stays on until someone presses Lift
   if (act === 'when'){ var w = timeShortcut(b.getAttribute('data-w')), fm = b.closest('form'), tg = b.getAttribute('data-t'); fm.querySelector('[name="' + tg + 'Date"]').value = w.date; fm.querySelector('[name="' + tg + 'Time"]').value = w.time; fm.classList.add('dirty'); formChanged(fm); }
   if (act === 'clearTowns'){ var fc = b.closest('form'); fc.querySelectorAll('[name="towns"]').forEach(function(c){ c.checked = false; }); fc.querySelector('[name="allTowns"]').checked = false; formChanged(fc); }
   if (act === 'step'){ var vi = document.getElementById('f-value'), n = Number(vi.value || lastValue(ADM.state) || 40) + Number(b.getAttribute('data-d')); vi.value = Math.max(15, Math.min(70, n)); vi.dispatchEvent(new Event('input', { bubbles: true })); }

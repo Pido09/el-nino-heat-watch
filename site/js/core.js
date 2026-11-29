@@ -1,7 +1,7 @@
 /* Bantayog Watch · core.js · shared by every page (loaded first).
    Towns, heat levels, Philippine time, the "next PAGASA update" countdown, announcement status,
    and the live link to the server. Plain functions only up top, so tests/run.js can check them. */
-var APP_VER = 'v15';
+var APP_VER = 'v16';
 
 /* ---------- towns ---------- */
 /* The 12 towns, A to Z. psgc is the PSA code used in site/data/towns.geojson. */
@@ -182,6 +182,12 @@ function ic(name){ return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true
 /* ---------- shared cards (the stream and the public site draw the same ones) ---------- */
 var KIND_LABEL = { 'class': 'Class suspension', work: 'Work suspension', water: 'Water interruption', power: 'Power interruption', cooling: 'Cooling station', health: 'Health advisory', program: 'Government program', general: 'Announcement' };
 var KIND_ICON = { 'class': 'school', work: 'work', water: 'water', power: 'power', cooling: 'cooling', health: 'health', program: 'program', general: 'general' };
+/* the name on cards, lists and the ticker: a class suspension that also covers government work says so */
+/* when a town has several announcements, its map marker shows the most pressing type */
+var KIND_RANK = { 'class': 0, work: 1, water: 2, power: 3, health: 4, program: 5, cooling: 6, general: 7 };
+function pickKind(was, k){ return was && (KIND_RANK[was] == null ? 9 : KIND_RANK[was]) <= (KIND_RANK[k] == null ? 9 : KIND_RANK[k]) ? was : k; }
+function kindLabel(a){ return a.kind === 'class' && a.alsoWork ? 'Class and work suspension' : KIND_LABEL[a.kind] || 'Announcement'; }
+function kindClear(a){ return a.kind === 'class' && a.alsoWork ? 'Classes and work resume' : KIND_CLEAR[a.kind]; }
 var KIND_CLEAR = { 'class': 'Classes resume', work: 'Work resumes', water: 'Water restored', power: 'Power restored' };
 var LEVEL_LABEL = { kinder: 'Kinder', elementary: 'Elementary', jhs: 'Junior High', shs: 'Senior High', college: 'College', all: 'All levels' };
 var SCHOOL_LABEL = { 'public': 'public schools', 'private': 'private schools', both: 'public and private' };
@@ -190,7 +196,7 @@ function townsText(towns){ return towns === 'all' ? 'All towns' : (towns || []).
 function whenText(a){
   var s = fmtDate(a.start) + ', ' + fmtTime(a.start);
   if (a.end) s += dateKey(a.end) === dateKey(a.start) ? ' to ' + fmtTime(a.end) : ' to ' + fmtDate(a.end) + ', ' + fmtTime(a.end);
-  else s = 'From ' + s;
+  else s = 'From ' + s + ', until lifted';
   return a.kind === 'class' && a.part && a.part !== 'whole' ? s + ' (' + PART_LABEL[a.part] + ')' : s;
 }
 
@@ -223,8 +229,8 @@ function announcementCard(a, now, opts){
   if (!clear && a.reason === 'heat' && opts.level && opts.level.level) rows.push('<span>Reason: <em class="mini" style="--heat:' + opts.level.fill + ';--heat-ink:' + opts.level.ink + '">' + opts.level.level + ' · ' + esc(opts.level.name) + '</em></span>');
   if (a.help) rows.push('<span>' + esc(a.help) + '</span>');
   return '<article class="pn card ' + (clear ? 'ok' : 'dec') + '" data-id="' + esc(a.id) + '">' +
-    '<div class="kind-bar">' + ic(KIND_ICON[a.kind]) + '<span>' + esc(KIND_LABEL[a.kind].toUpperCase()) + '</span></div>' + tag +
-    '<h3 class="clamp2">' + esc(clear && KIND_CLEAR[a.kind] ? KIND_CLEAR[a.kind] : a.title) + '</h3>' +
+    '<div class="kind-bar k-' + esc(a.kind) + '">' + ic(KIND_ICON[a.kind]) + '<span>' + esc(kindLabel(a).toUpperCase()) + '</span></div>' + tag +
+    '<h3 class="clamp2">' + esc(clear && kindClear(a) ? kindClear(a) : a.title) + '</h3>' +
     '<div class="rows">' + rows.join('') + '</div>' +
     (a.declaredBy ? '<div class="who">Declared by ' + esc(a.declaredBy) + (a.sourceUrl && opts.links ? ' · <a href="' + esc(a.sourceUrl) + '" target="_blank" rel="noopener">source</a>' : '') + '</div>' : '') +
     (a.details && opts.details ? '<p class="details">' + esc(a.details) + '</p>' : '') +
@@ -365,8 +371,8 @@ function suggestions(state, now){
   if (sig > 0){ tick.push('Tropical Cyclone Wind Signal No. ' + sig + ' is raised over Camarines Norte (PAGASA)'); ban.push({ kind: 'typhoon', text: 'Wind Signal No. ' + sig + ' raised over Camarines Norte' }); }
   activeAnnouncements(state, now).forEach(function(a){
     if (announcementStatus(a, now) !== 'in-effect') return;
-    tick.push(KIND_LABEL[a.kind].toUpperCase() + ': ' + a.title + ' (' + townsText(a.towns) + ')');
-    ban.push({ kind: a.kind, text: (BANNER_LEAD[a.kind] || KIND_LABEL[a.kind]) + ': ' + townsText(a.towns) });
+    tick.push(kindLabel(a).toUpperCase() + ': ' + a.title + ' (' + townsText(a.towns) + ')');
+    ban.push({ kind: a.kind, text: (a.kind === 'class' && a.alsoWork ? 'Classes and work suspended' : BANNER_LEAD[a.kind] || kindLabel(a)) + ': ' + townsText(a.towns) });
   });
   tick.push('Follow official advisories from PAGASA and your local government');
   return { ticker: tick, banner: ban };

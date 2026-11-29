@@ -585,6 +585,11 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 .chips.sug .chip{max-width:100%;text-align:left;white-space:normal;line-height:1.3;padding:8px 12px;min-height:40px}
 
 /* ---------- stream: type bars, readable pages, smooth changes ---------- */
+/* water and power have their own colours (never yellow, orange or red: those mean heat). Everything else stays blue. */
+:root{--k-water:#0A7E9E;--k-water-ink:#7FD8F0;--k-power:#6A45BF;--k-power-ink:#C4B0FF}
+.kind-bar.k-water,.t3-ann.k-water,.lg-ann.k-water{background:var(--k-water)}
+.kind-bar.k-power,.t3-ann.k-power,.lg-ann.k-power{background:var(--k-power)}
+.kic.k-water .ic{color:var(--k-water-ink)}.kic.k-power .ic{color:var(--k-power-ink)}
 .kind-bar{display:flex;align-items:center;gap:10px;margin:-22px -24px 0;padding:12px 24px;border-radius:var(--radius) var(--radius) 0 0;background:var(--decide-solid);color:#fff;font-weight:800;letter-spacing:.06em}
 .kind-bar .ic{width:1.15em;height:1.15em;flex:none}
 .card.ok .kind-bar{background:#2E6B23}

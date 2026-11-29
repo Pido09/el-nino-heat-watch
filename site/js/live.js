@@ -65,7 +65,7 @@ function renderLive(){
   show('next', W.next);
 
   var active = activeAnnouncements(s, now), marked = {};
-  active.forEach(function(a){ if (announcementStatus(a, now) === 'in-effect') (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns).forEach(function(id){ if (!marked[id]) marked[id] = a.kind; }); });
+  active.forEach(function(a){ if (announcementStatus(a, now) === 'in-effect') (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns).forEach(function(id){ marked[id] = pickKind(marked[id], a.kind); }); });
   var tp = LIVE.geo ? tourPage(s, now) : { town: null, page: null }, target = tp.town;
   var pool = target ? activeAnnouncements(s, now, target) : active;
   var shown = tp.page !== null ? pool.slice(tp.page * 2, tp.page * 2 + 2) : pageAnnouncements(pool, now, 2, ANN_PAGE_MS);

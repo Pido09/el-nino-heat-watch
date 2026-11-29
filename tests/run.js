@@ -369,7 +369,9 @@ const liveChecks = (async function(){
   check('announcement card: all towns', LV.announcementCard(Object.assign({}, cls, { towns: 'all' }), now, {}).indexOf('All towns') > 0);
   check('icons are inline SVG', LV.ic('check').indexOf('<svg class="ic"') === 0);
   check('every announcement type has its own icon', Object.keys(LV.KIND_LABEL).every(function(k){ return LV.ICONS[LV.KIND_ICON[k]]; }) && new Set(Object.keys(LV.KIND_ICON).map(function(k){ return LV.KIND_ICON[k]; })).size === Object.keys(LV.KIND_LABEL).length && LV.KIND_LABEL.program === 'Government program');
-  check('announcement card starts with a big type bar in capitals, with its icon', LV.announcementCard(cls, now, {}).indexOf('<div class="kind-bar"><svg class="ic"') >= 0 && LV.announcementCard(cls, now, {}).indexOf('>CLASS SUSPENSION<') > 0);
+  check('announcement card starts with a big type bar in capitals, with its icon', LV.announcementCard(cls, now, {}).indexOf('<div class="kind-bar k-class"><svg class="ic"') >= 0 && LV.announcementCard(cls, now, {}).indexOf('>CLASS SUSPENSION<') > 0);
+  check('map marker shows the most pressing type', LV.pickKind('cooling', 'water') === 'water' && LV.pickKind('water', 'general') === 'water' && LV.pickKind(undefined, 'power') === 'power');
+  check('a class suspension that also covers work says so on the card', LV.announcementCard(Object.assign({}, cls, { alsoWork: true }), now, {}).indexOf('>CLASS AND WORK SUSPENSION<') > 0 && LV.kindLabel({ kind: 'work' }) === 'Work suspension');
 })();
 
 /* ---------- 9. the control panel (admin.js) ---------- */
@@ -392,6 +394,7 @@ const liveChecks = (async function(){
   check('All levels covers the rest', JSON.stringify(grp({ levels: ['jhs', 'all'] }).levels) === '["all"]');
   check('Both schools covers the rest; public + private = both', grp({ schools: ['public', 'both'] }).schools === 'both' && grp({ schools: ['public', 'private'] }).schools === 'both' && grp({ schools: ['private'] }).schools === 'private');
   check('Whole day covers the rest; morning + afternoon = whole day', grp({ part: ['am', 'whole'] }).part === 'whole' && grp({ part: ['am', 'pm'] }).part === 'whole' && grp({ part: ['pm'] }).part === 'pm' && grp({ part: [] }).part === 'whole');
+  check('class and work stay separate; a class suspension can also cover work', grp({ alsoWork: true }).kind === 'class' && grp({ alsoWork: true }).alsoWork === true && grp({}).alsoWork === false && AD.formToAction('announce', Object.assign({}, base, { kind: 'work' }), now).kind === 'work');
   check('announcement form: editing keeps the id', AD.formToAction('announce', Object.assign({}, base, { id: 'a1' }), now).id === 'a1');
   /* Phase 1.5: easier editing */
   const ids = AD.TEMPLATES.map(function(t){ return t.id; });
@@ -466,6 +469,8 @@ const liveChecks = (async function(){
     const ann = function(o){ return Object.assign({ type: 'announce.save', kind: 'class', title: 'No face-to-face classes this afternoon', towns: ['daet', 'labo'], start: new Date(now).toISOString(), end: '', part: 'pm', declaredBy: 'the Governor', reason: 'heat', levels: ['kinder', 'elementary', 'jhs'], schools: 'both', shiftModular: true }, o); };
     const noTowns = W.applyAction(s0, ann({ towns: [] }), 'x', now);
     check('an announcement with no towns is refused', !noTowns.ok && noTowns.field === 'towns' && noTowns.error === 'Pick at least one town, or All towns.', noTowns);
+    const cw = W.applyAction(s0, ann({ alsoWork: true }), 'x', now);
+    check('a class suspension can also cover work', cw.ok && cw.state.announcements[0].alsoWork === true);
     check('an unknown town is refused', !W.applyAction(s0, ann({ towns: ['daet', 'atlantis'] }), 'x', now).ok);
     const backwards = W.applyAction(s0, ann({ end: new Date(now - 60000).toISOString() }), 'x', now);
     check('an end before the start is refused', !backwards.ok && backwards.field === 'end' && backwards.error === 'The end time must be after the start time.', backwards);

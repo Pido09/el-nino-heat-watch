@@ -94,7 +94,7 @@ const ACTIONS = {
     if (a.kind === 'class'){
       if (!Array.isArray(a.levels) || !a.levels.length || a.levels.some(function(l){ return LEVELS.indexOf(l) < 0; })) return no('levels', 'Pick the school levels.');
       if (SCHOOLS.indexOf(a.schools) < 0) return no('schools', 'Pick public, private or both.');
-      out.levels = LEVELS.filter(function(l){ return a.levels.indexOf(l) >= 0; }); out.schools = a.schools; out.shiftModular = !!a.shiftModular;
+      out.levels = LEVELS.filter(function(l){ return a.levels.indexOf(l) >= 0; }); out.schools = a.schools; out.shiftModular = !!a.shiftModular; out.alsoWork = !!a.alsoWork;
     }
     const i = s.announcements.findIndex(function(x){ return x.id === out.id; });
     if (a.id && i < 0) return no('id', 'That announcement no longer exists.');
