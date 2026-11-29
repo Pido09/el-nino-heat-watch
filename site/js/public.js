@@ -66,7 +66,7 @@ function renderPub(force){
   if (scene !== PUB.scene){ PUB.scene = scene; applyScene(document.documentElement, scene); if (WX) WX.kick(); }
   if (html !== PUB.last || force){ var v = document.getElementById('view'); v.innerHTML = html; PUB.last = html; PUB.lights = null;
     /* one weather loop for the page; it follows the map's newest canvas. Night lights are measured once per redraw. */
-    startWeather(function(){ return document.getElementById('wx'); }, function(){ return PUB.scene; }, function(){ if (!PUB.lights) PUB.lights = mapLights('.pub-map'); return PUB.lights; },
+    startWeather(function(){ return document.getElementById('wx'); }, function(){ return PUB.scene; }, function(){ if (PUB.t3) return []; if (!PUB.lights) PUB.lights = mapLights('.pub-map'); return PUB.lights; },
       { seaOf: function(){ return document.getElementById('sea'); }, signal: function(){ return (PUB.state.live || {}).signal || 0; } }); if (!PUB.drawnOnce && s){ PUB.drawnOnce = true; staggerIn(v); } }
   attach3D();
   placeCamera(r, changedPage);
@@ -140,6 +140,10 @@ if (document.getElementById('view')){
   document.addEventListener('keydown', function(ev){ if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.hasAttribute && ev.target.hasAttribute('data-town')){ ev.preventDefault(); openTown(ev.target); } });
   addEventListener('hashchange', function(){ var m = document.querySelector('.pub-map'); PUB.mapTop = m ? m.getBoundingClientRect().top : null; softSwap(function(){ renderPub(true); }); });
   try { PUB.sat = localStorage.getItem('hw_map') === 'satellite'; } catch (e) {}
+  /* header buttons get their icons; staff who are signed in see "Open editor" instead of "Staff sign in" */
+  document.getElementById('go-live').insertAdjacentHTML('afterbegin', ic('radio'));
+  var ga = document.getElementById('go-admin'); ga.insertAdjacentHTML('afterbegin', ic('lock'));
+  fetch('/api/admin/whoami').then(function(r){ return r.ok ? r.json() : null; }).then(function(w){ if (w && w.name){ ga.innerHTML = ic('gear') + 'Open editor'; ga.title = 'Signed in as ' + w.name; } }).catch(function(){});
   loadGeo().then(function(g){ PUB.geo = g; renderPub(true); }, function(){});
   document.addEventListener('terrain3d-ready', function(){ if (PUB.geo) renderPub(true); });   // the 3D map arrived after the flat one: switch over
   connect({ live: false, onState: function(s){ PUB.state = s; renderPub(); } });

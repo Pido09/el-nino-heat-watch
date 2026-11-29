@@ -85,7 +85,7 @@ function renderLive(){
     document.querySelector('.map-panel').classList.toggle('sat-on', sat);
     setRegion('attrib', (sat ? 'NAMRIA / PSA · Sentinel-2 cloudless by EOX (Copernicus 2016)' : 'Boundaries: NAMRIA / PSA') + (LIVE.t3 ? ' · Terrain: SRTM' : ''));
     if (!LIVE.t3 && target !== LIVE.camTarget){ LIVE.camTarget = target; aimCamera(target); }
-    LIVE.lights = mapLights('#map');   // measured once a second, not every frame
+    LIVE.lights = LIVE.t3 ? [] : mapLights('#map');   // the 3D map draws its own lights on the ground   // measured once a second, not every frame
   }
 
   var b = s.live.breaking || {};
@@ -153,6 +153,9 @@ function getGeo(){ loadGeo().then(function(g){ LIVE.geo = g; renderLive(); }, fu
 
 if (document.getElementById('stage')){
   fitStage(); addEventListener('resize', fitStage);
+  /* the editor button shows while the mouse moves, then hides after 3 s */
+  var hint = document.getElementById('edit-hint'), hintT = 0;
+  if (hint){ hint.insertAdjacentHTML('afterbegin', ic('gear')); addEventListener('mousemove', function(){ hint.classList.add('on'); clearTimeout(hintT); hintT = setTimeout(function(){ if (!hint.matches(':hover,:focus-visible')) hint.classList.remove('on'); }, 3000); }); hint.addEventListener('focus', function(){ hint.classList.add('on'); }); }
   getGeo();
   document.addEventListener('terrain3d-ready', function(){ if (LIVE.geo) renderLive(); });   // the 3D map arrived after the flat one: switch over
   startWeather(function(){ return document.getElementById('wx'); }, function(){ return LIVE.scene; }, function(){ return LIVE.lights; },

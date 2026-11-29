@@ -1,6 +1,7 @@
 {
-  "ver": "v5",
+  "ver": "v6",
   "notes": [
-    "The stream map slowly swings in a half orbit so it never looks still"
+    "Night lights are now small house lights on the ground that stay put when you switch towns",
+    "Live view and Staff sign in buttons on the public site; Open editor on the stream page when you move the mouse"
   ]
 }

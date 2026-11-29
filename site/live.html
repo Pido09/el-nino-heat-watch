@@ -7,9 +7,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="app.css?v=v5">
+<link rel="stylesheet" href="app.css?v=v6">
 </head>
 <body class="is-live">
+<!-- shown only when someone moves a mouse over this page; OBS never does, so it never appears on the stream -->
+<a class="hbtn hbtn-staff edit-hint" id="edit-hint" href="/admin">Open editor</a>
 <!-- The broadcast screen: a fixed 1920×1080 stage, scaled to fit. Each region is filled by js/live.js. -->
 <div class="stage" id="stage">
   <div class="aurora" aria-hidden="true"></div>
@@ -37,9 +39,9 @@
   </main>
   <footer class="ticker" id="ticker"><span class="badge" id="tickbadge"></span><div class="tick-win"><div class="track" id="track"></div></div></footer>
 </div>
-<script type="module" src="js/terrain3d.js?v=v5"></script>
-<script src="js/core.js?v=v5"></script>
-<script src="js/map.js?v=v5"></script>
-<script src="js/live.js?v=v5"></script>
+<script type="module" src="js/terrain3d.js?v=v6"></script>
+<script src="js/core.js?v=v6"></script>
+<script src="js/map.js?v=v6"></script>
+<script src="js/live.js?v=v6"></script>
 </body>
 </html>

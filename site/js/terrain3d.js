@@ -66,7 +66,7 @@ function create(el, opts){
   scene.background = new THREE.Color('#071a14');
   scene.fog = new THREE.Fog('#071a14', 1400, 2600);
   const camera = new THREE.PerspectiveCamera(32, 1, 5, 6000);
-  scene.add(new THREE.HemisphereLight('#d8f0e0', '#0a1a12', 0.7));
+  const hemi = new THREE.HemisphereLight('#d8f0e0', '#0a1a12', 0.7); scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff4e0', 2.9); sun.position.set(-700, 420, -500); scene.add(sun);   // low sun from the north-west
 
   /* the ground texture (painted on a canvas) */
@@ -257,6 +257,61 @@ function create(el, opts){
     });
   }
 
+  /* ---------- night lights: house lights seen from above, like a night satellite picture ----------
+     Small warm dots on the ground itself, so they stay put as the camera moves. Dense round each town centre
+     (the poblacion), smaller clusters for barangays in the lowlands, none on the sea or high in the mountains.
+     The same places every time (seeded), and only at night. */
+  const glowTex = (function(){
+    const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,.75)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c);
+  })();
+  const lightMat = new THREE.PointsMaterial({ size: 2.4, map: glowTex, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, fog: false });
+  let lights = null, lightsOn = 0;
+  const TOWN_SIZE = { daet: 2.2, labo: 1.4, 'jose-panganiban': 1.4, paracale: 1.2, mercedes: 1.1, vinzons: 1.0 };
+  function buildLights(){
+    const pos = [], col = [], warm = new THREE.Color('#ffc861'), white = new THREE.Color('#fff0c8'), c = new THREE.Color();
+    shapes.forEach(function(s, si){
+      const rnd = seeded(1000 + si * 97), inside = function(x, y){ return s.polys.some(function(p){ return inPoly([x, y], p[0]); }); };
+      const gauss = function(){ return Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(2 * Math.PI * rnd()); };
+      const add = function(x, y, bright){
+        if (!inside(x, y)) return false;
+        const m = metresAt(H, x, y); if (m <= 1 || m > 420) return false;
+        const p = W(x, y); pos.push(p.x, lift(m) + 0.5, p.z);
+        c.copy(rnd() < 0.2 ? white : warm).multiplyScalar(1.5 * bright * (0.55 + rnd() * 0.45)); col.push(c.r, c.g, c.b);
+        return true;
+      };
+      const k = TOWN_SIZE[s.id] || 0.85;
+      /* the poblacion: a bright core and a looser ring of houses */
+      for (let i = 0; i < 90 * k; i++) add(s.anchor[0] + gauss() * 3.2, s.anchor[1] + gauss() * 3.2, 1);
+      for (let i = 0; i < 110 * k; i++) add(s.anchor[0] + gauss() * 9, s.anchor[1] + gauss() * 9, 0.8);
+      /* barangays: small clusters on low ground, with a thin line of houses back toward the town centre (the road) */
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; s.big.forEach(function(p){ x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
+      let made = 0;
+      for (let t = 0; t < 400 && made < 16 * k; t++){
+        const bx = x0 + rnd() * (x1 - x0), by = y0 + rnd() * (y1 - y0);
+        if (!inside(bx, by) || metresAt(H, bx, by) > 160 || metresAt(H, bx, by) <= 1) continue;
+        made++;
+        for (let i = 0; i < 12; i++) add(bx + gauss() * 1.8, by + gauss() * 1.8, 0.7);
+        for (let i = 0; i < 10; i++){ const f = rnd(); add(bx + (s.anchor[0] - bx) * f + gauss() * 0.8, by + (s.anchor[1] - by) * f + gauss() * 0.8, 0.45); }
+      }
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    lights = new THREE.Points(geo, lightMat); lights.renderOrder = 2; scene.add(lights);
+  }
+  /* fades in at night and out by day (about 1.5 s) */
+  function tickLights(dt){
+    if (!lights) return false;
+    const want = state.scene === 'night' ? 1 : 0;
+    lightsOn += (want - lightsOn) * (dt >= 1 ? 1 : Math.min(1, dt * 2));
+    lightMat.opacity = lightsOn * 0.95; lights.visible = lightsOn > 0.01;
+    lightMat.size = Math.max(1.8, view.dist * 0.0062);   // about the same few pixels whether the camera is near or far
+    sun.intensity = 2.9 - lightsOn * 2.3; hemi.intensity = 0.7 - lightsOn * 0.42;   // the ground goes dark at night so the lights show
+    return Math.abs(want - lightsOn) > 0.01;
+  }
+
   /* ---------- names and markers (HTML over the 3D view) ---------- */
   function buildLabels(){
     shapes.forEach(function(s){
@@ -340,6 +395,7 @@ function create(el, opts){
     const sky = !lessMotion() && !document.hidden && visible;
     if (sky){ tickClouds(dt); tickBirds(t, dt); moving = true; }
     else { tickClouds(1); birds.visible = false; }
+    if (tickLights(lessMotion() ? 1 : dt)) moving = true;
     /* the white-out: strongest when the gliding camera is in the middle of the cloud layer */
     const camY = camera.position.y, mid = (CLOUD_LOW + CLOUD_HIGH) / 2, half = (CLOUD_HIGH - CLOUD_LOW) / 2 + 60;
     veil.style.opacity = fly ? (Math.max(0, 1 - Math.abs(camY - mid) / half) * skyNow.op * 0.85).toFixed(3) : '0';
@@ -381,7 +437,7 @@ function create(el, opts){
   /* ---------- start ---------- */
   const ready = Promise.all([loadHeights(), loadImage('data/satellite.jpg?v=' + APP_VER).catch(function(){ return null; })]).then(function(r){
     H = r[0]; sat = r[1];
-    buildGround(); buildLabels(); paintGround(); paintLabels(); paintWater(state.signal);
+    buildGround(); buildLights(); buildLabels(); paintGround(); paintLabels(); paintWater(state.signal);
     resize(); flyTo(state.flyTarget || null, { instant: true });
   });
 
