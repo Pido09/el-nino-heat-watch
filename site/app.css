@@ -208,6 +208,14 @@ body.is-admin{min-height:100vh;font-size:16px;line-height:1.5}
 .tabs a[aria-current="page"]{background:var(--land);color:var(--ink);box-shadow:inset 0 -2px 0 var(--mint)}
 /* Control panel areas are named "pnl-…", never "ad-…": ad blockers hide anything called ad-top or ad-main, which blanked the panel in Chrome. */
 .pnl-main{max-width:880px;margin:0;padding:24px 28px 80px;display:flex;flex-direction:column;gap:20px}
+/* wide screens use the whole width: On air keeps the stream preview on the left (it stays in view while you scroll)
+   with the switches beside it; Heat index and People sit side by side */
+@media (min-width: 1280px){
+  .pnl-main.v-onair{max-width:1680px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(420px,1fr);align-items:start}
+  .pnl-main.v-onair > :first-child{grid-row:1 / span 20;position:sticky;top:96px}
+  .pnl-main.v-heat,.pnl-main.v-people{max-width:1400px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+  .pnl-main.v-announcements{max-width:1240px}
+}
 .pnl-main .pn{padding:20px}
 .pnl-main .lb{margin-bottom:14px}
 .pnl-main .sub-lb{margin-top:20px}

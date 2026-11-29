@@ -1,8 +1,6 @@
 {
-  "ver": "v13",
+  "ver": "v14",
   "notes": [
-    "Stream: anything switched off gives its room to the map, no empty gaps",
-    "Map: no more wave lines; better clouds (they stay off the towns) and more natural birds",
-    "No public site: the stream is what the public sees; By town filter in Announcements"
+    "Control panel uses the whole width on wide screens: the stream preview stays beside the On air switches"
   ]
 }

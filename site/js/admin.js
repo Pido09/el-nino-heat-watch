@@ -391,7 +391,7 @@ function render(force){
   if (!force && t === 'onair' && ADM.rendered === 'onair'){ syncOnAir(); return; }
   /* if a section ever fails to draw, say so on the page instead of leaving it blank */
   try { view.innerHTML = TABS[t](ADM.state); } catch (e) { view.innerHTML = '<div class="pn"><p><b>This section could not be shown.</b> Reload the page; if it keeps happening, send this to whoever maintains Bantayog Watch:</p><p class="hint">' + esc(t + ': ' + (e && e.message)) + '</p></div>'; if (window.console) console.error(e); }
-  ADM.rendered = t;
+  ADM.rendered = t; view.className = 'pnl-main v-' + t;   // each section can lay itself out (see app.css: wide screens)
   var ttl = document.getElementById('page-title'); if (ttl) ttl.textContent = TAB_TITLE[t];
   if (!ADM.drawnOnce){ ADM.drawnOnce = true; staggerIn(view); }
   afterDraw();
