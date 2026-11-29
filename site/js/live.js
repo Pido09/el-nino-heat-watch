@@ -80,12 +80,12 @@ function renderLive(){
     var sat = s.live.mapStyle === 'satellite';
     if (use3D()){
       /* the 3D terrain: built once, then only told what changed; it glides to the tour's town by itself */
-      if (!LIVE.t3){ var box = document.getElementById('map'); box.innerHTML = ''; LIVE.mapSvg = null; LIVE.t3 = Terrain3D.create(box, { towns: LIVE.geo.towns, water: true, orbit: true }); }
+      if (!LIVE.t3){ var box = document.getElementById('map'); box.innerHTML = ''; LIVE.mapSvg = null; LIVE.t3 = Terrain3D.create(box, { towns: LIVE.geo.towns, orbit: true, seeThrough: true }); if (LIVE.insets) LIVE.t3.inset(LIVE.insets[0], LIVE.insets[1]); }
       LIVE.t3.set({ scene: LIVE.scene, night: isNight(now), spotlight: target, marked: marked, satellite: sat, signal: s.live.signal || 0, heat: L.fill });
       LIVE.t3.fly(target);
     } else drawMap(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: target, lift: target, marked: marked, labels: 'full', satellite: sat }));
     document.querySelector('.map-panel').classList.toggle('sat-on', sat);
-    setRegion('attrib', (sat ? 'NAMRIA / PSA · Sentinel-2 cloudless by EOX (Copernicus 2016)' : 'Boundaries: NAMRIA / PSA') + (LIVE.t3 ? ' · Terrain: SRTM' : ''));
+    setRegion('attrib', sat ? 'Satellite: Sentinel-2 cloudless by EOX' : '');   // other credits are in the README; the satellite licence asks for this one
     if (!LIVE.t3 && target !== LIVE.camTarget){ LIVE.camTarget = target; aimCamera(target); }
     LIVE.lights = LIVE.t3 ? [] : mapLights('#map');   // the 3D map draws its own lights on the ground   // measured once a second, not every frame
   }
@@ -118,6 +118,8 @@ function layoutStage(left, right, ticker){
   st.style.setProperty('--lw', left ? '460px' : '0px'); st.style.setProperty('--gl', left ? '32px' : '0px');
   st.style.setProperty('--rw', right ? '460px' : '0px'); st.style.setProperty('--gr', right ? '32px' : '0px');
   st.style.setProperty('--tk', ticker ? '72px' : '0px');
+  LIVE.insets = [44 + (left ? 460 + 32 : 0), 44 + (right ? 460 + 32 : 0)];   // stage px covered on each side (padding + column + gap)
+  if (LIVE.t3) LIVE.t3.inset(LIVE.insets[0], LIVE.insets[1]);
 }
 
 /* The camera is built once; only the map inside it is redrawn, so a change mid-flight never makes it jump. */

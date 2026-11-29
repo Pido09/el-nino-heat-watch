@@ -137,7 +137,18 @@ body.is-live{background:#000;overflow:hidden;height:100vh}
 .stage .breaking{transition-property:transform;transition-duration:var(--d-panel);transition-timing-function:var(--ease-out)}
 
 .st-main{display:grid;grid-template-columns:var(--lw,460px) minmax(0,1fr) var(--rw,460px);gap:0;padding:32px 44px;min-height:0;transition:grid-template-columns .6s var(--ease-in-out)}
-.st-main > .map-panel{margin:0 var(--gr,32px) 0 var(--gl,32px);transition:margin .6s var(--ease-in-out)}
+/* the map fills the whole middle of the stage, behind the side columns: no box, no hard edges (it fades out
+   at the top and bottom). The 3D view frames the province in the open space between the columns. */
+.st-main{position:relative}
+.st-main > .col{grid-row:1;grid-column:1;position:relative;z-index:1}
+.st-main > .ann-col{grid-column:3}
+.st-main > .map-panel{position:absolute;inset:0;margin:0;z-index:0;border:0;border-radius:0;background:none;box-shadow:none;
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 56px,#000 calc(100% - 56px),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 56px,#000 calc(100% - 56px),transparent 100%)}
+.st-main > .map-panel::before,.st-main > .map-panel::after{display:none}
+.st-main > .map-panel .lb{top:54px;left:calc(72px + var(--lw,460px) + var(--gl,32px));transition:left .6s var(--ease-in-out)}
+.st-main > .map-panel .legend{bottom:52px;left:calc(72px + var(--lw,460px) + var(--gl,32px));transition:left .6s var(--ease-in-out)}
+.st-main > .map-panel .attrib{top:56px;bottom:auto;right:calc(72px + var(--rw,460px) + var(--gr,32px));max-width:none;font-size:12px}
+.st-main > .map-panel .attrib:empty{display:none}
 .st-main > .col{overflow:hidden;min-width:0}
 .st-main > .col > .off{display:none}
 .col{display:flex;flex-direction:column;gap:28px;min-height:0}

@@ -1,6 +1,6 @@
 {
-  "ver": "v18",
+  "ver": "v19",
   "notes": [
-    "Night lights follow the clock (6 PM to 5:30 AM), even when it rains"
+    "Stream map fills the whole middle with no box or hard edges; the credit line is gone (only a small satellite credit in Satellite)"
   ]
 }

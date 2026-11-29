@@ -55,7 +55,8 @@ function create(el, opts){
   const townAt = function(x, y){ const s = shapes.find(function(sh){ return sh.polys.some(function(p){ return inPoly([x, y], p[0]); }); }); return s ? s.id : null; };
 
   /* ---------- scene ---------- */
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: !!opts.seeThrough, powerPreference: 'high-performance' });
+  if (opts.seeThrough) renderer.setClearColor(0x000000, 0);   // the stream: the page's moving green shows round the map
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const canvas = renderer.domElement; canvas.className = 't3-canvas';
@@ -63,8 +64,8 @@ function create(el, opts){
   el.innerHTML = ''; el.appendChild(canvas); el.appendChild(labels); el.classList.add('t3-on');
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#071a14');
-  scene.fog = new THREE.Fog('#071a14', 1400, 2600);
+  scene.background = opts.seeThrough ? null : new THREE.Color('#071a14');
+  scene.fog = new THREE.Fog(opts.seeThrough ? '#06120C' : '#071a14', 1400, 2600);
   const camera = new THREE.PerspectiveCamera(32, 1, 5, 6000);
   const hemi = new THREE.HemisphereLight('#d8f0e0', '#0a1a12', 0.7); scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff4e0', 2.9); sun.position.set(-700, 420, -500); scene.add(sun);   // low sun from the north-west
@@ -74,6 +75,13 @@ function create(el, opts){
   const tg = tex.getContext('2d');
   const texture = new THREE.CanvasTexture(tex); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const groundMat = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.95, metalness: 0 });
+  /* see-through mode: the ground fades out towards its edges (no straight cut where the picture ends) */
+  const edgeFade = function(mx, my){ const u = (mx - BOX.x) / BOX.w, v = (my - BOX.y) / BOX.h, d = Math.min(u, 1 - u, v, 1 - v), k = Math.max(0, Math.min(1, d / 0.14)); return k * k * (3 - 2 * k); };
+  if (opts.seeThrough){
+    const ac = document.createElement('canvas'); ac.width = ac.height = 256; const ag = ac.getContext('2d'), img = ag.createImageData(256, 256);
+    for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++){ const a = Math.round(255 * edgeFade(BOX.x + (i + 0.5) / 256 * BOX.w, BOX.y + (j + 0.5) / 256 * BOX.h)), o = (j * 256 + i) * 4; img.data[o] = img.data[o + 1] = img.data[o + 2] = a; img.data[o + 3] = 255; }
+    ag.putImageData(img, 0, 0); groundMat.alphaMap = new THREE.CanvasTexture(ac); groundMat.transparent = true;
+  }
 
   let ground = null, H = null, sat = null, state = { spotlight: null, marked: {}, satellite: !!opts.satellite, signal: 0, heat: '#8FA699' };
   const labelEls = {};
@@ -155,7 +163,7 @@ function create(el, opts){
     const segX = 399, segY = Math.round(segX * BOX.h / BOX.w);
     const geo = new THREE.PlaneGeometry(BOX.w, BOX.h, segX, segY); geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++){ const mx = pos.getX(i) + 500, my = pos.getZ(i) + 380; const m = metresAt(H, mx, my); pos.setY(i, m > 0.5 ? lift(m) + 0.12 : 0); }   // land sits just above the water
+    for (let i = 0; i < pos.count; i++){ const mx = pos.getX(i) + 500, my = pos.getZ(i) + 380; const m = metresAt(H, mx, my) * (opts.seeThrough ? edgeFade(mx, my) : 1); pos.setY(i, m > 0.5 ? lift(m) + 0.12 : 0); }   // land sits just above the water
     geo.translate(BOX.x + BOX.w / 2 - 500, 0, BOX.y + BOX.h / 2 - 380);
     geo.computeVertexNormals();
     ground = new THREE.Mesh(geo, groundMat); scene.add(ground);
@@ -368,14 +376,14 @@ function create(el, opts){
   const view = { target: new THREE.Vector3(), dist: 1500, polar: 0.62, azim: 0 };   // polar = tilt from straight down (radians)
   function home(){
     const b = shapes.reduce(function(a, s){ s.big.forEach(function(p){ a[0] = Math.min(a[0], p[0]); a[1] = Math.min(a[1], p[1]); a[2] = Math.max(a[2], p[0]); a[3] = Math.max(a[3], p[1]); }); return a; }, [1e9, 1e9, -1e9, -1e9]);
-    return { cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, size: Math.max((b[2] - b[0]) / camera.aspect, b[3] - b[1]) };
+    return { cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, size: Math.max((b[2] - b[0]) / fitAspect(), b[3] - b[1]) };
   }
   function goal(id){
     const fit = function(size){ return size / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.22; };   // distance at which a span of this height fills the view
     if (!id){ const h = home(); return { target: W(h.cx, h.cy).setY(10), dist: fit(h.size), polar: opts.flat ? 0 : 0.5 }; }
     const s = shapes.find(function(x){ return x.id === id; }); if (!s) return goal(null);
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; s.big.forEach(function(p){ x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
-    const size = Math.max((x1 - x0) / camera.aspect, y1 - y0, 70) * 1.3;
+    const size = Math.max((x1 - x0) / fitAspect(), y1 - y0, 70) * 1.3;
     return { target: W((x0 + x1) / 2, (y0 + y1) / 2).setY(H ? lift(metresAt(H, (x0 + x1) / 2, (y0 + y1) / 2)) * 0.6 : 0), dist: fit(size), polar: opts.flat ? 0 : (opts.tilt || 0.72) };
   }
   function applyView(){
@@ -426,9 +434,18 @@ function create(el, opts){
     if (moving && visible) kick();
   }
   function kick(){ if (!raf) raf = requestAnimationFrame(frame); }
+  /* side panels covering the map (in px from the left and right edges): the province is framed in the open
+     space between them, and the picture's centre moves there too */
+  let insetL = 0, insetR = 0;
+  function fitAspect(){ const w = el.clientWidth || 1, h = el.clientHeight || 1; return Math.max(0.3, (w - insetL - insetR) / h); }
+  function applyOffset(){
+    const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return;
+    if (insetL || insetR) camera.setViewOffset(w, h, (insetR - insetL) / 2, 0, w, h); else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+  }
   function resize(){
     const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return;
-    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false); camera.aspect = w / h; applyOffset();
     if (!fly){ const g = goal(state.flyTarget || null); view.target.copy(g.target); view.dist = g.dist; view.polar = lessMotion() ? 0 : g.polar; }
     kick();
   }
@@ -476,6 +493,8 @@ function create(el, opts){
     /* glide to a town (or null: the whole province). Asking again for the town it is already going to does nothing. */
     fly: function(id, o){ o = o || {}; if (id === state.flyTarget && !o.instant) return; state.flyTarget = id; if (H) flyTo(id, o); },
     el: el,
+    /* how much of the left and right edges is covered (px); the view glides to the new framing */
+    inset: function(l, r){ if (l === insetL && r === insetR) return; insetL = l; insetR = r; applyOffset(); if (H) flyTo(state.flyTarget || null, { ms: 700 }); },
     destroy: destroy
   };
 }
