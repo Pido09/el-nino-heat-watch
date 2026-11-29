@@ -18,7 +18,12 @@ function formToAction(kind, f, now){
       barangays: f.barangays || '', start: manilaISO(f.startDate, f.startTime), end: manilaISO(f.endDate, f.endTime),
       declaredBy: f.declaredBy || '', reason: f.reason, sourceUrl: String(f.sourceUrl || '').trim(), details: f.details || '', help: f.help || '' };
     if (f.id) a.id = f.id;
-    if (f.kind === 'class'){ a.part = f.part || 'whole'; a.levels = f.levels || []; a.schools = f.schools || ''; a.shiftModular = !!f.shiftModular; }
+    if (f.kind === 'class'){
+      /* tick groups where one choice covers the rest: Whole day = morning and afternoon; Both = public and private; All levels */
+      var pt = [].concat(f.part || []), sc = [].concat(f.schools || []), lv = [].concat(f.levels || []);
+      a.part = !pt.length || pt.indexOf('whole') >= 0 || (pt.indexOf('am') >= 0 && pt.indexOf('pm') >= 0) ? 'whole' : pt[0];
+      a.schools = sc.indexOf('both') >= 0 || (sc.indexOf('public') >= 0 && sc.indexOf('private') >= 0) ? 'both' : sc[0] || '';
+      a.levels = lv.indexOf('all') >= 0 ? ['all'] : lv; a.shiftModular = !!f.shiftModular; }
     return a;
   }
   return null;
@@ -213,7 +218,16 @@ function syncOnAir(){
 /* the mini map and the live preview of the announcement form */
 function afterDraw(){
   var form = document.querySelector('[data-form="announce"]'); if (!form) return;
-  drawPickMap(form); drawPreview(form);
+  syncLevels(form); drawPickMap(form); drawPreview(form);
+}
+/* "All levels", "Both" schools and "Whole day" each cover the rest of their group: while one is ticked,
+   the others in that group are cleared and can't be picked */
+var COVERS = { levels: 'all', schools: 'both', part: 'whole' };
+function syncLevels(form){
+  Object.keys(COVERS).forEach(function(name){
+    var all = form.querySelector('[name="' + name + '"][value="' + COVERS[name] + '"]'); if (!all) return;
+    form.querySelectorAll('[name="' + name + '"]:not([value="' + COVERS[name] + '"])').forEach(function(c){ if (all.checked) c.checked = false; c.disabled = all.checked; });
+  });
 }
 function pickedTowns(form){ var f = readForm(form), sel = {}; (f.allTowns ? TOWNS.map(function(t){ return t.id; }) : (f.towns || [])).forEach(function(id){ sel[id] = true; }); return sel; }
 function drawPickMap(form){
@@ -343,9 +357,9 @@ function annForm(a){
     '<div class="row2">' + field('start', 'Starts', '<div class="dt"><input id="f-start" name="startDate" type="date" value="' + st.date + '"><input name="startTime" type="time" value="' + st.time + '" aria-label="Start time"></div>' + chips('start')) +
     field('end', 'Ends (optional)', '<div class="dt"><input id="f-end" name="endDate" type="date" value="' + en.date + '"><input name="endTime" type="time" value="' + en.time + '" aria-label="End time"></div>' + chips('end')) + '</div>' +
     '<fieldset class="class-only"><legend>For class suspensions</legend>' +
-      field('part', 'Part of the day', radios('part', [['whole', 'Whole day'], ['am', 'Morning'], ['pm', 'Afternoon']], a.part || 'whole')) +
+      field('part', 'Part of the day', checks('part', [['am', 'Morning'], ['pm', 'Afternoon'], ['whole', 'Whole day']], [a.part || 'whole'])) +
       field('levels', 'Levels', checks('levels', Object.keys(LEVEL_LABEL).map(function(l){ return [l, LEVEL_LABEL[l]]; }), a.levels || [])) +
-      field('schools', 'Schools', radios('schools', [['public', 'Public'], ['private', 'Private'], ['both', 'Both']], a.schools || 'both')) +
+      field('schools', 'Schools', checks('schools', [['public', 'Public'], ['private', 'Private'], ['both', 'Both']], [a.schools || 'both'])) +
       toggle('shiftModular', 'Shift to modular / alternative learning', a.shiftModular) +
     '</fieldset>' +
     '<div class="row2">' + field('declaredBy', 'Declared by', '<input id="f-declaredBy" name="declaredBy" placeholder="the Governor" value="' + esc(a.declaredBy || '') + '">') +
@@ -406,6 +420,7 @@ function onChange(ev){
   if (k){ var a = { type: 'live.set' }; a[k] = t.type === 'checkbox' ? t.checked : k === 'signal' ? Number(t.value) : t.value; send(a); return; }
   if (t.closest('form')) t.closest('form').classList.add('dirty');
   if (t.name === 'kind' && t.closest('[data-form="announce"]')) t.closest('form').setAttribute('data-kind', t.value);
+  if (COVERS[t.name] && t.closest('[data-form="announce"]')) syncLevels(t.closest('form'));
   if (t.closest('[data-form="announce"]')) formChanged(t.closest('form'));
 }
 /* any change in the announcement form: redraw the preview and map, keep a draft */

@@ -388,6 +388,10 @@ const liveChecks = (async function(){
   check('announcement form: end date and time', AD.formToAction('announce', Object.assign({}, base, { endDate: '2026-11-28', endTime: '17:00' }), now).end === '2026-11-28T17:00:00+08:00');
   const w = AD.formToAction('announce', Object.assign({}, base, { kind: 'water' }), now);
   check('announcement form: not a class → no class fields', !('levels' in w) && !('schools' in w) && !('shiftModular' in w) && !('part' in w), w);
+  const grp = function(o){ return AD.formToAction('announce', Object.assign({}, base, o), now); };
+  check('All levels covers the rest', JSON.stringify(grp({ levels: ['jhs', 'all'] }).levels) === '["all"]');
+  check('Both schools covers the rest; public + private = both', grp({ schools: ['public', 'both'] }).schools === 'both' && grp({ schools: ['public', 'private'] }).schools === 'both' && grp({ schools: ['private'] }).schools === 'private');
+  check('Whole day covers the rest; morning + afternoon = whole day', grp({ part: ['am', 'whole'] }).part === 'whole' && grp({ part: ['am', 'pm'] }).part === 'whole' && grp({ part: ['pm'] }).part === 'pm' && grp({ part: [] }).part === 'whole');
   check('announcement form: editing keeps the id', AD.formToAction('announce', Object.assign({}, base, { id: 'a1' }), now).id === 'a1');
   /* Phase 1.5: easier editing */
   const ids = AD.TEMPLATES.map(function(t){ return t.id; });
