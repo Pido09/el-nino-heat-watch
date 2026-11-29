@@ -1,7 +1,7 @@
 /* Bantayog Watch · core.js · shared by every page (loaded first).
    Towns, heat levels, Philippine time, the "next PAGASA update" countdown, announcement status,
    and the live link to the server. Plain functions only up top, so tests/run.js can check them. */
-var APP_VER = 'v16';
+var APP_VER = 'v17';
 
 /* ---------- towns ---------- */
 /* The 12 towns, A to Z. psgc is the PSA code used in site/data/towns.geojson. */
@@ -162,6 +162,7 @@ var ICONS = {
   work: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
   water: '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
   power: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+  fuel: '<path d="M3 22h12M4 9h10"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0V9.8a2 2 0 0 0-.6-1.4L18 5"/>',
   program: '<path d="M3 22h18"/><path d="M6 18v-7M10 18v-7M14 18v-7M18 18v-7"/><path d="m12 2 9 5H3z"/>',
   cooling: '<path d="M12 2v20M4.9 4.9l14.2 14.2M2 12h20M4.9 19.1 19.1 4.9"/><path d="m9 4 3 3 3-3M9 20l3-3 3 3M4 9l3 3-3 3M20 9l-3 3 3 3"/>',
   health: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
@@ -392,6 +393,71 @@ function staggerIn(el){
   Array.prototype.forEach.call(el.children, function(c, i){ c.style.setProperty('--i', i); });
   el.classList.add('enter');
   setTimeout(function(){ el.classList.remove('enter'); }, 450 + el.children.length * 80 + 100);
+}
+
+/* ---------- fuel prices ----------
+   Prices change every Tuesday, so a week is named by its Tuesday (YYYY-MM-DD, Manila time). The board compares
+   the newest week that has prices with the week before it. */
+var FUEL_LABEL = { diesel: 'Diesel', gas91: 'Gasoline' };
+function fuelWeek(now){
+  var k = dateKey(now), p = k.split('-'), dow = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay();
+  return dateKey(now - ((dow - 2 + 7) % 7) * 86400000);
+}
+function fmtPeso(n){ return '₱' + Number(n).toFixed(2); }
+function fmtWeek(key){ var p = key.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).toLocaleDateString('en-PH', { timeZone: 'UTC', month: 'short', day: 'numeric' }); }
+/* { week, prev, rows: [{ station, diesel: { price, change }, gas91: {...} }] } or null when nothing is entered yet */
+function fuelBoard(state, now){
+  var F = state.fuel || { stations: [], weeks: {} }, cur = fuelWeek(now);
+  var weeks = Object.keys(F.weeks || {}).filter(function(w){ return w <= cur && Object.keys(F.weeks[w]).length; }).sort();
+  if (!weeks.length || !F.stations.length) return null;
+  var week = weeks[weeks.length - 1], prev = weeks.length > 1 ? weeks[weeks.length - 2] : null, W = F.weeks[week], P = prev ? F.weeks[prev] : {};
+  var rows = F.stations.filter(function(st){ return W[st.id]; }).map(function(st){
+    var row = { station: st };
+    ['diesel', 'gas91'].forEach(function(f){
+      var v = W[st.id][f]; if (v == null) return;
+      var before = P[st.id] && P[st.id][f]; row[f] = { price: v, change: before == null ? null : Math.round((v - before) * 100) / 100 };
+    });
+    return row;
+  });
+  return rows.length ? { week: week, prev: prev, rows: rows } : null;
+}
+/* "▲ 0.80", "▼ 0.50", "No change" or "New" (the arrow and the word carry the meaning, not only the colour) */
+function fuelChange(c){
+  if (!c) return '<span class="chg new">New</span>';
+  if (c.change === null) return '<span class="chg new">New</span>';
+  if (c.change === 0) return '<span class="chg same">No change</span>';
+  return '<span class="chg ' + (c.change > 0 ? 'up' : 'down') + '">' + (c.change > 0 ? '▲ ' : '▼ ') + Math.abs(c.change).toFixed(2) + '</span>';
+}
+function fuelBoardHTML(fb){
+  return '<article class="pn card fuel-board"><div class="kind-bar k-fuel">' + ic('fuel') + '<span>FUEL PRICES</span></div>' +
+    '<p class="fb-week">This week, from Tue ' + esc(fmtWeek(fb.week)) + (fb.prev ? ' · change since Tue ' + esc(fmtWeek(fb.prev)) : '') + '</p>' +
+    '<table class="fb"><thead><tr><th>Station</th><th>Diesel</th><th>Gasoline</th></tr></thead><tbody>' + fb.rows.slice(0, 8).map(function(r){
+      var cell = function(c){ return c ? '<td><b class="num">' + fmtPeso(c.price) + '</b>' + fuelChange(c) + '</td>' : '<td class="na">—</td>'; };
+      return '<tr><td><span class="fb-st">' + (r.station.logo ? '<img src="' + esc(r.station.logo) + '" alt="" width="40" height="40">' : '<span class="fb-nologo">' + ic('fuel') + '</span>') +
+        '<span><b>' + esc(r.station.name) + '</b>' + (r.station.town ? '<small>' + esc(townById(r.station.town).name) + '</small>' : '') + '</span></span></td>' + cell(r.diesel) + cell(r.gas91) + '</tr>';
+    }).join('') + '</tbody></table></article>';
+}
+
+/* ---------- the ticker builds itself ----------
+   Short "LABEL · detail" lines from what is on (heat, next update, announcements, fuel), then any lines staff typed. */
+function tickerLines(state, now){
+  var L = state.live || {}, A = L.tickerAuto || { heat: true, next: true, announcements: true, fuel: true }, out = [];
+  var hs = heatStatus(state, now);
+  if (A.heat && hs.shown) out.push('HEAT INDEX · ' + hs.shown.value + '°C' + (hs.level.level ? ' · ' + hs.level.name : ''));
+  if (A.next && hs.next) out.push('NEXT PAGASA UPDATE · ' + fmtTime(hs.next));
+  if (A.announcements) activeAnnouncements(state, now).forEach(function(a){
+    var st = announcementStatus(a, now); if (st !== 'in-effect' && st !== 'upcoming') return;
+    var bits = [kindLabel(a).toUpperCase(), townsText(a.towns)];
+    if (a.kind === 'class' && a.part && a.part !== 'whole') bits.push(PART_LABEL[a.part]);
+    bits.push(st === 'upcoming' ? 'from ' + fmtDate(a.start) + ', ' + fmtTime(a.start) : a.end ? 'until ' + (dateKey(a.end) === dateKey(now) ? fmtTime(a.end) : fmtDate(a.end) + ', ' + fmtTime(a.end)) : 'until lifted');
+    out.push(bits.join(' · '));
+  });
+  var fb = A.fuel ? fuelBoard(state, now) : null;
+  if (fb) fb.rows.forEach(function(r){
+    var part = function(f){ var c = r[f]; if (!c) return ''; return ' · ' + FUEL_LABEL[f] + ' ' + fmtPeso(c.price) + (c.change ? (c.change > 0 ? ' ▲' : ' ▼') + Math.abs(c.change).toFixed(2) : ''); };
+    out.push('FUEL · ' + r.station.name + part('diesel') + part('gas91'));
+  });
+  return out.concat(L.ticker || []);
 }
 
 /* how many announcements are in effect or coming up in each town (the panel's town filter shows these) */

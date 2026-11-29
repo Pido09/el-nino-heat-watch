@@ -370,6 +370,19 @@ const liveChecks = (async function(){
   check('icons are inline SVG', LV.ic('check').indexOf('<svg class="ic"') === 0);
   check('every announcement type has its own icon', Object.keys(LV.KIND_LABEL).every(function(k){ return LV.ICONS[LV.KIND_ICON[k]]; }) && new Set(Object.keys(LV.KIND_ICON).map(function(k){ return LV.KIND_ICON[k]; })).size === Object.keys(LV.KIND_LABEL).length && LV.KIND_LABEL.program === 'Government program');
   check('announcement card starts with a big type bar in capitals, with its icon', LV.announcementCard(cls, now, {}).indexOf('<div class="kind-bar k-class"><svg class="ic"') >= 0 && LV.announcementCard(cls, now, {}).indexOf('>CLASS SUSPENSION<') > 0);
+  (function(){
+    const day = M(2026, 11, 28, 13, 42);   // a Saturday
+    check('fuel week is the Tuesday on or before today', LV.fuelWeek(day) === '2026-11-24' && LV.fuelWeek(M(2026, 11, 24, 8, 0)) === '2026-11-24' && LV.fuelWeek(M(2026, 11, 23, 8, 0)) === '2026-11-17');
+    const st = { live: { tickerAuto: { heat: false, next: false, announcements: false, fuel: true }, ticker: ['Own line'] }, heat: { province: { readings: {}, history: [] } }, settings: {}, announcements: [],
+      fuel: { stations: [{ id: 's1', name: 'Petron Daet', town: 'daet', logo: '' }, { id: 's2', name: 'Shell Labo', town: 'labo', logo: '' }], weeks: { '2026-11-17': { s1: { diesel: 57.4, gas91: 61.1 } }, '2026-11-24': { s1: { diesel: 58.2, gas91: 61.1 }, s2: { diesel: 59 } } } } };
+    const fb = LV.fuelBoard(st, day);
+    check('fuel board compares with the week before', fb.week === '2026-11-24' && fb.prev === '2026-11-17' && fb.rows[0].diesel.change === 0.8 && fb.rows[0].gas91.change === 0 && fb.rows[1].diesel.change === null);
+    const html = LV.fuelBoardHTML(fb);
+    check('fuel board shows the change with an arrow and words', html.indexOf('▲ 0.80') > 0 && html.indexOf('No change') > 0 && html.indexOf('>New<') > 0 && html.indexOf('₱58.20') > 0);
+    const lines = LV.tickerLines(st, day);
+    check('the ticker builds short fuel lines, then staff lines', lines[0] === 'FUEL · Petron Daet · Diesel ₱58.20 ▲0.80 · Gasoline ₱61.10' && lines[lines.length - 1] === 'Own line', lines);
+    check('no fuel prices yet: no board', LV.fuelBoard(Object.assign({}, st, { fuel: { stations: [], weeks: {} } }), day) === null);
+  })();
   check('map marker shows the most pressing type', LV.pickKind('cooling', 'water') === 'water' && LV.pickKind('water', 'general') === 'water' && LV.pickKind(undefined, 'power') === 'power');
   check('a class suspension that also covers work says so on the card', LV.announcementCard(Object.assign({}, cls, { alsoWork: true }), now, {}).indexOf('>CLASS AND WORK SUSPENSION<') > 0 && LV.kindLabel({ kind: 'work' }) === 'Work suspension');
 })();
@@ -508,8 +521,23 @@ const liveChecks = (async function(){
     check('spotlight can be tour, off, or a town', ['tour', 'none', 'labo'].every(function(v){ return W.applyAction(s0, { type: 'live.set', spotlight: v }, 'x', now).ok; }) && !W.applyAction(s0, { type: 'live.set', spotlight: 'atlantis' }, 'x', now).ok);
     check('typhoon signal 0 to 5 only', W.applyAction(s0, { type: 'live.set', signal: 3 }, 'x', now).state.live.signal === 3 && !W.applyAction(s0, { type: 'live.set', signal: 6 }, 'x', now).ok && !W.applyAction(s0, { type: 'live.set', signal: 1.5 }, 'x', now).ok);
     check('map style simple or satellite', W.applyAction(s0, { type: 'live.set', mapStyle: 'satellite' }, 'x', now).ok && !W.applyAction(s0, { type: 'live.set', mapStyle: 'hd' }, 'x', now).ok);
+    /* fuel prices */
+    check('Tuesday check', W.isTuesday('2026-11-24') && !W.isTuesday('2026-11-25') && !W.isTuesday('nope'));
+    const st1 = W.applyAction(s0, { type: 'fuel.station.save', name: 'Petron Daet', town: 'daet', logo: 'data:image/png;base64,AAAA' }, 'x', now);
+    check('a station is added with its town and logo', st1.ok && st1.state.fuel.stations.length === 1 && st1.state.fuel.stations[0].town === 'daet' && st1.state.fuel.stations[0].logo.indexOf('data:image/png') === 0);
+    check('a station logo must be a small picture', !W.applyAction(s0, { type: 'fuel.station.save', name: 'X', logo: 'javascript:alert(1)' }, 'x', now).ok && !W.applyAction(s0, { type: 'fuel.station.save', name: 'X', logo: 'data:image/png;base64,' + 'A'.repeat(30000) }, 'x', now).ok);
+    check('a station needs a name and a real town', !W.applyAction(s0, { type: 'fuel.station.save', name: ' ' }, 'x', now).ok && !W.applyAction(s0, { type: 'fuel.station.save', name: 'X', town: 'atlantis' }, 'x', now).ok);
+    const sid = st1.state.fuel.stations[0].id;
+    const edit = W.applyAction(st1.state, { type: 'fuel.station.save', id: sid, name: 'Petron Vinzons Ave', town: 'daet', logo: null }, 'x', now);
+    check('editing a station without a new logo keeps the old one', edit.ok && edit.state.fuel.stations[0].logo === 'data:image/png;base64,AAAA' && edit.state.fuel.stations[0].name === 'Petron Vinzons Ave');
+    const pr = W.applyAction(st1.state, { type: 'fuel.prices.set', week: '2026-11-24', prices: { [sid]: { diesel: 58.2, gas91: null }, ghost: { diesel: 60 } } }, 'x', now);
+    check('prices are saved by their Tuesday; empty boxes and unknown stations are left out', pr.ok && pr.state.fuel.weeks['2026-11-24'][sid].diesel === 58.2 && !('gas91' in pr.state.fuel.weeks['2026-11-24'][sid]) && !pr.state.fuel.weeks['2026-11-24'].ghost);
+    check('prices need a Tuesday and a sensible peso amount', !W.applyAction(st1.state, { type: 'fuel.prices.set', week: '2026-11-25', prices: {} }, 'x', now).ok && !W.applyAction(st1.state, { type: 'fuel.prices.set', week: '2026-11-24', prices: { [sid]: { diesel: 5 } } }, 'x', now).ok && !W.applyAction(st1.state, { type: 'fuel.prices.set', week: '2026-11-24', prices: { [sid]: { diesel: 58.205 } } }, 'x', now).ok);
+    const stGone = W.applyAction(pr.state, { type: 'fuel.station.delete', id: sid }, 'x', now);
+    check('removing a station removes its prices', stGone.ok && !stGone.state.fuel.stations.length && !stGone.state.fuel.weeks['2026-11-24'][sid]);
+    check('the ticker sources can be switched off one by one', W.applyAction(s0, { type: 'live.set', tickerAuto: { fuel: false } }, 'x', now).state.live.tickerAuto.fuel === false && !W.applyAction(s0, { type: 'live.set', tickerAuto: { weather: true } }, 'x', now).ok);
     check('typhoon scene can be locked', W.applyAction(s0, { type: 'live.set', scene: 'typhoon' }, 'x', now).ok);
-    check('older saved state moves to the town tour once', (function(){ const o = JSON.parse(JSON.stringify(s0)); o.live.spotlight = 'daet'; delete o.live.signal; delete o.live.mapStyle; o.live.breaking = { text: 'x', family: 'hazard' }; delete o.v; const m = W.migrate(o); return m.live.spotlight === 'tour' && m.live.signal === 0 && m.live.mapStyle === 'simple' && m.live.breaking.kind === 'general' && m.v === 16 && W.migrate(Object.assign({}, m, { live: Object.assign({}, m.live, { spotlight: 'labo' }) })).live.spotlight === 'labo'; })());
+    check('older saved state moves to the town tour once', (function(){ const o = JSON.parse(JSON.stringify(s0)); o.live.spotlight = 'daet'; delete o.live.signal; delete o.live.mapStyle; o.live.breaking = { text: 'x', family: 'hazard' }; delete o.v; const m = W.migrate(o); return m.live.spotlight === 'tour' && m.live.signal === 0 && m.live.mapStyle === 'simple' && m.live.breaking.kind === 'general' && m.v === 17 && Array.isArray(m.fuel.stations) && m.live.widgets.fuel === true && m.live.tickerAuto.fuel === true && W.migrate(Object.assign({}, m, { live: Object.assign({}, m.live, { spotlight: 'labo' }) })).live.spotlight === 'labo'; })());
     check('live.set refuses an unknown banner type', !W.applyAction(s0, { type: 'live.set', breaking: { text: 'x', kind: 'party' } }, 'x', now).ok);
     const se = W.applyAction(s0, { type: 'settings.set', releaseTimes: ['17:00', '05:00', '17:00'] }, 'x', now);
     check('settings.set sorts and de-duplicates release times', se.ok && JSON.stringify(se.state.settings.releaseTimes) === '["05:00","17:00"]');

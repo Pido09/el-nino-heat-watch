@@ -190,7 +190,7 @@ function partsOf(ms){ var p = manilaParts(ms); return { date: p.dateKey, time: (
 function options(list, val){ return list.map(function(o){ return '<option value="' + o[0] + '"' + (o[0] === val ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join(''); }
 
 /* ---------- On air ---------- */
-var WIDGET_LABEL = [['heat', 'Heat index'], ['next', 'Next PAGASA update'], ['clock', 'Clock and date'], ['announcements', 'Announcements'], ['ticker', 'Ticker'], ['bug', 'PIO logo'], ['breaking', 'Breaking banner']];
+var WIDGET_LABEL = [['heat', 'Heat index'], ['next', 'Next PAGASA update'], ['clock', 'Clock and date'], ['announcements', 'Announcements'], ['ticker', 'Ticker'], ['bug', 'PIO logo'], ['breaking', 'Breaking banner'], ['fuel', 'Fuel prices']];
 function viewOnAir(s){
   var L = s.live;
   return '<section class="pn"><div class="lb">On air</div>' + toggle('onAir', 'Show the LIVE sign on the stream', L.onAir, 'data-live="onAir"') +
@@ -200,7 +200,10 @@ function viewOnAir(s){
     field('spotlight', 'Spotlight', '<select id="f-spotlight" data-live="spotlight">' + options([['tour', 'Town tour (towns with announcements)'], ['none', 'Off (whole province)']].concat(TOWNS.map(function(t){ return [t.id, 'Pin: ' + t.name]; })), L.spotlight || 'tour') + '</select>', 'The tour visits each town with an announcement, about 15 s each.') + '</div>' +
     '<div class="row2">' + field('signal', 'PAGASA wind signal', '<div class="seg" role="radiogroup">' + [0, 1, 2, 3, 4, 5].map(function(n){ return '<label><input type="radio" name="signal" value="' + n + '" data-live="signal"' + ((L.signal || 0) === n ? ' checked' : '') + '><span>' + (n ? 'No. ' + n : 'None') + '</span></label>'; }).join('') + '</div>', 'Any signal shows the Typhoon scene; the waves grow with it.') +
     field('mapStyle', 'Map', '<div class="seg" role="radiogroup">' + [['simple', 'Simple'], ['satellite', 'Satellite']].map(function(o){ return '<label><input type="radio" name="mapStyle" value="' + o[0] + '" data-live="mapStyle"' + ((L.mapStyle || 'simple') === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>') + '</div></section>' +
-    '<form novalidate class="pn" data-form="ticker"><div class="lb">Ticker</div>' + field('ticker', 'Ticker lines', '<textarea id="f-ticker" name="ticker" rows="4">' + esc(L.ticker.join('\n')) + '</textarea>', 'One line each, up to 8. Follow the authorities’ advisories.') +
+    '<form novalidate class="pn" data-form="ticker"><div class="lb">Ticker</div><p class="hint">The ticker writes itself from what is on. Pick what it includes:</p>' +
+    '<div class="switches">' + [['heat', 'Heat index'], ['next', 'Next PAGASA update'], ['announcements', 'Announcements'], ['fuel', 'Fuel prices']].map(function(o){ return toggle('ta-' + o[0], o[1], !L.tickerAuto || L.tickerAuto[o[0]] !== false, 'data-tauto="' + o[0] + '"'); }).join('') + '</div>' +
+    '<div class="tick-now"><span class="hint">On the ticker now:</span>' + (tickerLines(s, serverNow()).slice(0, 8).map(function(l){ return '<span class="tl">' + esc(l) + '</span>'; }).join('') || '<span class="hint">Nothing yet.</span>') + '</div>' +
+    field('ticker', 'Your own lines (optional)', '<textarea id="f-ticker" name="ticker" rows="3">' + esc(L.ticker.join('\n')) + '</textarea>', 'Short lines of your own, shown after the automatic ones. One per line, up to 8. Follow the authorities’ advisories.') +
     '<div class="chips sug" role="group" aria-label="Suggestions"><span class="hint">Suggestions:</span>' + suggestions(s, serverNow()).ticker.map(function(t){ return '<button type="button" class="chip" data-act="sugTicker" data-t="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '</div>' +
     '<button class="btn primary" type="submit">Save ticker</button></form>' +
     '<form novalidate class="pn" data-form="breaking"><div class="lb">Breaking banner</div>' + field('breaking', 'Banner text', '<input id="f-breaking" name="text" maxlength="120" value="' + esc(L.breaking.text) + '">') +
@@ -382,6 +385,57 @@ function viewSettings(s){
     '<button class="btn primary" type="submit">Save settings</button></form>';
 }
 
+/* ---------- Fuel prices: this week's prices (by the Tuesday they took effect) and the stations ---------- */
+function viewFuel(s){
+  var F = s.fuel || { stations: [], weeks: {} }, now = serverNow(), cur = fuelWeek(now), weeks = [];
+  for (var i = 0; i < 6; i++) weeks.push(fuelWeek(now - i * 7 * 86400000));
+  var wk = weeks.indexOf(ADM.fuelWeek) >= 0 ? ADM.fuelWeek : cur, prevKey = weeks[weeks.indexOf(wk) + 1] || fuelWeek(Date.parse(wk + 'T12:00:00+08:00') - 7 * 86400000);
+  var W = F.weeks[wk] || {}, P = F.weeks[prevKey] || {};
+  var logo = function(st, size){ return st.logo ? '<img class="st-logo" src="' + esc(st.logo) + '" alt="" width="' + size + '" height="' + size + '">' : '<span class="st-logo none">' + ic('fuel') + '</span>'; };
+  var html = '';
+  if (!F.stations.length) html += '<div class="pn empty-start"><h2>Add your gas stations first</h2><p>Add each station with its town and logo below. Then enter their prices every Tuesday: the stream shows the board with the change since the week before.</p></div>';
+  else html += '<form novalidate class="pn" data-form="fuelPrices"><div class="lb">Prices</div>' +
+    field('week', 'Week', '<select id="f-week" name="week" data-fuel-week>' + options(weeks.map(function(w){ return [w, 'Tuesday, ' + fmtWeek(w) + (w === cur ? ' (this week)' : '')]; }), wk) + '</select>', 'Prices change every Tuesday. The stream compares with the Tuesday before.') +
+    '<div class="fp-wrap"><table class="fp"><thead><tr><th>Station</th><th>Diesel (₱ per litre)</th><th>Gasoline, RON 91 (₱ per litre)</th></tr></thead><tbody>' + F.stations.map(function(st){
+      var cell = function(f){
+        var v = W[st.id] && W[st.id][f], before = P[st.id] && P[st.id][f];
+        return '<td data-field="p-' + esc(st.id) + '-' + f + '"><input id="f-p-' + esc(st.id) + '-' + f + '" name="p-' + esc(st.id) + '-' + f + '" type="number" inputmode="decimal" step="0.01" min="20" max="250" placeholder="—" value="' + (v == null ? '' : v.toFixed(2)) + '" aria-label="' + esc(st.name) + ', ' + FUEL_LABEL[f] + '">' +
+          (before != null ? '<small class="hint">Last week ' + fmtPeso(before) + '</small>' : '') + '</td>';
+      };
+      return '<tr><td><span class="fp-st">' + logo(st, 32) + '<span><b>' + esc(st.name) + '</b>' + (st.town ? '<small>' + esc(townById(st.town).name) + '</small>' : '') + '</span></span></td>' + cell('diesel') + cell('gas91') + '</tr>';
+    }).join('') + '</tbody></table></div>' +
+    '<p class="hint">Leave a box empty when a station has no price for it.</p><button class="btn primary" type="submit">Save prices</button></form>';
+  /* stations: the list, and one form to add or edit */
+  var ed = ADM.editStation ? F.stations.filter(function(x){ return x.id === ADM.editStation; })[0] : null;
+  html += '<section class="pn"><div class="lb">Stations</div>' + (F.stations.length ? '<ul class="st-list">' + F.stations.map(function(st){
+      return '<li>' + logo(st, 40) + '<span class="st-n"><b>' + esc(st.name) + '</b>' + (st.town ? '<small>' + esc(townById(st.town).name) + '</small>' : '') + '</span><span class="btns"><button type="button" class="btn" data-act="stEdit" data-id="' + esc(st.id) + '">Edit</button><button type="button" class="btn danger" data-act="stDel" data-id="' + esc(st.id) + '">Remove</button></span></li>';
+    }).join('') + '</ul>' : '<p class="hint">No stations yet.</p>') + '</section>' +
+    '<form novalidate class="pn" data-form="station"' + (ed ? ' data-id="' + esc(ed.id) + '"' : '') + '><div class="lb">' + (ed ? 'Edit ' + esc(ed.name) : 'Add a station') + '</div>' +
+    '<div class="row2">' + field('name', 'Station name', '<input id="f-name" name="name" maxlength="40" placeholder="Petron Vinzons Avenue" value="' + esc(ed ? ed.name : '') + '">') +
+    field('town', 'Town', '<select id="f-town" name="town">' + options([['', 'Not set']].concat(TOWNS.map(function(t){ return [t.id, t.name]; })), ed ? ed.town : '') + '</select>') + '</div>' +
+    field('logo', 'Logo', '<div class="logo-pick"><span id="logo-prev">' + (ed && ed.logo ? '<img class="st-logo" src="' + esc(ed.logo) + '" alt="" width="64" height="64">' : '<span class="st-logo none big">' + ic('fuel') + '</span>') + '</span>' +
+      '<span class="lp-btns"><label class="btn"><input type="file" id="f-logo" accept="image/png,image/jpeg,image/webp" hidden>Choose a picture</label>' + (ed && ed.logo ? '<button type="button" class="btn" data-act="stLogoClear">No logo</button>' : '') + '</span>' +
+      '<input type="hidden" name="logo" id="f-logoData" value=""></div>', 'A PNG, JPG or WebP. It is made small (96 × 96) before saving.') +
+    '<div class="btns"><button class="btn primary" type="submit">' + (ed ? 'Save station' : 'Add station') + '</button>' + (ed ? '<button type="button" class="btn" data-act="stCancel">Cancel</button>' : '') + '</div></form>';
+  return html;
+}
+/* a picked logo is drawn onto a 96×96 square (kept whole, centred) and saved as a small WebP (PNG where WebP isn't available) */
+function readLogo(input){
+  var file = input.files && input.files[0]; if (!file) return;
+  input.closest('form').classList.add('dirty');   // mark it now, so a redraw while the picture loads keeps this form
+  var img = new Image(), url = URL.createObjectURL(file);
+  img.onload = function(){
+    var c = document.createElement('canvas'); c.width = c.height = 96; var g = c.getContext('2d'), k = Math.min(96 / img.width, 96 / img.height);
+    g.drawImage(img, (96 - img.width * k) / 2, (96 - img.height * k) / 2, img.width * k, img.height * k);
+    URL.revokeObjectURL(url);
+    var data = c.toDataURL('image/webp', 0.85); if (data.indexOf('data:image/webp') !== 0) data = c.toDataURL('image/png');
+    var form = document.querySelector('[data-form="station"]'); if (!form) return; form.querySelector('#f-logoData').value = data; form.classList.add('dirty');
+    document.getElementById('logo-prev').innerHTML = '<img class="st-logo" src="' + data + '" alt="" width="64" height="64">';
+  };
+  img.onerror = function(){ URL.revokeObjectURL(url); toast('That file is not a picture we can read. Try a PNG or JPG.'); };
+  img.src = url;
+}
+
 /* ---------- People (up to 3; only the first account manages them) ---------- */
 function viewPeople(s){
   var me = ADM.me || {}, list = ADM.people || [];
@@ -394,8 +448,8 @@ function viewPeople(s){
 function loadPeople(){ return fetch('/api/auth/profiles').then(function(r){ return r.json(); }).then(function(p){ ADM.people = p.profiles || []; }, function(){}); }
 
 /* ---------- drawing ---------- */
-var TABS = { onair: viewOnAir, heat: viewHeat, announcements: viewAnnouncements, people: viewPeople, settings: viewSettings };
-var TAB_TITLE = { onair: 'On air', heat: 'Heat index', announcements: 'Announcements', people: 'People', settings: 'Settings' };
+var TABS = { onair: viewOnAir, heat: viewHeat, announcements: viewAnnouncements, fuel: viewFuel, people: viewPeople, settings: viewSettings };
+var TAB_TITLE = { onair: 'On air', heat: 'Heat index', announcements: 'Announcements', fuel: 'Fuel prices', people: 'People', settings: 'Settings' };
 function tab(){ var t = location.hash.slice(1); return TABS[t] ? t : 'onair'; }
 /* Redraws the current tab when new data arrives, but never under someone who is typing in a form there.
    On the On air tab only the switches are updated, so the preview keeps playing. */
@@ -417,6 +471,9 @@ function render(force){
 /* ---------- events ---------- */
 function onChange(ev){
   var t = ev.target;
+  if (t.hasAttribute('data-fuel-week')){ ADM.fuelWeek = t.value; render(true); return; }
+  if (t.id === 'f-logo'){ readLogo(t); return; }
+  if (t.hasAttribute('data-tauto')){ var ta = {}; ta[t.getAttribute('data-tauto')] = t.checked; send({ type: 'live.set', tickerAuto: ta }); return; }
   if (t.hasAttribute('data-widget')){ var w = {}; w[t.getAttribute('data-widget')] = t.checked; send({ type: 'live.set', widgets: w }); return; }
   var k = t.getAttribute('data-live');
   if (k){ var a = { type: 'live.set' }; a[k] = t.type === 'checkbox' ? t.checked : k === 'signal' ? Number(t.value) : t.value; send(a); return; }
@@ -449,6 +506,8 @@ function onSubmit(ev){
   else if (kind === 'breaking') action = { type: 'live.set', breaking: { text: f.text, kind: f.kind }, widgets: { breaking: !!f.text.trim() } };
   else if (kind === 'settings') action = { type: 'settings.set', releaseTimes: f.releaseTimes.split(/[\s,]+/).filter(Boolean), station: f.station, office: f.office };
   else if (kind === 'person') action = { type: 'people.add', name: f.name, pin: f.pin };
+  else if (kind === 'fuelPrices'){ var prices = {}; Object.keys(f).forEach(function(k){ var m = /^p-(.+)-(diesel|gas91)$/.exec(k); if (!m) return; (prices[m[1]] = prices[m[1]] || {})[m[2]] = f[k] === '' ? null : Number(f[k]); }); action = { type: 'fuel.prices.set', week: f.week, prices: prices }; }
+  else if (kind === 'station') action = { type: 'fuel.station.save', id: form.getAttribute('data-id') || undefined, name: f.name, town: f.town, logo: f.logo === '' ? null : f.logo === 'none' ? '' : f.logo };
   else if (kind === 'setup'){
     fetch('/api/auth/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: f.code, name: f.name, pin: f.pin }) }).then(function(r){ return r.json(); }).then(function(res){
       if (res.ok){ $('#signin').hidden = true; document.body.classList.remove('signed-out'); start(); } else showError(form, res.field, res.error);
@@ -463,6 +522,7 @@ function onSubmit(ev){
     toast(kind === 'heat' ? 'Heat index saved and on air' : kind === 'announce' ? 'Announcement saved and on air' : 'Saved');
     if (kind === 'announce') clearDraft(formKey(form));
     if (kind === 'announce' || kind === 'heat'){ ADM.editing = null; render(true); }
+    if (kind === 'station' || kind === 'fuelPrices'){ ADM.editStation = null; render(true); }
     if (kind === 'person'){ ADM.people = res.people; render(true); }
   });
 }
@@ -473,6 +533,10 @@ function onClick(ev){
   var act = b.getAttribute('data-act'), id = b.getAttribute('data-id');
   if (act === 'reload') location.reload();
   if (act === 'liveView'){ liveView(); return; }
+  if (act === 'stEdit'){ ADM.editStation = b.getAttribute('data-id'); render(true); var nf = document.getElementById('f-name'); if (nf) nf.focus(); return; }
+  if (act === 'stCancel'){ ADM.editStation = null; render(true); return; }
+  if (act === 'stLogoClear'){ var lf = b.closest('form'); lf.querySelector('#f-logoData').value = 'none'; lf.classList.add('dirty'); document.getElementById('logo-prev').innerHTML = '<span class="st-logo none big">' + ic('fuel') + '</span>'; return; }
+  if (act === 'stDel'){ var sid = b.getAttribute('data-id'); askInPage('Remove this station and its prices?', 'Remove', 'Keep it').then(function(ok){ if (ok) send({ type: 'fuel.station.delete', id: sid }).then(function(r){ if (r.ok) toast('Station removed'); }); }); return; }
   if (act === 'townFilter'){ var tid = b.getAttribute('data-id'); ADM.townFilter = tid && tid !== ADM.townFilter ? tid : null; render(true); return; }
   if (act === 'newTpl'){ var nt = TEMPLATES.filter(function(x){ return x.id === b.getAttribute('data-tpl'); })[0]; ADM.editing = 'new'; render(true); var nf = document.querySelector('form[data-form="announce"]'); if (nt && nf) applyTemplate(nf, nt); return; }
   if (act === 'newAnn' || act === 'resumeDraft'){ var d = loadDraft(draftKey(null)); ADM.restored = !!d; ADM.editing = d ? d : 'new'; render(true); ADM.restored = false; }

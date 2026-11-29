@@ -70,9 +70,11 @@ function renderLive(){
   var pool = target ? activeAnnouncements(s, now, target) : active;
   var shown = tp.page !== null ? pool.slice(tp.page * 2, tp.page * 2 + 2) : pageAnnouncements(pool, now, 2, ANN_PAGE_MS);
   if (!shown.length) shown = pool.slice(0, 2);   /* keeps turning with Reduce motion too: it changes content, it is not decoration */
-  setAnn(shown.length ? (target ? '<div class="ann-town">' + ic('pin') + esc(townById(target).name) + '</div>' : '') + shown.map(function(a){ return announcementCard(a, now, { level: L }); }).join('') +
+  /* fuel prices take turns in this column: one 15 s slot in four, or all the time when there are no announcements */
+  var fb = W.fuel !== false ? fuelBoard(s, now) : null, fuelTurn = !!fb && (!shown.length || !W.announcements || Math.floor(now / 15000) % 4 === 3);
+  if (fuelTurn) setAnn(fuelBoardHTML(fb)); else setAnn(shown.length ? (target ? '<div class="ann-town">' + ic('pin') + esc(townById(target).name) + '</div>' : '') + shown.map(function(a){ return announcementCard(a, now, { level: L }); }).join('') +
     (pool.length > 2 ? '<div class="pages num">' + pool.length + ' announcements' + (target ? ' in ' + esc(townById(target).name) : '') + '</div>' : '') : '');
-  show('ann', W.announcements && shown.length > 0);
+  show('ann', fuelTurn || (W.announcements && shown.length > 0));
 
   if (LIVE.geo){
     var sat = s.live.mapStyle === 'satellite';
@@ -94,7 +96,7 @@ function renderLive(){
   var brk = document.getElementById('breaking'); brk.classList.toggle('typhoon', bk === 'typhoon');
   show('breaking', W.breaking && !!b.text);
 
-  var lines = s.live.ticker || [];   // only what staff type (following the authorities' advisories)
+  var lines = tickerLines(s, now);   // built from what is on, plus any lines staff typed
   var text = lines.map(esc).join('<em>●</em>');
   if (text !== LIVE.tickerText){
     LIVE.tickerText = text;
@@ -105,7 +107,7 @@ function renderLive(){
     track.style.setProperty('--dur', Math.max(20, w / 80) + 's');   // about 80 px a second
   }
   show('ticker', W.ticker && lines.length > 0);
-  layoutStage(W.heat || W.next, W.announcements && shown.length > 0, W.ticker && lines.length > 0);
+  layoutStage(W.heat || W.next, fuelTurn || (W.announcements && shown.length > 0), W.ticker && lines.length > 0);
 }
 
 /* Whatever is switched off gives its room to the map: the side columns and the ticker row close up

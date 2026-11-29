@@ -87,6 +87,20 @@ Changing the spotlight town flies the stream's 3D map into it. On the **Announce
 
 **Colors have one meaning each.** Yellow, orange and red only ever mean the heat level. Blue means a decision (suspension, interruption). Green with a check means all clear.
 
+### Fuel prices (every Tuesday)
+
+1. **Fuel prices > Stations**: add each gas station once, with its town and logo (any PNG, JPG or WebP; it is made small before saving).
+2. Every Tuesday, open **Fuel prices**, check the week says this Tuesday, and type each station's **Diesel** and **Gasoline (RON 91)** price. Leave a box empty if there is no price. Press **Save prices**.
+3. The stream shows the fuel board in the right column, taking turns with the announcements (one 15-second turn in four, or all the time when there are no announcements). Each price shows ▲ or ▼ and the change since the Tuesday before. Switch it off under **On air > On screen > Fuel prices**.
+
+### The ticker
+
+The ticker writes itself from what is on: the heat index, the next PAGASA update, each announcement and the fuel prices, as short lines like *CLASS SUSPENSION · Daet, Labo · afternoon · until lifted*. Under **On air > Ticker**, pick which of these it includes, and add short lines of your own if needed.
+
+### App icon
+
+The PIO seal shows in browser tabs and on phones. To add the control panel to a phone, open it in Chrome (Android) or Safari (iPhone) and choose **Add to Home Screen**. The icons are made from `site/assets/pio-logo.webp` with `sh tools/make-icons.sh` (needs ffmpeg).
+
 ## Updating the code
 
 1. Make the change, then run `node tools/bump.js v2 "What changed"`. It sets the new version on every file (so browsers don't mix old and new files) and runs the checks.

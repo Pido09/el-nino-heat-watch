@@ -215,6 +215,8 @@ body.is-admin{min-height:100vh;font-size:16px;line-height:1.5}
   .pnl-main.v-onair > :first-child{grid-row:1 / span 20;position:sticky;top:96px}
   .pnl-main.v-heat,.pnl-main.v-people{max-width:1400px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
   .pnl-main.v-announcements{max-width:1240px}
+  .pnl-main.v-fuel{max-width:1500px;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(380px,1fr);align-items:start}
+  .pnl-main.v-fuel > :first-child{grid-row:1 / span 3}
 }
 .pnl-main .pn{padding:20px}
 .pnl-main .lb{margin-bottom:14px}
@@ -287,6 +289,24 @@ body.is-public[data-theme="light"]{
 .edit-hint{position:fixed;top:16px;right:16px;z-index:50;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .2s var(--ease),transform .2s var(--ease)}
 .edit-hint.on,.edit-hint:focus-visible{opacity:1;transform:none;pointer-events:auto}
 .checks label:has(input:disabled){opacity:.4;cursor:not-allowed}
+.fp-wrap{overflow-x:auto}
+.fp{width:100%;border-collapse:collapse;margin:4px 0 12px}
+.fp th{text-align:left;font-size:13px;color:var(--muted);font-weight:700;padding:6px 8px;border-bottom:1px solid var(--line)}
+.fp td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.fp td input{width:100%;min-width:110px;font-variant-numeric:tabular-nums}
+.fp td small{display:block;margin-top:4px}
+.fp-st,.st-list li{display:flex;align-items:center;gap:12px}
+.fp-st small,.st-n small{display:block;color:var(--muted);font-size:13px}
+.st-logo{width:40px;height:40px;border-radius:10px;object-fit:contain;background:#fff;flex:none}
+.fp-st .st-logo{width:32px;height:32px;border-radius:8px}
+.st-logo.none{display:inline-grid;place-items:center;background:var(--land);color:var(--ink-2)}.st-logo.none .ic{width:20px;height:20px}
+.st-logo.big,#logo-prev img{width:64px;height:64px;border-radius:14px}
+.st-list{list-style:none;margin:0;padding:0}.st-list li{padding:10px 0;border-top:1px solid var(--line)}.st-list li:first-child{border-top:0}
+.st-n{flex:1;min-width:0}
+.logo-pick{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.lp-btns{display:flex;gap:8px;flex-wrap:wrap}
+.lp-btns label.btn{display:inline-flex;align-items:center;cursor:pointer}
+.tick-now{display:flex;flex-direction:column;gap:6px;margin:4px 0 16px;padding:12px;border-radius:10px;background:rgba(0,0,0,.2);border:1px solid var(--line)}
+.tick-now .tl{font-size:14px;font-weight:600}
 .town-filter .chips{display:flex;flex-wrap:wrap;gap:8px}
 .town-filter .chip{min-height:40px}
 .town-filter .chip[aria-pressed="true"]{background:var(--land-spot);color:#fff;box-shadow:inset 0 0 0 2px var(--mint)}
@@ -466,7 +486,12 @@ html.scene-night body.is-public{background-color:#030806}
   background:radial-gradient(38% 42% at 30% 35%,rgba(47,163,78,.22),transparent 70%),radial-gradient(34% 40% at 72% 62%,rgba(29,158,140,.16),transparent 70%),radial-gradient(30% 34% at 55% 20%,rgba(55,138,221,.08),transparent 70%);
   animation:drift 40s var(--ease-in-out) infinite alternate;will-change:transform}
 @keyframes drift{0%{transform:translate3d(-4%,-2%,0) rotate(0deg) scale(1)}50%{transform:translate3d(3%,2%,0) rotate(8deg) scale(1.08)}100%{transform:translate3d(-2%,4%,0) rotate(-6deg) scale(1.02)}}
-.stage .aurora{position:absolute;inset:-25%}
+/* the stream: a moving green gradient behind everything (PIO greens only), a slow drift plus a soft light sweep */
+.stage .aurora{position:absolute;inset:-25%;opacity:1;
+  background:radial-gradient(40% 50% at 25% 30%,rgba(47,163,78,.36),transparent 70%),radial-gradient(36% 46% at 78% 70%,rgba(24,140,98,.30),transparent 70%),radial-gradient(30% 40% at 60% 15%,rgba(91,208,119,.16),transparent 70%);
+  animation:drift 26s var(--ease-in-out) infinite alternate}
+.stage .aurora::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 32%,rgba(91,208,119,.09) 44%,rgba(47,163,78,.15) 50%,rgba(91,208,119,.09) 56%,transparent 68%);background-size:260% 260%;animation:sweep 22s linear infinite}
+@keyframes sweep{from{background-position:110% 0}to{background-position:-160% 0}}
 .stage > :not(.aurora):not(.scene-tint):not(.breaking){position:relative;z-index:1}
 .stage > .breaking{position:absolute;z-index:6}
 body.is-admin > :not(.aurora):not(.liveview):not(.toast):not(.tabs):not(.signin):not(.ask-back),body.is-public > :not(.aurora):not(.scene-tint){position:relative;z-index:1}
@@ -589,6 +614,21 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 :root{--k-water:#0A7E9E;--k-water-ink:#7FD8F0;--k-power:#6A45BF;--k-power-ink:#C4B0FF}
 .kind-bar.k-water,.t3-ann.k-water,.lg-ann.k-water{background:var(--k-water)}
 .kind-bar.k-power,.t3-ann.k-power,.lg-ann.k-power{background:var(--k-power)}
+/* fuel price board (takes turns with the announcement cards on the stream) */
+.kind-bar.k-fuel{background:#2C5E45}
+.fuel-board .fb-week{margin:14px 0 8px;color:var(--ink-2);font-size:16px;font-weight:600}
+.fb{width:100%;border-collapse:collapse;font-size:17px}
+.fb th{text-align:left;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:6px 4px;border-bottom:1px solid var(--line)}
+.fb td{padding:10px 4px;border-bottom:1px solid var(--line);vertical-align:middle}
+.fb tr:last-child td{border-bottom:0}
+.fb td b.num{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.fb-st{display:flex;align-items:center;gap:10px}
+.fb-st img,.fb-nologo{width:40px;height:40px;border-radius:10px;object-fit:contain;background:#fff;flex:none}
+.fb-nologo{display:grid;place-items:center;background:var(--land);color:var(--ink-2)}.fb-nologo .ic{width:22px;height:22px}
+.fb-st small{display:block;color:var(--muted);font-size:13px}
+.chg{display:inline-block;margin-top:2px;font-size:13px;font-weight:800;font-variant-numeric:tabular-nums}
+.chg.up{color:#FF9C8F}.chg.down{color:var(--mint)}.chg.same,.chg.new{color:var(--muted)}
+.fb .na{color:var(--muted)}
 .kic.k-water .ic{color:var(--k-water-ink)}.kic.k-power .ic{color:var(--k-power-ink)}
 .kind-bar{display:flex;align-items:center;gap:10px;margin:-22px -24px 0;padding:12px 24px;border-radius:var(--radius) var(--radius) 0 0;background:var(--decide-solid);color:#fff;font-weight:800;letter-spacing:.06em}
 .kind-bar .ic{width:1.15em;height:1.15em;flex:none}

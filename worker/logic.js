@@ -9,7 +9,14 @@ const LEVELS = ['kinder', 'elementary', 'jhs', 'shs', 'college', 'all'];
 const SCHOOLS = ['public', 'private', 'both'];
 const SCENES = ['auto', 'clear-hot', 'extreme-heat', 'cloudy', 'rain', 'thunderstorm', 'night', 'typhoon'];
 const BANNER_KINDS = ['class', 'work', 'water', 'power', 'cooling', 'health', 'program', 'typhoon', 'general'];
-const WIDGETS = ['heat', 'next', 'clock', 'ticker', 'announcements', 'bug', 'breaking'];
+const WIDGETS = ['heat', 'next', 'clock', 'ticker', 'announcements', 'bug', 'breaking', 'fuel'];
+/* fuel prices: the two fuels tracked, what the ticker may build itself from, and the limits */
+export const FUELS = ['diesel', 'gas91'];
+const TICKER_AUTO = ['heat', 'next', 'announcements', 'fuel'];
+const LOGO_MAX = 24000;            // characters of the data: address of a station logo (a 96×96 picture is about 4,000)
+const MAX_STATIONS = 20, KEEP_WEEKS = 8;
+/* true when YYYY-MM-DD is a Tuesday (fuel prices change every Tuesday in the Philippines) */
+export function isTuesday(key){ const p = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key || ''); return !!p && new Date(Date.UTC(+p[1], +p[2] - 1, +p[3])).getUTCDay() === 2; }
 const DAY = 86400000, HISTORY_DAYS = 60, ALL_CLEAR_MS = 12 * 3600000;
 
 /* ---------- Manila dates (UTC+8 all year) ---------- */
@@ -19,9 +26,11 @@ export function defaultState(now){
   return {
     heat: { province: { readings: {}, history: [] } },
     announcements: [],
+    fuel: { stations: [], weeks: {} },
     live: {
-      widgets: { heat: true, next: true, clock: true, ticker: true, announcements: true, bug: true, breaking: false },
+      widgets: { heat: true, next: true, clock: true, ticker: true, announcements: true, bug: true, breaking: false, fuel: true },
       scene: 'auto', spotlight: 'tour', signal: 0, mapStyle: 'simple', ticker: [],
+      tickerAuto: { heat: true, next: true, announcements: true, fuel: true },
       breaking: { text: '', kind: 'general' },
       onAir: false
     },
@@ -36,7 +45,7 @@ export function defaultState(now){
       station: 'PAGASA · Daet station · applies province-wide',
       office: 'Provincial Information Office · Camarines Norte'
     },
-    rev: 0, v: 16
+    rev: 0, v: 17
   };
 }
 
@@ -116,6 +125,7 @@ const ACTIONS = {
     if ('signal' in a){ if (!Number.isInteger(a.signal) || a.signal < 0 || a.signal > 5) return no('signal', 'The wind signal is 0 (none) to 5.'); L.signal = a.signal; }
     if ('mapStyle' in a){ if (a.mapStyle !== 'simple' && a.mapStyle !== 'satellite') return no('mapStyle', 'Pick Simple or Satellite.'); L.mapStyle = a.mapStyle; }
     if ('widgets' in a){ for (const k in a.widgets){ if (WIDGETS.indexOf(k) < 0) return no('widgets', 'Unknown widget.'); L.widgets[k] = !!a.widgets[k]; } }
+    if ('tickerAuto' in a){ for (const k in a.tickerAuto){ if (TICKER_AUTO.indexOf(k) < 0) return no('tickerAuto', 'Unknown ticker source.'); L.tickerAuto[k] = !!a.tickerAuto[k]; } }
     if ('ticker' in a){
       if (!Array.isArray(a.ticker) || a.ticker.length > 8) return no('ticker', 'Up to 8 ticker lines.');
       const lines = a.ticker.map(text).filter(Boolean);
@@ -129,6 +139,45 @@ const ACTIONS = {
       L.breaking = { text: text(b.text), kind: b.kind };
     }
     if ('onAir' in a) L.onAir = !!a.onAir;
+  },
+  /* a gas station: name, town and a small logo (a data: picture made small in the browser) */
+  'fuel.station.save': function(s, a, who, now){
+    const name = text(a.name);
+    if (!name || name.length > 40) return no('name', 'Enter the station name, up to 40 characters.');
+    const town = a.town || '';
+    if (town && TOWN_IDS.indexOf(town) < 0) return no('town', 'Pick a town.');
+    const logo = a.logo == null ? null : String(a.logo);
+    if (logo && (logo.length > LOGO_MAX || !/^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(logo))) return no('logo', 'Use a PNG, JPG or WebP picture.');
+    const list = s.fuel.stations, i = a.id ? list.findIndex(function(x){ return x.id === a.id; }) : -1;
+    if (a.id && i < 0) return no('id', 'That station no longer exists.');
+    if (i < 0 && list.length >= MAX_STATIONS) return no('name', 'Up to ' + MAX_STATIONS + ' stations.');
+    const st = { id: a.id || 'f' + now.toString(36) + (s.rev || 0).toString(36), name: name, town: town, logo: logo === null ? (i >= 0 ? list[i].logo : '') : logo };
+    if (i >= 0) list[i] = st; else list.push(st);
+  },
+  'fuel.station.delete': function(s, a){
+    const n = s.fuel.stations.length; s.fuel.stations = s.fuel.stations.filter(function(x){ return x.id !== a.id; });
+    if (s.fuel.stations.length === n) return no('id', 'That station no longer exists.');
+    for (const w in s.fuel.weeks) delete s.fuel.weeks[w][a.id];
+  },
+  /* one week's prices (the week is named by its Tuesday). Empty boxes are simply not saved. */
+  'fuel.prices.set': function(s, a, who, now){
+    if (!isTuesday(a.week)) return no('week', 'Pick the Tuesday the prices took effect.');
+    if (a.week > dateKey(now + 6 * DAY)) return no('week', 'That Tuesday is too far ahead.');
+    const ids = s.fuel.stations.map(function(x){ return x.id; }), out = {};
+    for (const id in (a.prices || {})){
+      if (ids.indexOf(id) < 0) continue;
+      const row = {};
+      for (const f of FUELS){
+        const v = a.prices[id][f];
+        if (v === null || v === undefined || v === '') continue;
+        const n = Number(v);
+        if (!isFinite(n) || n < 20 || n > 250 || Math.round(n * 100) !== n * 100) return no('p-' + id + '-' + f, 'Enter a price in pesos, like 58.20.');
+        row[f] = n;
+      }
+      if (Object.keys(row).length) out[id] = row;
+    }
+    s.fuel.weeks[a.week] = out;
+    Object.keys(s.fuel.weeks).sort().reverse().slice(KEEP_WEEKS).forEach(function(w){ delete s.fuel.weeks[w]; });
   },
   'settings.set': function(s, a){
     const S = s.settings;
@@ -159,13 +208,17 @@ export function applyAction(state, action, who, now){
 /* Data saved by an older version gets this version's new settings once (Town tour, no signal, simple map,
    banner with a type). Never touches a choice made since. */
 export function migrate(state){
-  if (state.v === 16) return state;
+  if (state.v === 17) return state;
   const s = copy(state), L = s.live;
+  /* v17: fuel prices, and the ticker that builds itself */
+  if (!s.fuel) s.fuel = { stations: [], weeks: {} };
+  if (!('fuel' in L.widgets)) L.widgets.fuel = true;
+  if (!L.tickerAuto) L.tickerAuto = { heat: true, next: true, announcements: true, fuel: true };
   if (L.spotlight !== 'none' && L.spotlight !== 'tour') L.spotlight = 'tour';
   if (!Number.isInteger(L.signal)) L.signal = 0;
   if (L.mapStyle !== 'satellite') L.mapStyle = 'simple';
   if (!L.breaking || !L.breaking.kind) L.breaking = { text: (L.breaking && L.breaking.text) || '', kind: 'general' };
-  s.v = 16;
+  s.v = 17;
   return s;
 }
 
