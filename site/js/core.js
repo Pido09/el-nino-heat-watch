@@ -222,7 +222,7 @@ function announcementCard(a, now, opts){
   if (!clear && a.reason === 'heat' && opts.level && opts.level.level) rows.push('<span>Reason: <em class="mini" style="--heat:' + opts.level.fill + ';--heat-ink:' + opts.level.ink + '">' + opts.level.level + ' · ' + esc(opts.level.name) + '</em></span>');
   if (a.help) rows.push('<span>' + esc(a.help) + '</span>');
   return '<article class="pn card ' + (clear ? 'ok' : 'dec') + '" data-id="' + esc(a.id) + '">' +
-    '<div class="lb">' + ic(KIND_ICON[a.kind]) + '<span>' + esc(KIND_LABEL[a.kind]) + '</span></div>' + tag +
+    '<div class="kind-bar">' + ic(KIND_ICON[a.kind]) + '<span>' + esc(KIND_LABEL[a.kind].toUpperCase()) + '</span></div>' + tag +
     '<h3 class="clamp2">' + esc(clear && KIND_CLEAR[a.kind] ? KIND_CLEAR[a.kind] : a.title) + '</h3>' +
     '<div class="rows">' + rows.join('') + '</div>' +
     (a.declaredBy ? '<div class="who">Declared by ' + esc(a.declaredBy) + (a.sourceUrl && opts.links ? ' · <a href="' + esc(a.sourceUrl) + '" target="_blank" rel="noopener">source</a>' : '') + '</div>' : '') +

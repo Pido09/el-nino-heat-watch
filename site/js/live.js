@@ -2,6 +2,22 @@
    It follows the live link and redraws only the parts that changed. It never shows a spinner, an error,
    or its connection state: if the link drops it keeps the last good data and catches up quietly. */
 
+/* how long a page of announcements stays up (long enough to read) */
+var ANN_PAGE_MS = 14000, TOUR_SLOT_MS = 15000;
+/* The town tour: each town with an announcement in effect (A to Z) for 15 s, then the whole province for 15 s,
+   and around again. Spotlight "none" never picks a town; a pinned town is always that town. */
+function tourTown(state, now){
+  var sp = (state.live && state.live.spotlight) || 'tour';
+  if (sp === 'none') return null;
+  if (sp !== 'tour') return sp;
+  var seen = {};
+  (state.announcements || []).forEach(function(a){ if (announcementStatus(a, now) === 'in-effect') (a.towns === 'all' ? [] : a.towns).forEach(function(id){ seen[id] = 1; }); });
+  var towns = TOWNS.map(function(t){ return t.id; }).filter(function(id){ return seen[id]; });
+  if (!towns.length) return null;
+  var slots = towns.concat([null]);
+  return slots[Math.floor(now / TOUR_SLOT_MS) % slots.length];
+}
+
 /* which announcements are on screen now: 2 at a time, turning every 8 s */
 function pageAnnouncements(list, now, perPage, everyMs){
   perPage = perPage || 2; everyMs = everyMs || 8000;
@@ -29,7 +45,7 @@ function renderLive(){
   if (scene !== LIVE.scene){ LIVE.scene = scene; applyScene(stage, scene); if (WX) WX.kick(); }   // wakes the weather layer (and redraws its still frame)
 
   setRegion('office', esc(s.settings.office));
-  setRegion('clock', esc(fmtDate(now)) + ' · ' + esc(fmtTime(now)));
+  setRegion('clock', esc(fmtDate(now)) + ' · ' + esc(fmtTimeSec(now)));
   show('clock', W.clock); show('onair', !!s.live.onAir); show('logo', W.bug);
 
   setRegion('heat', heatCard(s, now)); show('heat', W.heat);
@@ -39,25 +55,26 @@ function renderLive(){
 
   var active = activeAnnouncements(s, now), marked = {};
   active.forEach(function(a){ if (announcementStatus(a, now) === 'in-effect') (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns).forEach(function(id){ if (!marked[id]) marked[id] = a.kind; }); });
-  var shown = pageAnnouncements(active, now, 2, 8000)   /* keeps turning with Reduce motion too: it changes content, it is not decoration */;
-  setRegion('ann', shown.length ? shown.map(function(a){ return announcementCard(a, now, { level: L }); }).join('') +
-    (active.length > 2 ? '<div class="pages num">' + active.length + ' announcements</div>' : '') : '');
+  var target = LIVE.geo ? tourTown(s, now) : null;
+  var pool = target ? activeAnnouncements(s, now, target) : active;
+  var shown = pageAnnouncements(pool, now, 2, ANN_PAGE_MS);   /* keeps turning with Reduce motion too: it changes content, it is not decoration */
+  setAnn(shown.length ? (target ? '<div class="ann-town">' + ic('pin') + esc(townById(target).name) + '</div>' : '') + shown.map(function(a){ return announcementCard(a, now, { level: L }); }).join('') +
+    (pool.length > 2 ? '<div class="pages num">' + pool.length + ' announcements' + (target ? ' in ' + esc(townById(target).name) : '') + '</div>' : '') : '');
   show('ann', W.announcements && shown.length > 0);
 
   if (LIVE.geo){
-    var spotChanged = LIVE.spot !== undefined && LIVE.spot !== s.live.spotlight;
-    LIVE.spot = s.live.spotlight;
-    drawMap(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: s.live.spotlight, lift: LIVE.flying || null, marked: marked, labels: 'full' }));
-    if (spotChanged) flyTo(s.live.spotlight);
+    drawMap(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: target, lift: target, marked: marked, labels: 'full' }));
+    if (target !== LIVE.camTarget){ LIVE.camTarget = target; aimCamera(target); }
     LIVE.lights = mapLights('#map');   // measured once a second, not every frame
   }
 
   var b = s.live.breaking || {};
-  setRegion('breaking', (b.family === 'hazard' ? ic('general') : ic('general')) + '<span>' + esc(b.text || '') + '</span>');
-  var brk = document.getElementById('breaking'); brk.classList.toggle('hazard', b.family === 'hazard');
+  var bk = b.kind || 'general';
+  setRegion('breaking', '<span class="bk">' + ic(bk === 'typhoon' ? 'typhoon' : KIND_ICON[bk] || 'general') + '<span>' + esc(bk === 'typhoon' ? 'TYPHOON' : (KIND_LABEL[bk] || 'Announcement').toUpperCase()) + '</span></span><span>' + esc(b.text || '') + '</span>');
+  var brk = document.getElementById('breaking'); brk.classList.toggle('typhoon', bk === 'typhoon');
   show('breaking', W.breaking && !!b.text);
 
-  var lines = (s.live.ticker || []).concat(s.settings.tips[L.level] || []);
+  var lines = s.live.ticker || [];   // only what staff type (following the authorities' advisories)
   var text = lines.map(esc).join('<em>●</em>');
   if (text !== LIVE.tickerText){
     LIVE.tickerText = text;
@@ -76,18 +93,24 @@ function drawMap(svg){
   if (!box.querySelector('.cam')){ box.innerHTML = camHTML(''); LIVE.mapSvg = null; }
   if (svg !== LIVE.mapSvg){ box.querySelector('.plane').innerHTML = svg; LIVE.mapSvg = svg; }
 }
-/* the camera glides to a new spotlight town, holds for 6 s, then glides back to the whole province.
-   A new spotlight during any part of that simply retargets (both timers are cleared). */
-function flyTo(id){
+/* the camera glides to the tour's town (or back to the whole province). The camera is never rebuilt, so a new
+   target mid-glide simply retargets. With Reduce motion it doesn't move: the town is lifted and the cards change. */
+function aimCamera(id){
   if (lessMotion()) return;
   LIVE.boxes = LIVE.boxes || townBoxes(LIVE.geo.towns);
-  clearTimeout(LIVE.flyT); clearTimeout(LIVE.flyT2);
-  LIVE.flying = id; renderLive();
   setCamera(document.querySelector('#map .cam'), LIVE.boxes, id, { tilt: 26, fill: 0.45 });
-  LIVE.flyT = setTimeout(function(){
-    setCamera(document.querySelector('#map .cam'), LIVE.boxes, null);
-    LIVE.flyT2 = setTimeout(function(){ LIVE.flying = false; renderLive(); }, 750);
-  }, 6000);
+}
+
+/* The announcement column: when its cards change, the old ones slide out (300 ms) before the new ones rise in,
+   so nothing blinks. */
+function setAnn(html){
+  if (LIVE.annHtml === html) return;
+  LIVE.annHtml = html;
+  var col = document.getElementById('ann'); if (!col) return;
+  var old = col.querySelectorAll('.card,.ann-town,.pages');
+  if (!old.length || lessMotion()){ col.innerHTML = html; return; }
+  old.forEach(function(c){ c.classList.add('leaving'); });
+  clearTimeout(LIVE.annT); LIVE.annT = setTimeout(function(){ col.innerHTML = LIVE.annHtml; }, 320);
 }
 
 /* a changed heat value counts up or down to the new number (600 ms), so the change is noticed */

@@ -397,7 +397,7 @@ html.scene-night body.is-public{background-color:#030806}
   animation:drift 40s var(--ease-in-out) infinite alternate;will-change:transform}
 @keyframes drift{0%{transform:translate3d(-4%,-2%,0) rotate(0deg) scale(1)}50%{transform:translate3d(3%,2%,0) rotate(8deg) scale(1.08)}100%{transform:translate3d(-2%,4%,0) rotate(-6deg) scale(1.02)}}
 .stage .aurora{position:absolute;inset:-25%}
-.stage > :not(.aurora):not(.scene-tint){position:relative;z-index:1}
+.stage > :not(.aurora):not(.scene-tint):not(.breaking){position:relative;z-index:1}
 .stage > .breaking{position:absolute;z-index:6}
 body.is-admin > :not(.aurora):not(.liveview):not(.toast):not(.tabs):not(.signin),body.is-public > :not(.aurora):not(.scene-tint){position:relative;z-index:1}
 .tabs{z-index:5}
@@ -493,3 +493,20 @@ body.signed-out .shell{filter:blur(6px);pointer-events:none}
 .people .pname{flex:1;font-weight:700}
 .chips.sug{margin:-4px 0 14px}
 .chips.sug .chip{max-width:100%;text-align:left;white-space:normal;line-height:1.3;padding:8px 12px;min-height:40px}
+
+/* ---------- stream: type bars, readable pages, smooth changes ---------- */
+.kind-bar{display:flex;align-items:center;gap:10px;margin:-22px -24px 0;padding:12px 24px;border-radius:var(--radius) var(--radius) 0 0;background:var(--decide-solid);color:#fff;font-weight:800;letter-spacing:.06em}
+.kind-bar .ic{width:1.15em;height:1.15em;flex:none}
+.card.ok .kind-bar{background:#2E6B23}
+.stage .kind-bar{font-size:24px}
+.is-public .kind-bar,.is-admin .kind-bar{font-size:15px;margin:-20px -20px 0;padding:10px 20px}
+.is-preview .kind-bar{margin:-22px -24px 0}
+.ann-town{display:flex;align-items:center;gap:10px;font-size:26px;font-weight:800;color:var(--ink);animation:rise var(--d-panel) var(--ease-out) both}
+.ann-town .ic{width:24px;height:24px;color:var(--mint)}
+.ann-col .card.leaving,.ann-col .ann-town.leaving,.ann-col .pages.leaving{animation:leave 300ms var(--ease-out) both}
+@keyframes leave{to{opacity:0;transform:translateX(24px)}}
+.ann-col .card{animation:rise 600ms var(--ease-out) both}
+.ann-col .card:nth-child(3){animation-delay:120ms}
+.breaking .bk{display:inline-flex;align-items:center;gap:10px;padding:6px 14px;border-radius:8px;background:rgba(255,255,255,.16);font-size:20px;letter-spacing:.08em;flex:none}
+.breaking .bk .ic{width:24px;height:24px}
+.breaking.typhoon{background:#0E2240}

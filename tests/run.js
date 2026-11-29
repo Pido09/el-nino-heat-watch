@@ -66,6 +66,7 @@ check('stream: the announcement column clips instead of covering the ticker', /.
   /* banner, glow, gradient (asked after Phase 1.5) */
   check('the stream layout has fixed rows (the banner never pushes the screen)', css.indexOf('grid-template-rows:96px 1fr 72px') >= 0 && css.indexOf('grid-template-rows:96px auto 1fr 72px') < 0);
   check('the breaking banner sits over the ticker as a lower-third', /\.breaking\{position:absolute;left:0;right:0;bottom:0/.test(css));
+  check('the general stage layering rule never pulls the banner into the layout', css.indexOf('.stage > :not(.aurora):not(.scene-tint):not(.breaking){position:relative;z-index:1}') >= 0);
   check('no orange glow around the screen edge', css.indexOf('box-shadow:inset 0 0 160px color-mix(in srgb,var(--heat)') < 0 && css.indexOf('box-shadow:inset 0 0 220px color-mix(in srgb,var(--heat)') < 0);
   check('no orange glow around the province outline', css.indexOf('drop-shadow(0 0 18px color-mix(in srgb,var(--heat)') < 0);
   check('an animated gradient sits behind everything, in PIO greens (never heat colors)', /@keyframes drift/.test(css) && /\.aurora\{/.test(css) && !/\.aurora\{[^}]*var\(--h[1-4]\)/.test(css));
@@ -285,6 +286,20 @@ const liveChecks = (async function(){
   check('scene auto at Danger is extreme heat', LV.sceneFor({ live: { scene: 'auto' } }, 3) === 'extreme-heat');
   check('scene auto at Extreme Caution is clear and hot', LV.sceneFor({ live: { scene: 'auto' } }, 2) === 'clear-hot');
   check('a locked scene wins over auto', LV.sceneFor({ live: { scene: 'clear-hot' } }, 4) === 'clear-hot');
+  /* town tour */
+  const tn = M(2026, 11, 28, 13, 0), ann = function(id, towns, o){ return Object.assign({ id: id, kind: 'class', title: 't', towns: towns, start: tn - HOUR, end: null }, o); };
+  const tourSt = { live: { spotlight: 'tour' }, announcements: [ann('a', ['labo', 'daet']), ann('b', ['vinzons']), ann('c', ['basud'], { start: tn + HOUR })] };
+  const at = function(st, k){ return LV.tourTown(st, k * 15000); };
+  const T0 = Math.ceil(tn / (15000 * 4)) * 15000 * 4;   /* start of a cycle: 3 towns + the province = 4 slots */
+  check('tour visits towns with announcements in effect, A to Z, then the province', [0, 1, 2, 3].map(function(k){ return LV.tourTown(tourSt, T0 + k * 15000); }).join() === 'daet,labo,vinzons,', [0, 1, 2, 3].map(function(k){ return LV.tourTown(tourSt, T0 + k * 15000); }));
+  check('tour repeats', LV.tourTown(tourSt, T0 + 4 * 15000) === 'daet');
+  check('tour skips upcoming announcements', [0, 1, 2, 3].every(function(k){ return LV.tourTown(tourSt, T0 + k * 15000) !== 'basud'; }));
+  check('tour with nothing in effect stays on the province', LV.tourTown({ live: { spotlight: 'tour' }, announcements: [] }, T0) === null);
+  check('spotlight off: no town', LV.tourTown({ live: { spotlight: 'none' }, announcements: tourSt.announcements }, T0) === null);
+  check('pinned town: always that town', LV.tourTown({ live: { spotlight: 'mercedes' }, announcements: tourSt.announcements }, T0 + 30000) === 'mercedes');
+  check('announcement pages hold for 14 s', LV.ANN_PAGE_MS === 14000);
+  check('the ticker carries only staff lines (no heat tips)', read('site/js/live.js').indexOf('settings.tips') < 0);
+  check('the public site shows no heat tips', read('site/js/public.js').indexOf('tips: true') < 0);
   /* Phase 1.5: weather mood */
   const N = function(h, m){ return M(2026, 11, 28, h, m || 0); };
   check('night from 18:00', LV.isNight(N(19)) === true && LV.isNight(N(18, 0)) === true);
@@ -328,7 +343,7 @@ const liveChecks = (async function(){
   check('heat card: the number never vanishes (yesterday shown muted, dated)', cc.indexOf('41') > 0 && cc.indexOf('stale') > 0 && cc.indexOf('As of Fri, Nov 27, 5:00 PM') > 0, cc);
   const cls = { id: 'a1', kind: 'class', title: 'No classes <b>today</b>', towns: ['daet', 'labo'], start: now - HOUR, end: null, part: 'pm', declaredBy: 'the Governor', reason: 'heat', levels: ['kinder', 'jhs'], schools: 'both', shiftModular: true, sourceUrl: 'https://facebook.com/x' };
   const ac = LV.announcementCard(cls, now, { level: LV.heatLevel(44) });
-  check('announcement card: class details', ac.indexOf('Class suspension') > 0 && ac.indexOf('In effect') > 0 && ac.indexOf('Kinder, Junior High') > 0 && ac.indexOf('public and private') > 0 && ac.indexOf('Daet, Labo') > 0 && ac.indexOf('Shift to modular learning') > 0 && ac.indexOf('Declared by the Governor') > 0, ac);
+  check('announcement card: class details', ac.indexOf('CLASS SUSPENSION') > 0 && ac.indexOf('In effect') > 0 && ac.indexOf('Kinder, Junior High') > 0 && ac.indexOf('public and private') > 0 && ac.indexOf('Daet, Labo') > 0 && ac.indexOf('Shift to modular learning') > 0 && ac.indexOf('Declared by the Governor') > 0, ac);
   check('announcement card: title is escaped', ac.indexOf('<b>today') < 0 && ac.indexOf('&lt;b&gt;today') > 0);
   check('announcement card: heat reason shows the level', ac.indexOf('3 · Danger') > 0);
   const okc = LV.announcementCard(Object.assign({}, cls, { lifted: true, liftedAt: now - HOUR }), now, {});
@@ -337,7 +352,7 @@ const liveChecks = (async function(){
   check('announcement card: all towns', LV.announcementCard(Object.assign({}, cls, { towns: 'all' }), now, {}).indexOf('All towns') > 0);
   check('icons are inline SVG', LV.ic('check').indexOf('<svg class="ic"') === 0);
   check('every announcement type has its own icon', Object.keys(LV.KIND_LABEL).every(function(k){ return LV.ICONS[LV.KIND_ICON[k]]; }) && new Set(Object.keys(LV.KIND_ICON).map(function(k){ return LV.KIND_ICON[k]; })).size === 7);
-  check('announcement card label carries its icon', LV.announcementCard(cls, now, {}).indexOf('<div class="lb"><svg class="ic"') >= 0);
+  check('announcement card starts with a big type bar in capitals, with its icon', LV.announcementCard(cls, now, {}).indexOf('<div class="kind-bar"><svg class="ic"') >= 0 && LV.announcementCard(cls, now, {}).indexOf('>CLASS SUSPENSION<') > 0);
 })();
 
 /* ---------- 9. the control panel (admin.js) ---------- */

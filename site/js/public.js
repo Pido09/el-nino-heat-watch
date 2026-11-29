@@ -33,7 +33,7 @@ function homePage(s, now){
   var L = heatStatus(s, now).level, counts = townCounts(s, now), marked = {};
   activeAnnouncements(s, now).forEach(function(a){ if (announcementStatus(a, now) === 'all-clear') return; (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns).forEach(function(id){ if (!marked[id]) marked[id] = a.kind; }); });
   return provinceBanner(s, now) +
-    '<div class="pub-grid"><section class="pn heat-card">' + heatCard(s, now, { tips: true }) + nextLine(s, now) + '</section>' +
+    '<div class="pub-grid"><section class="pn heat-card">' + heatCard(s, now) + nextLine(s, now) + '</section>' +
     '<section class="pn map-box pub-map" aria-labelledby="map-h"><h2 class="lb" id="map-h">Tap your town</h2><div class="map-slot" id="map">' +
       (PUB.geo ? camHTML(mapSVG(PUB.geo.towns, PUB.geo.neighbors, { heatLevel: L.level, spotlight: PUB.from || null, lift: PUB.from || null, marked: marked, labels: 'short', interactive: true })) : '') +
       '</div><canvas class="wx" id="wx" aria-hidden="true"></canvas><div class="attrib">Boundaries: NAMRIA / PSA</div></section></div>' +
@@ -47,7 +47,7 @@ function townPage(s, now, id){
   return '<a class="back" href="#">' + ic('back') + 'All towns</a>' +
     '<div class="town-head"><h1 tabindex="-1">' + esc(t.name) + '</h1><button type="button" class="btn share" data-act="share">' + ic('share') + 'Share</button></div>' +
     (PUB.geo ? '<section class="pn map-box pub-map town-map" aria-hidden="true"><div class="map-slot" id="map">' + camHTML(mapSVG(PUB.geo.towns, PUB.geo.neighbors, { heatLevel: L.level, spotlight: id, lift: id, marked: {}, labels: 'short', interactive: false })) + '</div></section>' : '') +
-    '<div class="pub-grid"><section class="pn heat-card compact">' + heatCard(s, now, { compact: true, tips: true }) + nextLine(s, now) + '</section>' +
+    '<div class="pub-grid"><section class="pn heat-card compact">' + heatCard(s, now, { compact: true }) + nextLine(s, now) + '</section>' +
     '<section class="town-anns">' + (list.length ? list.map(function(a){ return announcementCard(a, now, { level: L, links: true, details: true }); }).join('') :
       '<div class="pn empty"><p>No announcements for ' + esc(t.name) + ' right now.</p></div>') + '</section></div>';
 }
