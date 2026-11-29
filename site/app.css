@@ -193,20 +193,21 @@ body.is-live{background:#000;overflow:hidden;height:100vh}
    CONTROL PANEL (/admin) · dark, works on a phone
    ===================================================================== */
 body.is-admin{min-height:100vh;font-size:16px;line-height:1.5}
-.ad-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:14px 20px;border-bottom:1px solid var(--line)}
-.ad-head .brand img{width:40px;height:40px;border-radius:50%;box-shadow:0 0 0 2px rgba(233,242,236,.9)}
-.ad-head .brand b{font-size:20px}.ad-head .brand small{font-size:12px}
-.ad-links{display:flex;gap:16px;flex-wrap:wrap;align-items:center;font-size:14px}
-.ad-links a{color:var(--mint);font-weight:600}
+.pnl-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:14px 20px;border-bottom:1px solid var(--line)}
+.pnl-head .brand img{width:40px;height:40px;border-radius:50%;box-shadow:0 0 0 2px rgba(233,242,236,.9)}
+.pnl-head .brand b{font-size:20px}.pnl-head .brand small{font-size:12px}
+.pnl-links{display:flex;gap:16px;flex-wrap:wrap;align-items:center;font-size:14px}
+.pnl-links a{color:var(--mint);font-weight:600}
 .who-email{color:var(--muted)}
 .tabs{display:flex;gap:4px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
 .tabs a{flex:none;min-height:44px;display:flex;align-items:center;padding:0 16px;border-radius:10px;color:var(--ink-2);font-weight:700;text-decoration:none;transition-property:background-color,color;transition-duration:.15s}
 .tabs a:hover{background:rgba(91,208,119,.08)}
 .tabs a[aria-current="page"]{background:var(--land);color:var(--ink);box-shadow:inset 0 -2px 0 var(--mint)}
-.ad-main{max-width:880px;margin:0;padding:24px 28px 80px;display:flex;flex-direction:column;gap:20px}
-.ad-main .pn{padding:20px}
-.ad-main .lb{margin-bottom:14px}
-.ad-main .sub-lb{margin-top:20px}
+/* Control panel areas are named "pnl-…", never "ad-…": ad blockers hide anything called ad-top or ad-main, which blanked the panel in Chrome. */
+.pnl-main{max-width:880px;margin:0;padding:24px 28px 80px;display:flex;flex-direction:column;gap:20px}
+.pnl-main .pn{padding:20px}
+.pnl-main .lb{margin-bottom:14px}
+.pnl-main .sub-lb{margin-top:20px}
 .field{display:flex;flex-direction:column;gap:6px;margin-bottom:16px}
 .field > label{font-weight:700;font-size:15px}
 .hint{margin:0;font-size:13px;color:var(--muted)}
@@ -306,8 +307,8 @@ body.is-public[data-theme="light"]{
 .pub-map{padding:0;width:100%;aspect-ratio:1000/760}
 .pub-map .lb{position:absolute;top:14px;left:18px;z-index:2;margin:0}
 .pub-map .map-svg .tl{font-size:22px}
-.banner{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:12px;background:var(--decide-solid);color:#fff;text-decoration:none;line-height:1.4}
-.banner .ic{width:22px;height:22px;flex:none;margin-top:1px}
+.prov-notice{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:12px;background:var(--decide-solid);color:#fff;text-decoration:none;line-height:1.4}
+.prov-notice .ic{width:22px;height:22px;flex:none;margin-top:1px}
 .town-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
 .town-list a{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:52px;padding:0 14px;border-radius:10px;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:700;transition-property:background-color,transform;transition-duration:.12s;transition-timing-function:var(--ease)}
 .town-list a:hover{background:var(--ok-soft)}
@@ -351,7 +352,7 @@ body.is-public[data-theme="light"]{
    ===================================================================== */
 /* the faint grid of the reference image, behind the control panel and the public site */
 body.is-admin,body.is-public{background-color:var(--bg);background-image:radial-gradient(1200px 600px at 85% -10%,rgba(91,208,119,.10),transparent 70%),linear-gradient(var(--sea-grid) 1px,transparent 1px),linear-gradient(90deg,var(--sea-grid) 1px,transparent 1px);background-size:auto,40px 40px,40px 40px;background-attachment:fixed}
-.ad-head,.pub-head{background:rgba(6,18,12,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.pnl-head,.pub-head{background:rgba(6,18,12,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 
 /* first load only: panels arrive one after another (80 ms apart) */
 @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
@@ -397,7 +398,7 @@ body.is-admin,body.is-public{background-color:var(--bg);background-image:radial-
 .linkish{font:inherit;font-weight:700;color:var(--mint);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer;min-height:44px}
 .restored{margin:0 0 12px;color:var(--ink-2)}
 .ann-edit{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
-@media (min-width: 1100px){ .ad-main:has(.ann-edit){max-width:1240px} .ann-edit{grid-template-columns:minmax(0,1fr) 420px} .preview-card{position:sticky;top:76px} }
+@media (min-width: 1100px){ .pnl-main:has(.ann-edit){max-width:1240px} .ann-edit{grid-template-columns:minmax(0,1fr) 420px} .preview-card{position:sticky;top:76px} }
 .preview-card .lb{margin-bottom:12px}
 .is-preview .card{animation:none}
 .is-preview .card h3{font-size:22px;font-weight:800;margin-top:10px}
@@ -494,8 +495,8 @@ body.is-admin > .scene-tint,body.is-public > .scene-tint{z-index:0}
 .me{display:flex;align-items:center;gap:10px;font-weight:700}
 .btn.ghost{background:transparent;border-color:var(--line);color:var(--ink-2)}
 .main-col{min-width:0}
-.ad-top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 28px;border-bottom:1px solid var(--line);background:#08170F;position:sticky;top:0;z-index:4}
-.ad-top h1{font-size:24px;font-weight:800;letter-spacing:-.01em}
+.pnl-top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 28px;border-bottom:1px solid var(--line);background:#08170F;position:sticky;top:0;z-index:4}
+.pnl-top h1{font-size:24px;font-weight:800;letter-spacing:-.01em}
 .avatar{width:36px;height:36px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;color:#fff;background:var(--c,#2FA34E);box-shadow:inset 0 0 0 2px rgba(255,255,255,.18);position:relative}
 .avatar.big{width:96px;height:96px;font-size:34px}
 @media (max-width: 899px){
@@ -504,9 +505,9 @@ body.is-admin > .scene-tint,body.is-public > .scene-tint{z-index:0}
   .side-brand,.side-foot{display:none}
   .side a{flex-direction:column;gap:2px;min-height:52px;padding:4px 6px;font-size:11px;border-radius:10px}
   .side a[aria-current="page"]{box-shadow:inset 0 -2px 0 var(--mint)}
-  .ad-main{padding:16px 16px 110px}
-  .ad-top{padding:14px 16px}
-  .ad-top h1{font-size:20px}
+  .pnl-main{padding:16px 16px 110px}
+  .pnl-top{padding:14px 16px}
+  .pnl-top h1{font-size:20px}
 }
 /* sign-in: "Who's editing?" */
 /* signed out: the panel is simply hidden behind the sign-in (no blur filter: Chrome could fail to repaint it after) */

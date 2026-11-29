@@ -24,7 +24,7 @@ function plural(n, one, many){ return n + ' ' + (n === 1 ? one : many); }
 function nextLine(s, now){ var hs = heatStatus(s, now); return '<p class="next-line num">Next PAGASA update: <b>' + esc(fmtTime(hs.next)) + '</b> · in ' + esc(fmtCountdown(hs.next - now)) + '</p>'; }
 function provinceBanner(s, now){
   var all = activeAnnouncements(s, now).filter(function(a){ return a.towns === 'all' && announcementStatus(a, now) === 'in-effect'; });
-  return all.map(function(a){ return '<div class="banner" role="status">' + ic(KIND_ICON[a.kind]) + '<span><b>' + esc(KIND_LABEL[a.kind]) + ', all towns:</b> ' + esc(a.title) + '</span></div>'; }).join('');
+  return all.map(function(a){ return '<div class="prov-notice" role="status">' + ic(KIND_ICON[a.kind]) + '<span><b>' + esc(KIND_LABEL[a.kind]) + ', all towns:</b> ' + esc(a.title) + '</span></div>'; }).join('');
 }
 /* small icons of the types of announcement a town has (class, water, power…) */
 function kindsFor(s, now, id){ var seen = {}; return activeAnnouncements(s, now, id).filter(function(a){ var st = announcementStatus(a, now); if (st === 'all-clear' || seen[a.kind]) return false; seen[a.kind] = 1; return true; }).map(function(a){ return ic(KIND_ICON[a.kind]); }).join(''); }

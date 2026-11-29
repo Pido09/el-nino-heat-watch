@@ -1,7 +1,6 @@
 {
-  "ver": "v10",
+  "ver": "v11",
   "notes": [
-    "Control panel: never blank (no blur or frosted bar that Chrome could fail to repaint), content lines up with the title, tidy announcement rows",
-    "Public site: header fits phones, town names no longer collide with their badges"
+    "Control panel shows in browsers with an ad blocker (its parts were named like adverts)"
   ]
 }

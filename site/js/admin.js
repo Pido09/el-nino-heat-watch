@@ -253,7 +253,7 @@ function liveView(open){
   } else {
     box.classList.remove('open');
     setTimeout(function(){ if (!LV_OPEN) box.hidden = true; }, 300);
-    var b = document.querySelector('.ad-links [data-act="liveView"]'); if (b) b.focus();
+    var b = document.querySelector('.pnl-links [data-act="liveView"]'); if (b) b.focus();
   }
 }
 /* the Back button fades back after 2.5 s without the mouse moving, so the view stays clean */
