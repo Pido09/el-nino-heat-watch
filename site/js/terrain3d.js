@@ -306,6 +306,8 @@ function create(el, opts){
     camera.lookAt(v.target);
     scene.fog.near = v.dist * 0.9; scene.fog.far = v.dist * 2.6;   // the far hills fade into the haze
   }
+  const ORBIT_S = 240, ORBIT_HALF = Math.PI / 2;   // one full swing there and back, in seconds; how far each side
+  let orbitT = 0;
   let fly = null, raf = 0, animateWater = !!opts.water, waterOffset = 0, last = 0;
   function flyTo(id, o){
     o = o || {};
@@ -331,6 +333,9 @@ function create(el, opts){
       view.polar = fly.from.polar + (fly.to.polar - fly.from.polar) * e;
       if (k >= 1) fly = null; else moving = true;
     }
+    /* the stream: a slow half orbit. The camera swings from the west, past the south, round to the east and back
+       (180° in all), about 2 minutes each way, slowing gently at each end. It keeps going through the glides. */
+    if (opts.orbit && !lessMotion() && !document.hidden){ orbitT += dt; view.azim = Math.sin(orbitT / ORBIT_S * Math.PI * 2) * ORBIT_HALF; moving = true; }
     applyView();
     const sky = !lessMotion() && !document.hidden && visible;
     if (sky){ tickClouds(dt); tickBirds(t, dt); moving = true; }

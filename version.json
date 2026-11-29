@@ -1,7 +1,6 @@
 {
-  "ver": "v4",
+  "ver": "v5",
   "notes": [
-    "Clouds and birds over the 3D map; the camera dives through the clouds into a town",
-    "Going between the province and a town is one smooth move, no page reset"
+    "The stream map slowly swings in a half orbit so it never looks still"
   ]
 }
