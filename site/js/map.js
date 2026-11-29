@@ -109,6 +109,9 @@ function propsSVG(towns, pt){
 }
 
 /* night lights: the centre of each town dot, relative to the container (skipped while zoomed in) */
+/* true once the 3D terrain map (terrain3d.js) has loaded and this device can draw WebGL */
+function use3D(){ return !!(window.Terrain3D && window.Terrain3D.ok); }
+
 function mapLights(sel){
   var box = document.querySelector(sel); if (!box || box.querySelector('.zoomed')) return [];
   var r0 = box.getBoundingClientRect(), k = box.clientWidth / (r0.width || 1);   // back to layout pixels when the stage is scaled

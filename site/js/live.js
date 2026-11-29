@@ -76,10 +76,15 @@ function renderLive(){
 
   if (LIVE.geo){
     var sat = s.live.mapStyle === 'satellite';
-    drawMap(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: target, lift: target, marked: marked, labels: 'full', satellite: sat }));
+    if (use3D()){
+      /* the 3D terrain: built once, then only told what changed; it glides to the tour's town by itself */
+      if (!LIVE.t3){ var box = document.getElementById('map'); box.innerHTML = ''; LIVE.mapSvg = null; LIVE.t3 = Terrain3D.create(box, { towns: LIVE.geo.towns, water: true }); }
+      LIVE.t3.set({ spotlight: target, marked: marked, satellite: sat, signal: s.live.signal || 0, heat: L.fill });
+      LIVE.t3.fly(target);
+    } else drawMap(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: target, lift: target, marked: marked, labels: 'full', satellite: sat }));
     document.querySelector('.map-panel').classList.toggle('sat-on', sat);
-    setRegion('attrib', sat ? 'NAMRIA / PSA · Sentinel-2 cloudless by EOX (Copernicus 2016)' : 'Boundaries: NAMRIA / PSA');
-    if (target !== LIVE.camTarget){ LIVE.camTarget = target; aimCamera(target); }
+    setRegion('attrib', (sat ? 'NAMRIA / PSA · Sentinel-2 cloudless by EOX (Copernicus 2016)' : 'Boundaries: NAMRIA / PSA') + (LIVE.t3 ? ' · Terrain: SRTM' : ''));
+    if (!LIVE.t3 && target !== LIVE.camTarget){ LIVE.camTarget = target; aimCamera(target); }
     LIVE.lights = mapLights('#map');   // measured once a second, not every frame
   }
 
@@ -149,6 +154,7 @@ function getGeo(){ loadGeo().then(function(g){ LIVE.geo = g; renderLive(); }, fu
 if (document.getElementById('stage')){
   fitStage(); addEventListener('resize', fitStage);
   getGeo();
+  document.addEventListener('terrain3d-ready', function(){ if (LIVE.geo) renderLive(); });   // the 3D map arrived after the flat one: switch over
   startWeather(function(){ return document.getElementById('wx'); }, function(){ return LIVE.scene; }, function(){ return LIVE.lights; },
     { seaOf: function(){ return document.getElementById('sea'); }, seaAlways: true, birds: true, signal: function(){ return LIVE.state ? LIVE.state.live.signal || 0 : 0; } });
   connect({ live: true, onState: function(s){ LIVE.state = s; renderLive(); } });

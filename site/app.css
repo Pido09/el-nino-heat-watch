@@ -76,6 +76,26 @@ svg.ic{width:1em;height:1em;flex:none;stroke:currentColor;fill:none;stroke-width
 .map-box{position:relative;overflow:hidden;background-image:linear-gradient(var(--sea-grid) 1px,transparent 1px),linear-gradient(90deg,var(--sea-grid) 1px,transparent 1px);background-size:40px 40px}
 .attrib{position:absolute;right:20px;bottom:14px;font-size:13px;color:var(--muted)}
 
+/* ---------- the 3D terrain map (terrain3d.js): a WebGL canvas, with the names as HTML on top ---------- */
+.t3-on{border-radius:inherit;overflow:hidden}
+.t3-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;border-radius:inherit;touch-action:manipulation}
+.t3-labels{position:absolute;inset:0;pointer-events:none}
+.t3-label{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:3px;font:700 17px var(--font);color:var(--map-ink);white-space:nowrap;
+  text-shadow:0 0 4px var(--map-halo),0 0 4px var(--map-halo),0 1px 2px rgba(0,0,0,.7);will-change:transform;transition:opacity .3s var(--ease)}
+.t3-label[data-town]{pointer-events:auto;cursor:pointer;outline:none;border-radius:8px;padding:2px 6px}
+.t3-label[data-town]:hover b,.t3-label[data-town]:focus-visible b{color:#fff;text-decoration:underline;text-underline-offset:3px}
+.t3-label[data-town]:focus-visible{box-shadow:0 0 0 2px #fff}
+.t3-label.spot{font-size:22px;font-weight:800;color:#fff;z-index:1}
+.t3-dot{display:block;width:14px;height:14px}
+.t3-dot .dot{display:block;width:100%;height:100%;border-radius:50%;border:2px solid var(--bg);box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.t3-ann{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--decide);color:#fff;border:2px solid var(--bg)}
+.t3-ann .ic{width:14px;height:14px}
+.t3-ann[hidden]{display:none}
+.pub-map .t3-label{font-size:13px}
+.pub-map .t3-label.spot{font-size:17px}
+.t3-host{position:absolute;inset:0;border-radius:inherit}
+.map-box:has(.t3-on) .sea,.map-panel:has(.t3-on) .sea{display:none}
+
 /* ---------- motion: everything still when the device asks for less motion ---------- */
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation:none !important;transition:none !important}

@@ -28,6 +28,8 @@ It runs on Cloudflare (free plan). Changes from the control panel reach the stre
 | `worker/board.js` | The "Board": where all the data is kept, and what sends changes to the stream. |
 | `worker/logic.js` | The rules for saving (what's allowed, and the messages when something isn't). |
 | `worker/auth.js` | Staff accounts: PINs (hashed), the 5-tries lockout, 30-day sessions. |
+| `site/data/terrain.png` | The height of the ground (metres = (red × 256 + green) ÷ 4), for the 3D map. Made once with `node tools/build-terrain.js`. |
+| `site/js/terrain3d.js` | The 3D map (three.js, saved in `site/vendor/`). Devices without WebGL get the flat map. |
 | `site/data/satellite.jpg` | The satellite picture of the area (Sentinel-2 cloudless 2016 by EOX), used by the Satellite map option. |
 | `wrangler.toml` | Cloudflare settings. |
 | `tests/run.js` | Automatic checks. Run `node tests/run.js` (or `npm test`). |
@@ -103,5 +105,6 @@ To try changes on your computer first: copy `.dev.vars.example` to `.dev.vars` (
 - Town boundaries: NAMRIA and PSA, via [faeldon/philippines-json-maps](https://github.com/faeldon/philippines-json-maps) (MIT license).
 - Heat index: PAGASA (Daet station). Entered by PIO staff from PAGASA's releases.
 - Weather look: [Open-Meteo](https://open-meteo.com) (current conditions over Daet; only used for the look).
+- Terrain heights: AWS Terrain Tiles (open data; NASA SRTM for the Philippines). 3D drawing: three.js (MIT licence).
 - Satellite imagery: Sentinel-2 cloudless by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0.
 - Font: Plus Jakarta Sans (SIL Open Font License). Icons: Lucide (ISC license).
