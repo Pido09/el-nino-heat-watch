@@ -1,0 +1,2 @@
+ALLOW_DEV_ADMIN=yes
+SETUP_CODE=pick-a-long-secret

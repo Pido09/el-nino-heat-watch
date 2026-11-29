@@ -1,0 +1,391 @@
+/* Heat Watch · core.js · shared by every page (loaded first).
+   Towns, heat levels, Philippine time, the "next PAGASA update" countdown, announcement status,
+   and the live link to the server. Plain functions only up top, so tests/run.js can check them. */
+var APP_VER = 'v9';
+
+/* ---------- towns ---------- */
+/* The 12 towns, A to Z. psgc is the PSA code used in site/data/towns.geojson. */
+var TOWNS = [
+  { id: 'basud', name: 'Basud', psgc: 501601000 },
+  { id: 'capalonga', name: 'Capalonga', psgc: 501602000 },
+  { id: 'daet', name: 'Daet', psgc: 501603000 },
+  { id: 'jose-panganiban', name: 'Jose Panganiban', psgc: 501605000 },
+  { id: 'labo', name: 'Labo', psgc: 501606000 },
+  { id: 'mercedes', name: 'Mercedes', psgc: 501607000 },
+  { id: 'paracale', name: 'Paracale', psgc: 501608000 },
+  { id: 'san-lorenzo-ruiz', name: 'San Lorenzo Ruiz', psgc: 501604000 },
+  { id: 'san-vicente', name: 'San Vicente', psgc: 501609000 },
+  { id: 'santa-elena', name: 'Santa Elena', psgc: 501610000 },
+  { id: 'talisay', name: 'Talisay', psgc: 501611000 },
+  { id: 'vinzons', name: 'Vinzons', psgc: 501612000 }
+];
+function townById(id){ for (var i = 0; i < TOWNS.length; i++) if (TOWNS[i].id === id) return TOWNS[i]; return null; }
+
+/* ---------- heat levels (PAGASA's categories) ----------
+   The colors are PAGASA's hues, nudged so Caution and Extreme Caution can be told apart (see the design doc). */
+var HEAT_LEVELS = [
+  { level: 0, name: 'Not hazardous', fill: '#8FA699', ink: '#06120C' },
+  { level: 1, name: 'Caution', fill: '#FFEE00', ink: '#2A0C00' },
+  { level: 2, name: 'Extreme Caution', fill: '#FFAA00', ink: '#2A0C00' },
+  { level: 3, name: 'Danger', fill: '#FF5A00', ink: '#2A0C00' },
+  { level: 4, name: 'Extreme Danger', fill: '#CC0001', ink: '#FFFFFF' }
+];
+function heatLevel(c){
+  if (c === null || c === undefined || c === '' || isNaN(c)) return { level: 0, name: 'No reading yet', fill: '#8FA699', ink: '#06120C' };
+  c = Number(c);
+  return HEAT_LEVELS[c >= 52 ? 4 : c >= 42 ? 3 : c >= 33 ? 2 : c >= 27 ? 1 : 0];
+}
+
+/* ---------- Philippine time ----------
+   Every time on screen is Manila time, whatever the device's own time zone. Manila is UTC+8 all year. */
+var MANILA_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short' });
+function manilaParts(ms){
+  var p = {}; MANILA_FMT.formatToParts(new Date(ms)).forEach(function(x){ p[x.type] = x.value; });
+  var hh = Number(p.hour) % 24, mm = Number(p.minute);
+  return { y: Number(p.year), m: Number(p.month), d: Number(p.day), hh: hh, mm: mm, wd: p.weekday,
+           dateKey: p.year + '-' + p.month + '-' + p.day, minutes: hh * 60 + mm };
+}
+/* ms for a Manila wall-clock time on the Manila date of dayMs, plus addDays */
+function manilaAt(dayMs, hhmm, addDays){
+  var p = manilaParts(dayMs), t = String(hhmm).split(':');
+  return Date.UTC(p.y, p.m - 1, p.d + (addDays || 0), Number(t[0]) - 8, Number(t[1]));
+}
+function dateKey(ms){ return manilaParts(ms).dateKey; }
+var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function fmtTime(ms){ var p = manilaParts(ms), h = p.hh % 12 || 12; return h + ':' + (p.mm < 10 ? '0' : '') + p.mm + (p.hh < 12 ? ' AM' : ' PM'); }
+function fmtTimeSec(ms){ var p = manilaParts(ms), sec = new Date(ms).getUTCSeconds(), h = p.hh % 12 || 12; return h + ':' + (p.mm < 10 ? '0' : '') + p.mm + ':' + (sec < 10 ? '0' : '') + sec + (p.hh < 12 ? ' AM' : ' PM'); }
+function fmtDate(ms){ var p = manilaParts(ms); return p.wd + ', ' + MONTHS[p.m - 1] + ' ' + p.d; }
+function fmtCountdown(left){
+  if (!(left > 0)) return 'now';
+  var mins = Math.floor(left / 60000), h = Math.floor(mins / 60), m = mins % 60;
+  return h ? h + ' h ' + m + ' m' : m + ' m';
+}
+
+/* ---------- PAGASA release times ---------- */
+/* the next scheduled release strictly after now */
+function nextRelease(now, times){
+  for (var add = 0; add <= 1; add++) for (var i = 0; i < times.length; i++){ var t = manilaAt(now, times[i], add); if (t > now) return t; }
+  return manilaAt(now, times[0], 2);
+}
+/* the latest scheduled release at or before now (may be yesterday's) */
+function lastRelease(now, times){
+  for (var add = 0; add >= -1; add--) for (var i = times.length - 1; i >= 0; i--){ var t = manilaAt(now, times[i], add); if (t <= now) return t; }
+  return manilaAt(now, times[times.length - 1], -2);
+}
+/* What the heat card shows. waiting is the time of the release we're waiting for, or false. */
+function heatStatus(state, now){
+  var r = (state.heat && state.heat.province && state.heat.province.readings) || {};
+  var times = (state.settings && state.settings.releaseTimes) || ['05:00', '11:00', '17:00'];
+  var today = r[dateKey(now)] || null, tomorrow = r[dateKey(now + 86400000)] || null;
+  /* with no reading for today the last one stays on screen (muted, dated), so the number never vanishes */
+  var hist = (state.heat && state.heat.province && state.heat.province.history) || [], prev = null;
+  for (var i = hist.length - 1; i >= 0 && !prev; i--) if (hist[i].date < dateKey(now) && hist[i].releasedAt) prev = hist[i];
+  var shown = today || prev;
+  var last = lastRelease(now, times), passedToday = dateKey(last) === dateKey(now);
+  var waiting = passedToday && last > (today ? today.releasedAt : 0) ? fmtTime(last) : false;
+  return { today: today, tomorrow: tomorrow, shown: shown, level: heatLevel(shown ? shown.value : null), waiting: waiting, next: nextRelease(now, times) };
+}
+
+/* ---------- announcements ----------
+   Keep in step with announcementStatus in worker/logic.js (a test checks they agree). */
+var ALL_CLEAR_MS = 12 * 3600000;
+function announcementStatus(a, now){
+  if (a.lifted) return now < a.liftedAt + ALL_CLEAR_MS ? 'all-clear' : 'ended';
+  if (now < a.start) return 'upcoming';
+  if (a.end && now >= a.end) return 'ended';
+  return 'in-effect';
+}
+var STATUS_ORDER = { 'in-effect': 0, upcoming: 1, 'all-clear': 2 };
+function activeAnnouncements(state, now, townId){
+  return (state.announcements || []).filter(function(a){
+    if (announcementStatus(a, now) === 'ended') return false;
+    return !townId || a.towns === 'all' || (a.towns || []).indexOf(townId) >= 0;
+  }).sort(function(a, b){
+    var sa = STATUS_ORDER[announcementStatus(a, now)], sb = STATUS_ORDER[announcementStatus(b, now)];
+    return sa - sb || a.start - b.start;
+  });
+}
+
+/* ---------- the live link to the server ----------
+   The stream and the control panel keep a WebSocket open and get the full data on every change.
+   If it drops, they try again after 1, 2, 4, 8, 16, then every 30 s, and meanwhile check /api/state every 5 s,
+   so the screen always keeps the last good data and catches up quietly. The public site only checks
+   /api/state (every 60 s, and when the tab comes back into view). Nothing here ever throws to the page. */
+var skew = 0;   // server clock minus this device's clock, from the last data received
+function serverNow(){ return Date.now() + skew; }
+function connect(opts){
+  var onState = opts.onState, pollMs = opts.pollMs || (opts.live ? 5000 : 60000), tries = 0, pollTimer = null, pingTimer = null;
+  function got(s){ if (!s || typeof s !== 'object') return; if (typeof s.now === 'number') skew = s.now - Date.now(); try { onState(s); } catch (e) { console.error(e); } }
+  function poll(){
+    try {
+      fetch('/api/state', { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; }).then(got, function(){});
+    } catch (e) {}
+  }
+  function startPolling(){ if (!pollTimer){ pollTimer = setInterval(poll, pollMs); if (opts.live) poll(); } }   // the stream catches up at once, then every 5 s
+  function stopPolling(){ if (pollTimer){ clearInterval(pollTimer); pollTimer = null; } }
+  if (!opts.live){
+    poll(); startPolling();
+    document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') poll(); });
+    return;
+  }
+  function open(){
+    var ws;
+    try { ws = new WebSocket((location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/api/live'); }
+    catch (e) { return retry(); }
+    var answered = true, watch = null;
+    /* a connection can go quiet without closing (Wi-Fi drop, router timeout): if no answer comes 10 s after a ping, start over */
+    function giveUp(){ clearInterval(pingTimer); clearTimeout(watch); ws.onclose = ws.onmessage = null; try { ws.close(); } catch (e) {} retry(); }
+    ws.onopen = function(){ tries = 0; stopPolling(); pingTimer = setInterval(function(){ answered = false; try { ws.send('ping'); } catch (e) {} clearTimeout(watch); watch = setTimeout(function(){ if (!answered) giveUp(); }, 10000); }, 30000); };
+    ws.onmessage = function(e){
+      answered = true;
+      if (e.data === 'pong') return;
+      var m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (m && m.t === 'state') got(m.s);
+    };
+    ws.onclose = function(){ clearInterval(pingTimer); clearTimeout(watch); retry(); };
+    ws.onerror = function(){};
+  }
+  function retry(){
+    startPolling();
+    var wait = Math.min(30000, 1000 * Math.pow(2, tries++));
+    setTimeout(open, wait);
+  }
+  open();
+}
+
+/* ---------- icons (Lucide shapes, ISC license), drawn inline with currentColor ---------- */
+var ICONS = {
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+  school: '<path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>',
+  work: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+  water: '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
+  power: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+  cooling: '<path d="M12 2v20M4.9 4.9l14.2 14.2M2 12h20M4.9 19.1 19.1 4.9"/><path d="m9 4 3 3 3-3M9 20l3-3 3 3M4 9l3 3-3 3M20 9l-3 3 3 3"/>',
+  health: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+  general: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+  back: '<path d="m15 18-6-6 6-6"/>',
+  radio: '<circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/>',
+  thermo: '<path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
+  typhoon: '<path d="M12 4a8 8 0 0 0-7.4 11"/><path d="M12 20a8 8 0 0 0 7.4-11"/><circle cx="12" cy="12" r="3"/><path d="M15 5.3A8 8 0 0 1 20 12M9 18.7A8 8 0 0 1 4 12"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  sat: '<path d="m13 7 4-4 4 4-4 4zM3 17l4-4 4 4-4 4zM9.5 9.5l5 5M14 14l3 3M5 5l2 2"/>',
+  map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>'
+};
+function ic(name){ return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || '') + '</svg>'; }
+
+/* ---------- shared cards (the stream and the public site draw the same ones) ---------- */
+var KIND_LABEL = { 'class': 'Class suspension', work: 'Work suspension', water: 'Water interruption', power: 'Power interruption', cooling: 'Cooling station', health: 'Health advisory', general: 'Announcement' };
+var KIND_ICON = { 'class': 'school', work: 'work', water: 'water', power: 'power', cooling: 'cooling', health: 'health', general: 'general' };
+var KIND_CLEAR = { 'class': 'Classes resume', work: 'Work resumes', water: 'Water restored', power: 'Power restored' };
+var LEVEL_LABEL = { kinder: 'Kinder', elementary: 'Elementary', jhs: 'Junior High', shs: 'Senior High', college: 'College', all: 'All levels' };
+var SCHOOL_LABEL = { 'public': 'public schools', 'private': 'private schools', both: 'public and private' };
+var PART_LABEL = { am: 'morning', pm: 'afternoon', whole: 'whole day' };
+function townsText(towns){ return towns === 'all' ? 'All towns' : (towns || []).map(function(id){ var t = townById(id); return t ? t.name : id; }).join(', '); }
+function whenText(a){
+  var s = fmtDate(a.start) + ', ' + fmtTime(a.start);
+  if (a.end) s += dateKey(a.end) === dateKey(a.start) ? ' to ' + fmtTime(a.end) : ' to ' + fmtDate(a.end) + ', ' + fmtTime(a.end);
+  else s = 'From ' + s;
+  return a.kind === 'class' && a.part && a.part !== 'whole' ? s + ' (' + PART_LABEL[a.part] + ')' : s;
+}
+
+/* The heat reading card. opts.compact draws the small copy used on town pages. */
+function heatCard(state, now, opts){
+  opts = opts || {};
+  var hs = heatStatus(state, now), r = hs.shown, L = hs.level, tips = ((state.settings || {}).tips || {})[L.level] || [];
+  var scale = '<div class="scale" aria-hidden="true">' + [1, 2, 3, 4].map(function(n){ return '<i' + (n === L.level ? ' class="on"' : '') + '></i>'; }).join('') + '</div>' +
+    '<div class="scale-l" aria-hidden="true"><span>Caution</span><span>Ext. caution</span><span>Danger</span><span>Ext. danger</span></div>';
+  var big = r ? '<div class="big num' + (hs.waiting || !hs.today ? ' stale' : '') + '">' + r.value + '<small>°C</small></div>' : '<div class="big num none">--<small>°C</small></div>';
+  var src = r ? esc(r.source || (state.settings || {}).station || '') + '<br>As of ' + (dateKey(r.releasedAt) === dateKey(now) ? '' : fmtDate(r.releasedAt) + ', ') + fmtTime(r.releasedAt) : 'PAGASA hasn’t been entered for today yet.';
+  return '<div class="lb">Heat index today</div>' + big +
+    '<div class="lvl" style="--heat:' + L.fill + ';--heat-ink:' + L.ink + '">' + (L.level ? '<span class="n">' + L.level + '</span>' : '') + esc(L.name) + '</div>' +
+    (opts.compact ? '' : scale) +
+    (hs.waiting ? '<p class="wait">Waiting for PAGASA’s ' + hs.waiting + ' release</p>' : '') +
+    '<p class="src">' + src + '</p>' +
+    (hs.tomorrow ? '<p class="tmr num">Tomorrow: <b>' + hs.tomorrow.value + '°C</b> · ' + esc(heatLevel(hs.tomorrow.value).name) + ' (' + esc(hs.tomorrow.kind || 'forecast') + ')</p>' : '') +
+    (opts.tips && tips.length ? '<ul class="tips">' + tips.map(function(t){ return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '');
+}
+
+/* One announcement. opts.level is the current heat level (shown when the reason is heat). */
+function announcementCard(a, now, opts){
+  opts = opts || {};
+  var st = announcementStatus(a, now), clear = st === 'all-clear';
+  var tag = clear ? '<span class="tag ok-tag">' + ic('check') + 'Lifted</span>' : st === 'upcoming' ? '<span class="tag up"><span class="dotw"></span>Upcoming</span>' : '<span class="tag"><span class="dotw"></span>In effect</span>';
+  var rows = ['<span>' + ic('pin') + '<b>' + esc(townsText(a.towns)) + '</b>' + (a.barangays ? ' · ' + esc(a.barangays) : '') + '</span>'];
+  if (a.kind === 'class' && a.levels) rows.push('<span>' + ic('school') + esc(a.levels.map(function(l){ return LEVEL_LABEL[l]; }).join(', ')) + ' · ' + esc(SCHOOL_LABEL[a.schools] || '') + '</span>');
+  rows.push('<span>' + ic('clock') + esc(whenText(a)) + '</span>');
+  if (a.kind === 'class' && a.shiftModular) rows.push('<span>Shift to modular learning</span>');
+  if (!clear && a.reason === 'heat' && opts.level && opts.level.level) rows.push('<span>Reason: <em class="mini" style="--heat:' + opts.level.fill + ';--heat-ink:' + opts.level.ink + '">' + opts.level.level + ' · ' + esc(opts.level.name) + '</em></span>');
+  if (a.help) rows.push('<span>' + esc(a.help) + '</span>');
+  return '<article class="pn card ' + (clear ? 'ok' : 'dec') + '" data-id="' + esc(a.id) + '">' +
+    '<div class="kind-bar">' + ic(KIND_ICON[a.kind]) + '<span>' + esc(KIND_LABEL[a.kind].toUpperCase()) + '</span></div>' + tag +
+    '<h3 class="clamp2">' + esc(clear && KIND_CLEAR[a.kind] ? KIND_CLEAR[a.kind] : a.title) + '</h3>' +
+    '<div class="rows">' + rows.join('') + '</div>' +
+    (a.declaredBy ? '<div class="who">Declared by ' + esc(a.declaredBy) + (a.sourceUrl && opts.links ? ' · <a href="' + esc(a.sourceUrl) + '" target="_blank" rel="noopener">source</a>' : '') + '</div>' : '') +
+    (a.details && opts.details ? '<p class="details">' + esc(a.details) + '</p>' : '') +
+    '</article>';
+}
+
+/* ---------- weather mood ----------
+   Which scene shows: the one staff locked; else rain or thunderstorm from the current weather (if under 2 h old);
+   else night (6 PM to 5:30 AM); else cloudy; else extreme heat from Danger up; else clear and hot.
+   The weather only changes the look, never any number. */
+var SCENE_NAMES = { auto: 'Auto', 'clear-hot': 'Clear and hot', 'extreme-heat': 'Extreme heat', cloudy: 'Cloudy', rain: 'Rain', thunderstorm: 'Thunderstorm', night: 'Night', typhoon: 'Typhoon' };
+function isNight(now){ var m = manilaParts(now).minutes; return m >= 18 * 60 || m < 5 * 60 + 30; }
+function sceneFor(state, level, now){
+  var s = (state.live && state.live.scene) || 'auto';
+  if (s !== 'auto') return s;
+  if (state.live && state.live.signal > 0) return 'typhoon';   // a PAGASA wind signal set by staff wins over everything but a locked scene
+  var w = state.weather, fresh = w && now !== undefined && now - w.at < 2 * 3600000 ? w.kind : null;
+  if (now === undefined) return level >= 3 ? 'extreme-heat' : 'clear-hot';
+  if (fresh === 'thunderstorm' || fresh === 'rain') return fresh;
+  if (isNight(now)) return 'night';
+  if (fresh === 'cloudy') return 'cloudy';
+  return level >= 3 ? 'extreme-heat' : 'clear-hot';
+}
+var SCENES_ALL = ['clear-hot', 'extreme-heat', 'cloudy', 'rain', 'thunderstorm', 'night', 'typhoon'];
+function applyScene(el, scene){ SCENES_ALL.forEach(function(n){ el.classList.toggle('scene-' + n, n === scene); }); }
+
+/* One canvas draws the weather over the map: drifting cloud shadows, rain streaks, a rare lightning flash,
+   and warm lights in the town centres at night.
+   There is only ever ONE loop per page: calling startWeather again just updates what it draws and wakes it.
+   The loop stops by itself when nothing moves (clear weather), when its canvas has left the page, when the
+   page is hidden, and after one still frame with Reduce motion. canvasOf can be a canvas or a function
+   returning the current one (the public site redraws its map, and with it the canvas). */
+var WX = null;
+var WX_MOVING = { cloudy: 1, rain: 1, thunderstorm: 1, night: 1, typhoon: 1 };
+/* opts (the stream): seaOf → a canvas behind the land for moving water; seaAlways keeps it moving;
+   birds → a few birds cross on clear days; signal() → the PAGASA wind signal, which grows the waves */
+function startWeather(canvasOf, getScene, getLights, opts){
+  if (WX){ WX.canvasOf = canvasOf; WX.getScene = getScene; WX.getLights = getLights; if (opts) WX.opts = opts; WX.kick(); return WX; }
+  var w = WX = { canvasOf: canvasOf, getScene: getScene, getLights: getLights, opts: opts || {}, raf: 0, cur: null, ctx: null, W: 0, H: 0,
+    drops: [], clouds: [], flashAt: 0, nextFlash: 0, last: 0, birds: null, nextBirds: 0, sea: { cur: null, ctx: null, W: 0, H: 0, t: 0 } };
+  w.kick = function(){ if (!w.raf) w.raf = requestAnimationFrame(frame) || 1; };
+  function canvas(){ return typeof w.canvasOf === 'function' ? w.canvasOf() : w.canvasOf; }
+  /* layout size, not on-screen size: the stream's stage is scaled down to fit, and the canvas must not be stretched */
+  function size(c){
+    var d = Math.min(2, window.devicePixelRatio || 1); w.W = c.clientWidth; w.H = c.clientHeight;
+    c.width = w.W * d; c.height = w.H * d; if (w.ctx.setTransform) w.ctx.setTransform(d, 0, 0, d, 0, 0);
+    w.drops = []; for (var i = 0; i < 220; i++) w.drops.push({ x: Math.random() * w.W, y: Math.random() * w.H, l: 10 + Math.random() * 14, v: 500 + Math.random() * 300 });
+    w.clouds = []; for (var j = 0; j < 7; j++) w.clouds.push({ x: Math.random() * w.W, y: Math.random() * w.H, r: 120 + Math.random() * 180 });
+  }
+  function frame(t){
+    w.raf = 0;
+    var c = canvas();
+    if (!c || c.isConnected === false || !c.getContext) return;          // its canvas is gone: stop
+    if (c !== w.cur){ w.cur = c; w.ctx = c.getContext('2d'); w.W = -1; }
+    if (c.clientWidth !== w.W || c.clientHeight !== w.H) size(c);       // re-measure once the page has its real size
+    var ctx = w.ctx, W = w.W, H = w.H, dt = Math.min(0.05, (t - w.last) / 1000 || 0); w.last = t;
+    var sc = w.getScene(), still = lessMotion();
+    ctx.clearRect(0, 0, W, H);
+    if (sc === 'typhoon'){ ctx.fillStyle = 'rgba(6,14,26,.16)'; ctx.fillRect(0, 0, W, H); }
+    if (sc === 'cloudy' || sc === 'rain' || sc === 'thunderstorm' || sc === 'typhoon'){
+      w.clouds.forEach(function(k){
+        if (!still){ k.x += 8 * dt; if (k.x - k.r > W) k.x = -k.r; }
+        var g = ctx.createRadialGradient(k.x, k.y, 0, k.x, k.y, k.r);
+        g.addColorStop(0, sc === 'cloudy' ? 'rgba(10,20,16,.18)' : 'rgba(8,14,20,.22)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(k.x, k.y, k.r, 0, 6.3); ctx.fill();
+      });
+    }
+    if (sc === 'rain' || sc === 'thunderstorm' || sc === 'typhoon'){
+      var ty = sc === 'typhoon', slant = ty ? 0.55 : 0.21, fast = ty ? 1.6 : 1;
+      ctx.strokeStyle = ty ? 'rgba(200,220,240,.38)' : 'rgba(190,215,235,.30)'; ctx.lineWidth = 1; ctx.beginPath();
+      w.drops.forEach(function(d){
+        if (!still){ d.y += d.v * fast * dt; d.x -= d.v * fast * dt * slant; if (d.y > H){ d.y = -d.l; d.x = Math.random() * W * 1.6; } }
+        ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - d.l * slant, d.y + d.l);
+      });
+      ctx.stroke();
+    }
+    if (w.opts.birds && (sc === 'clear-hot' || sc === 'extreme-heat') && !still && !(c.parentNode && c.parentNode.querySelector('.t3-on'))) drawBirds(ctx, w, t, W, H);   // the 3D map has its own birds
+    if (w.opts.seaOf) drawSea(w, t, dt, sc, still);
+    if (sc === 'thunderstorm' && !still){
+      if (!w.nextFlash) w.nextFlash = t + 8000 + Math.random() * 12000;
+      if (t > w.nextFlash){ w.flashAt = t; w.nextFlash = t + 8000 + Math.random() * 12000; }   // never closer than 8 s
+      if (t - w.flashAt < 120){ ctx.fillStyle = 'rgba(230,240,255,.35)'; ctx.fillRect(0, 0, W, H); }
+    }
+    if (sc === 'night'){
+      (w.getLights() || []).forEach(function(p, i){
+        var a = still ? 0.8 : 0.65 + 0.25 * Math.sin(t / 1400 + i);
+        var g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], 26);
+        g.addColorStop(0, 'rgba(255,214,140,' + a + ')'); g.addColorStop(1, 'rgba(255,214,140,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p[0], p[1], 26, 0, 6.3); ctx.fill();
+      });
+    }
+    var moving = WX_MOVING[sc] || (w.opts.birds && sc !== 'night') || w.opts.seaAlways;
+    if (!still && moving && !document.hidden) w.kick();
+  }
+  /* a small flock now and then (every 20 to 40 s), wings flapping, drifting across */
+  function drawBirds(ctx, w, t, W, H){
+    if (!w.birds && t > w.nextBirds){ var y = H * (0.15 + Math.random() * 0.35), n = 3 + Math.floor(Math.random() * 3); w.birds = []; for (var i = 0; i < n; i++) w.birds.push({ x: -40 - i * 26, y: y + (i % 2 ? 10 : -6) * i * 0.6, ph: Math.random() * 6 }); }
+    if (!w.birds) return;
+    ctx.strokeStyle = 'rgba(20,30,24,.75)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+    var gone = true;
+    w.birds.forEach(function(b){
+      b.x += 0.045 * (t - (w.lastBird || t)); var f = Math.sin(t / 140 + b.ph) * 4;
+      if (b.x < W + 40) gone = false;
+      ctx.beginPath(); ctx.moveTo(b.x - 7, b.y - f); ctx.quadraticCurveTo(b.x - 3, b.y - 2, b.x, b.y); ctx.quadraticCurveTo(b.x + 3, b.y - 2, b.x + 7, b.y - f); ctx.stroke();
+    });
+    w.lastBird = t;
+    if (gone){ w.birds = null; w.lastBird = 0; w.nextBirds = t + 20000 + Math.random() * 20000; }
+  }
+  /* moving water behind the land: gentle swell, growing with the wind signal (typhoon) */
+  function drawSea(w, t, dt, sc, still){
+    var c = w.opts.seaOf(), S = w.sea; if (!c || c.isConnected === false || !c.getContext) return;
+    if (c !== S.cur){ S.cur = c; S.ctx = c.getContext('2d'); S.W = -1; }
+    if (c.clientWidth !== S.W || c.clientHeight !== S.H){ var d = Math.min(2, window.devicePixelRatio || 1); S.W = c.clientWidth; S.H = c.clientHeight; c.width = S.W * d; c.height = S.H * d; if (S.ctx.setTransform) S.ctx.setTransform(d, 0, 0, d, 0, 0); }
+    var sig = (w.opts.signal && w.opts.signal()) || (sc === 'typhoon' ? 2 : 0), amp = 2 + sig * 2.4, speed = 14 + sig * 16, ctx = S.ctx;
+    if (!still) S.t += dt * speed;
+    ctx.clearRect(0, 0, S.W, S.H);
+    ctx.strokeStyle = sig ? 'rgba(200,225,240,' + (0.10 + sig * 0.035) + ')' : 'rgba(120,190,170,.10)'; ctx.lineWidth = sig ? 1.4 : 1;
+    for (var y = 18; y < S.H; y += 22){
+      ctx.beginPath();
+      for (var x = 0; x <= S.W; x += 12){ var yy = y + Math.sin((x + S.t + y * 3) / (40 - sig * 3)) * amp + Math.sin((x * 0.6 - S.t * 1.3) / 23) * amp * 0.4; if (x === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy); }
+      ctx.stroke();
+    }
+  }
+  addEventListener('resize', w.kick);
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) w.kick(); });
+  w.kick();
+  return w;
+}
+
+/* ---------- ready-made lines for the ticker and the banner ----------
+   Built from what is already official on the board: PAGASA's reading, the next release, the announcements in
+   effect, and the wind signal. Staff tap one to use it. */
+function suggestions(state, now){
+  var hs = heatStatus(state, now), r = hs.today, tick = [], ban = [];
+  if (r) tick.push('PAGASA heat index today: ' + r.value + '°C (' + hs.level.name + '), Daet station');
+  tick.push('Next PAGASA heat index update: ' + fmtTime(hs.next));
+  var sig = state.live && state.live.signal;
+  if (sig > 0){ tick.push('Tropical Cyclone Wind Signal No. ' + sig + ' is raised over Camarines Norte (PAGASA)'); ban.push({ kind: 'typhoon', text: 'Wind Signal No. ' + sig + ' raised over Camarines Norte' }); }
+  activeAnnouncements(state, now).forEach(function(a){
+    if (announcementStatus(a, now) !== 'in-effect') return;
+    tick.push(KIND_LABEL[a.kind].toUpperCase() + ': ' + a.title + ' (' + townsText(a.towns) + ')');
+    ban.push({ kind: a.kind, text: (BANNER_LEAD[a.kind] || KIND_LABEL[a.kind]) + ': ' + townsText(a.towns) });
+  });
+  tick.push('Follow official advisories from PAGASA and your local government');
+  return { ticker: tick, banner: ban };
+}
+var BANNER_LEAD = { 'class': 'Classes suspended', work: 'Work suspended', water: 'Water interruption', power: 'Power interruption', cooling: 'Cooling stations open', health: 'Health advisory' };
+
+/* ---------- motion helpers ---------- */
+function lessMotion(){ try { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return true; } }
+/* swaps a page's content with a soft cross-fade where the browser supports View Transitions */
+function softSwap(fn){
+  if (!document.startViewTransition || lessMotion()) { fn(); return; }
+  try { document.startViewTransition(fn); } catch (e) { fn(); }
+}
+/* the first time a page draws, its panels arrive one after another */
+function staggerIn(el){
+  if (!el || lessMotion()) return;
+  Array.prototype.forEach.call(el.children, function(c, i){ c.style.setProperty('--i', i); });
+  el.classList.add('enter');
+  setTimeout(function(){ el.classList.remove('enter'); }, 450 + el.children.length * 80 + 100);
+}
+
+/* ---------- small helpers ---------- */
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }

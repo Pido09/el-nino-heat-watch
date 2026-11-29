@@ -292,6 +292,146 @@ README.md                            plain-English setup and updating
 
 The user hasn't given a go-live date yet. Phase 1 is sized to ship first.
 
+## Phase 1.5: 3D town zoom, easier editing, weather mood (added 2026-11-28)
+
+The user asked for these after seeing Phase 1. They come before Phase 2.
+
+### 3D zoom into a town
+- **On the public site:** tapping or clicking a town (or pressing Enter on it) plays a camera move:
+  - the map plane tilts back (CSS `perspective` with `rotateX` about 35–45°);
+  - the camera glides to the town's centre and scales up to fit it;
+  - the chosen town lifts off the plane as a raised tile: a copy of its shape drawn above the map, with a stacked-shadow edge for the side walls, a soft drop shadow and a light top edge;
+  - the other towns dim to about 35%;
+  - the town's details slide in beside it on wide screens, or below it on phones.
+- **Going back:** Back, Escape or "All towns" reverses the move. The link stays `#town/<id>`, so links and the Back button work as before.
+- **On the stream:** changing the spotlight town in the control panel plays the same glide, with no tilt beyond 30° so labels stay readable.
+- **Built with the browser's own 3D** (CSS transforms on the existing SVG), not a 3D engine. It's light on phones and OBS and keeps the approved look. three.js was considered and set aside: about 600 KB more, and a rebuilt map.
+- **Motion:** about 700 ms in and 450 ms out, eased. The move can be interrupted: a new tap retargets it.
+- **Reduce motion:** no tilt and no glide; the town page simply opens.
+
+### Easier editing in the control panel
+- **Templates** on New announcement, which prefill the form:
+  - "Class suspension: heat, afternoon, the Governor";
+  - "Class suspension: whole day";
+  - "Work suspension";
+  - "Water interruption";
+  - "Power interruption (CANORECO)";
+  - "Cooling or water refill station".
+- **Live preview:** the announcement card, exactly as the stream and the public site draw it, updates as staff type.
+- **Picking towns:** a mini map to tap towns on, as well as the checkboxes, plus "All towns" and "Clear".
+- **Time shortcuts:** Now, This afternoon (12:00 NN), Tomorrow, Until 5 PM, Until end of day.
+- **Duplicate** a past announcement.
+- **Heat entry:**
+  - a large number field with −1 and +1 buttons;
+  - a "Same as yesterday" button;
+  - the level chip previews the value as staff type.
+- **Saving:**
+  - a Save bar that stays on screen;
+  - a warning when leaving a form with unsaved changes;
+  - drafts kept in the browser (localStorage), so a reload doesn't lose them.
+
+### Weather mood (decided by the user: automatic, staff can override)
+- **Scenes:**
+  - Clear and hot;
+  - Extreme heat;
+  - Cloudy: slow cloud shadows over the towns;
+  - Rain: fine streaks and a cooler grade;
+  - Thunderstorm: rain plus at most one lightning flash every 8 s, never strobing;
+  - Night: a darker map with small lights at the town centres.
+- **Auto** picks the scene in this order:
+  1. a scene staff have locked;
+  2. thunderstorm or rain, from current conditions;
+  3. night (Manila time, 18:00 to 05:30);
+  4. cloudy;
+  5. extreme heat at level 3 and up;
+  6. clear and hot.
+- **Where current conditions come from:** Open-Meteo's free forecast API, current weather for Daet (14.11, 122.95): `weather_code`, `cloud_cover` and `precipitation`.
+  - The Worker fetches it every 15 minutes (a cron trigger) and stores it on the Board.
+  - It drives **the look only**. It's never shown as a number or as an official condition.
+  - If the fetch fails, the scene falls back to time and heat level.
+  - Credit: "Weather look: Open-Meteo" in small print on the public site.
+- **Not only the map:** the stream and the public site both change their page background tone and glow with the scene. The public site keeps light and dark themes; the scene only tints them.
+- **Restraint:**
+  - weather layers sit behind all text;
+  - they're drawn on one canvas and pause when the tab is hidden;
+  - Reduce motion turns them into still versions;
+  - heat colors still mean heat only (rain is shown in cool greys and blues, never with the heat colors).
+
+### The whole app in the HUD look, with eased motion (asked 2026-11-28)
+- **The HUD look everywhere:** the control panel and the public site use the same language as the stream and the user's reference image:
+  - near-black PIO-green background;
+  - thin line panels with corner nodes;
+  - `[ BRACKET ]` labels in tracked capitals;
+  - a faint grid behind the map;
+  - big tabular numbers;
+  - color only for meaning.
+  - **The public site is dark by default**, like the reference. This replaces the earlier light default. The light palette stays in the CSS for a later "Light" switch.
+- **Motion tokens** (make-interfaces-feel-better):
+  - `--ease-out: cubic-bezier(.22,1,.36,1)` for arriving;
+  - `--ease-in-out: cubic-bezier(.65,0,.35,1)` for moving across the screen;
+  - durations 150 ms (presses, hovers), 250 ms (state changes), 450 ms (panels), 700 ms (camera), 1.5 s (scenes);
+  - exits are about 65% of entrances.
+- **Where motion is used:**
+  - panels come in staggered by about 80 ms, only on the first load of a page;
+  - tab and page changes cross-fade with a 12 px rise (View Transitions where the browser has them, otherwise a CSS fade);
+  - the tab underline slides to the chosen tab;
+  - a changed heat value counts up or down to the new number on the stream (600 ms);
+  - cards rise in and fade out;
+  - presses scale to 0.96.
+  - Transitions name their properties, never `all`. Everything turns still with Reduce motion.
+- **Switching between the control panel and the stream:**
+  - a **Live view** button in the control panel header (shortcut **L**) opens the stream full-screen over the panel, live and moving;
+  - a floating **Back to control panel** button (or **Esc**, or **L** again) returns to the same tab with nothing lost;
+  - the switch is a quick scale and fade;
+  - the stream page itself (`/live`) never shows a button, because OBS captures it.
+
+## Phase 1.6: accounts, a livelier stream, satellite view (asked 2026-11-29)
+
+### Accounts (decided by the user: Netflix-style picker with a PIN; this replaces Cloudflare Access)
+- **Up to 3 staff accounts**, each with a name, initials, a colour and a 6-digit PIN.
+- **Signing in:** `/admin` shows "Who's editing?" with one big tile per person. Tap your tile, then type your PIN on a keypad.
+- **Security:**
+  - PINs are stored hashed (PBKDF2-SHA-256, 100,000 rounds, random salt per account);
+  - 5 wrong PINs lock that profile for 15 minutes;
+  - a session is a random token in an HttpOnly, Secure, SameSite=Strict cookie, valid for 30 days on that device;
+  - Sign out ends it.
+- **Accounts and sessions** live in the Board's storage, never in the public data.
+- **The first account** is created with a one-time setup code: the Worker secret `SETUP_CODE`, set with `wrangler secret put`. That account can add the other two and reset PINs in **People**.
+- The `ALLOW_DEV_ADMIN` bypass stays, for local development only.
+
+### The stream comes alive
+- **Spotlight** becomes one of three choices (decided by the user):
+  - **Town tour** (the default): the camera visits each town with an announcement in effect, about 15 s each, with that town's cards beside it, then 15 s on the whole province, then repeats. If no town has an announcement, the map stays on the province.
+  - **Off**: no spotlight.
+  - **Pin a town**: the camera stays on that town.
+- **Announcements:**
+  - a page now holds for 14 s (was 8);
+  - outgoing cards slide and fade out (300 ms), then the new ones rise in, staggered;
+  - the type is a large capital-letter bar on each card, with its icon (CLASS SUSPENSION, WATER INTERRUPTION, POWER INTERRUPTION, ANNOUNCEMENT…).
+- **The clock shows seconds.**
+- **Heat tips are removed** from the screen, the ticker and the public site. The ticker carries only what staff type, following the authorities' advisories.
+- **Breaking banner:** staff pick the type of message (class, work, water, power, cooling, health, typhoon or general), which sets its icon. This replaces the Hazard / Decision choice. The banner is always decision blue (typhoon in deep navy); the heat colors still mean heat only.
+- **Suggestions:** the ticker and banner editors offer ready-made lines from today's heat reading, the next release time and the active announcements. Tapping one adds it.
+
+### The map comes alive
+- **Clicks on the public site:** while zoomed in on a town, tapping another town switches to it, and tapping the same town zooms back out to the province.
+- **3D details** appear when zoomed in, popping up in a short stagger:
+  - stylised mountains at the real high ground (Mt. Labo, the hills of Capalonga, Jose Panganiban, Paracale and Santa Elena);
+  - clusters of trees inland, placed the same way on every load;
+  - small houses around each town centre.
+  - They're drawn about 1.27× taller so they read upright on the tilted map.
+- **Sea:** soft wave lines move in the sea around the province (a canvas behind the land).
+- **Typhoon scene:** staff set the PAGASA Tropical Cyclone Wind Signal (0–5) in On air. Any signal above 0 makes Auto show **Typhoon**: dark sky, heavy rain, and waves whose speed and height grow with the signal.
+- **Birds:** on clear days (not at night), a few birds drift across the map now and then.
+- **Satellite view** (decided by the user: Sentinel-2 cloudless):
+  - a Simple / Satellite switch in On air, for the stream; the public site has its own toggle on the map;
+  - Satellite uses one saved image of the area from EOX's Sentinel-2 cloudless 2016 mosaic (CC BY 4.0), kept in the project as `site/data/satellite.jpg`, so nothing loads from outside;
+  - town borders are drawn over the image, with neighbours dimmed;
+  - credit line: "Sentinel-2 cloudless by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016)".
+
+### Control panel
+- **A sidebar** like Overwatch's: On air, Heat index, Announcements, People, Settings, with icons, plus the signed-in person at the bottom with Sign out. On phones it becomes a bottom bar.
+
 ## Left to the builder
 
 - Exactly how the PAGASA page is read, as long as it's tested against saved copies and fails loudly.

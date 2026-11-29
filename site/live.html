@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heat Watch live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="app.css?v=v9">
+</head>
+<body class="is-live">
+<!-- shown only when someone moves a mouse over this page; OBS never does, so it never appears on the stream -->
+<a class="hbtn hbtn-staff edit-hint" id="edit-hint" href="/admin">Open editor</a>
+<!-- The broadcast screen: a fixed 1920×1080 stage, scaled to fit. Each region is filled by js/live.js. -->
+<div class="stage" id="stage">
+  <div class="aurora" aria-hidden="true"></div>
+  <div class="scene-tint" aria-hidden="true"></div>
+  <header class="st-head">
+    <div class="brand"><img id="logo" src="assets/pio-logo.webp" alt="Provincial Information Office, Camarines Norte" width="64" height="64"><div><small id="office">Provincial Information Office · Camarines Norte</small><b>El Niño Heat Watch</b></div></div>
+    <div class="meta"><span class="live-pill off" id="onair"><i></i>LIVE</span><span class="num" id="clock"></span></div>
+  </header>
+  <div class="breaking off" id="breaking" role="status"></div>
+  <main class="st-main">
+    <section class="col">
+      <div class="pn heat-card" id="heat"></div>
+      <div class="pn" id="next"></div>
+    </section>
+    <section class="pn map-box map-panel">
+      <div class="lb">Camarines Norte · 12 towns</div>
+      <canvas class="sea" id="sea" aria-hidden="true"></canvas>
+      <div class="map-slot" id="map"></div>
+      <div class="haze" aria-hidden="true"></div>
+      <canvas class="wx" id="wx" aria-hidden="true"></canvas>
+      <div class="legend"><span><i class="lg-dot"></i>Heat level · province-wide</span><span><i class="lg-ann"></i>Has an announcement</span></div>
+      <div class="attrib" id="attrib">Boundaries: NAMRIA / PSA</div>
+    </section>
+    <section class="col ann-col" id="ann"></section>
+  </main>
+  <footer class="ticker" id="ticker"><span class="badge" id="tickbadge"></span><div class="tick-win"><div class="track" id="track"></div></div></footer>
+</div>
+<script type="module" src="js/terrain3d.js?v=v9"></script>
+<script src="js/core.js?v=v9"></script>
+<script src="js/map.js?v=v9"></script>
+<script src="js/live.js?v=v9"></script>
+</body>
+</html>

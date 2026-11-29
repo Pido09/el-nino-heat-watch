@@ -1,0 +1,25 @@
+# Heat Watch: one Worker serves the site (site/) and the API (/api/*). See README.md for setup.
+name = "heat-watch"
+main = "worker/worker.js"
+compatibility_date = "2026-11-01"
+
+[assets]
+directory = "./site"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# All the data lives in one Durable Object, the Board.
+[[durable_objects.bindings]]
+name = "BOARD"
+class_name = "Board"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Board"]
+
+# The weather look (cloudy, rain, thunderstorm) is checked every 15 minutes.
+[triggers]
+crons = ["*/15 * * * *"]
+
+[vars]
+# (none yet) The first account is made with the SETUP_CODE secret: npx wrangler secret put SETUP_CODE

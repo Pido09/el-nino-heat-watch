@@ -1,0 +1,165 @@
+/* Heat Watch · live.js · the broadcast screen (/live), loaded by OBS as a 1920×1080 browser source.
+   It follows the live link and redraws only the parts that changed. It never shows a spinner, an error,
+   or its connection state: if the link drops it keeps the last good data and catches up quietly. */
+
+/* how long a page of announcements stays up (long enough to read) */
+var ANN_PAGE_MS = 14000, TOUR_SLOT_MS = 15000;
+/* The town tour: each town with an announcement in effect (A to Z) for 15 s, then the whole province for 15 s,
+   and around again. Spotlight "none" never picks a town; a pinned town is always that town. */
+/* the tour's visits: each town stays 15 s, or longer when it has more cards (14 s a page), then the province */
+function tourPlan(state, now){
+  var seen = {};
+  (state.announcements || []).forEach(function(a){ if (announcementStatus(a, now) === 'in-effect') (a.towns === 'all' ? [] : a.towns).forEach(function(id){ seen[id] = 1; }); });
+  var slots = TOWNS.map(function(t){ return t.id; }).filter(function(id){ return seen[id]; }).map(function(id){
+    var pages = Math.ceil(activeAnnouncements(state, now, id).length / 2);
+    return { town: id, ms: Math.max(TOUR_SLOT_MS, pages * ANN_PAGE_MS) };
+  });
+  if (slots.length) slots.push({ town: null, ms: TOUR_SLOT_MS });
+  return { slots: slots, cycle: slots.reduce(function(n, x){ return n + x.ms; }, 0) };
+}
+/* where the tour is now: the town, and which page of its cards (pages turn inside the visit) */
+function tourPage(state, now){
+  var sp = (state.live && state.live.spotlight) || 'tour';
+  if (sp === 'none') return { town: null, page: null };
+  if (sp !== 'tour') return { town: sp, page: null };
+  var plan = tourPlan(state, now); if (!plan.cycle) return { town: null, page: null };
+  var t = now % plan.cycle;
+  for (var i = 0; i < plan.slots.length; i++){ if (t < plan.slots[i].ms) return { town: plan.slots[i].town, page: plan.slots[i].town ? Math.floor(t / ANN_PAGE_MS) : null }; t -= plan.slots[i].ms; }
+  return { town: null, page: null };
+}
+function tourTown(state, now){ return tourPage(state, now).town; }
+
+/* which announcements are on screen now: 2 at a time, turning every 8 s */
+function pageAnnouncements(list, now, perPage, everyMs){
+  perPage = perPage || 2; everyMs = everyMs || 8000;
+  if (list.length <= perPage) return list.slice();
+  var pages = Math.ceil(list.length / perPage), p = Math.floor(now / everyMs) % pages;
+  return list.slice(p * perPage, p * perPage + perPage);
+}
+
+var LIVE = { state: null, geo: null, last: {}, tickerText: '' };
+
+/* set a region's HTML only when it changed, so nothing flickers */
+function setRegion(id, html){
+  if (LIVE.last[id] === html) return;
+  LIVE.last[id] = html;
+  var el = document.getElementById(id); if (el) el.innerHTML = html;
+}
+function show(id, on){ var el = document.getElementById(id); if (el) el.classList.toggle('off', !on); }
+
+function renderLive(){
+  var s = LIVE.state; if (!s) return;
+  var now = serverNow(), hs = heatStatus(s, now), L = hs.level, W = s.live.widgets, stage = document.getElementById('stage');
+  stage.style.setProperty('--heat', L.level ? L.fill : '#8FA699');
+  stage.style.setProperty('--heat-ink', L.ink);
+  var scene = sceneFor(s, L.level, now);
+  if (scene !== LIVE.scene){ LIVE.scene = scene; applyScene(stage, scene); if (WX) WX.kick(); }   // wakes the weather layer (and redraws its still frame)
+
+  setRegion('office', esc(s.settings.office));
+  setRegion('clock', esc(fmtDate(now)) + ' · ' + esc(fmtTimeSec(now)));
+  show('clock', W.clock); show('onair', !!s.live.onAir); show('logo', W.bug);
+
+  setRegion('heat', heatCard(s, now)); show('heat', W.heat);
+  countTo(hs.shown ? hs.shown.value : null);
+  setRegion('next', '<div class="lb">Next PAGASA update</div><div class="next num">' + esc(fmtTime(hs.next)) + '</div><div class="sub num">in ' + esc(fmtCountdown(hs.next - now)) + '</div>');
+  show('next', W.next);
+
+  var active = activeAnnouncements(s, now), marked = {};
+  active.forEach(function(a){ if (announcementStatus(a, now) === 'in-effect') (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns).forEach(function(id){ if (!marked[id]) marked[id] = a.kind; }); });
+  var tp = LIVE.geo ? tourPage(s, now) : { town: null, page: null }, target = tp.town;
+  var pool = target ? activeAnnouncements(s, now, target) : active;
+  var shown = tp.page !== null ? pool.slice(tp.page * 2, tp.page * 2 + 2) : pageAnnouncements(pool, now, 2, ANN_PAGE_MS);
+  if (!shown.length) shown = pool.slice(0, 2);   /* keeps turning with Reduce motion too: it changes content, it is not decoration */
+  setAnn(shown.length ? (target ? '<div class="ann-town">' + ic('pin') + esc(townById(target).name) + '</div>' : '') + shown.map(function(a){ return announcementCard(a, now, { level: L }); }).join('') +
+    (pool.length > 2 ? '<div class="pages num">' + pool.length + ' announcements' + (target ? ' in ' + esc(townById(target).name) : '') + '</div>' : '') : '');
+  show('ann', W.announcements && shown.length > 0);
+
+  if (LIVE.geo){
+    var sat = s.live.mapStyle === 'satellite';
+    if (use3D()){
+      /* the 3D terrain: built once, then only told what changed; it glides to the tour's town by itself */
+      if (!LIVE.t3){ var box = document.getElementById('map'); box.innerHTML = ''; LIVE.mapSvg = null; LIVE.t3 = Terrain3D.create(box, { towns: LIVE.geo.towns, water: true, orbit: true }); }
+      LIVE.t3.set({ scene: LIVE.scene, spotlight: target, marked: marked, satellite: sat, signal: s.live.signal || 0, heat: L.fill });
+      LIVE.t3.fly(target);
+    } else drawMap(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: target, lift: target, marked: marked, labels: 'full', satellite: sat }));
+    document.querySelector('.map-panel').classList.toggle('sat-on', sat);
+    setRegion('attrib', (sat ? 'NAMRIA / PSA · Sentinel-2 cloudless by EOX (Copernicus 2016)' : 'Boundaries: NAMRIA / PSA') + (LIVE.t3 ? ' · Terrain: SRTM' : ''));
+    if (!LIVE.t3 && target !== LIVE.camTarget){ LIVE.camTarget = target; aimCamera(target); }
+    LIVE.lights = LIVE.t3 ? [] : mapLights('#map');   // the 3D map draws its own lights on the ground   // measured once a second, not every frame
+  }
+
+  var b = s.live.breaking || {};
+  var bk = b.kind || 'general';
+  setRegion('breaking', '<span class="bk">' + ic(bk === 'typhoon' ? 'typhoon' : KIND_ICON[bk] || 'general') + '<span>' + esc(bk === 'typhoon' ? 'TYPHOON' : (KIND_LABEL[bk] || 'Announcement').toUpperCase()) + '</span></span><span>' + esc(b.text || '') + '</span>');
+  var brk = document.getElementById('breaking'); brk.classList.toggle('typhoon', bk === 'typhoon');
+  show('breaking', W.breaking && !!b.text);
+
+  var lines = s.live.ticker || [];   // only what staff type (following the authorities' advisories)
+  var text = lines.map(esc).join('<em>●</em>');
+  if (text !== LIVE.tickerText){
+    LIVE.tickerText = text;
+    setRegion('tickbadge', L.level ? L.level + ' · ' + esc(L.name.toUpperCase()) : 'HEAT WATCH');
+    var track = document.getElementById('track');
+    track.innerHTML = '<span>' + text + '<em>●</em></span><span aria-hidden="true">' + text + '<em>●</em></span>';
+    var w = track.firstChild.getBoundingClientRect().width || 2000;
+    track.style.setProperty('--dur', Math.max(20, w / 80) + 's');   // about 80 px a second
+  }
+  show('ticker', W.ticker && lines.length > 0);
+}
+
+/* The camera is built once; only the map inside it is redrawn, so a change mid-flight never makes it jump. */
+function drawMap(svg){
+  var box = document.getElementById('map'); if (!box) return;
+  if (!box.querySelector('.cam')){ box.innerHTML = camHTML(''); LIVE.mapSvg = null; }
+  if (svg !== LIVE.mapSvg){ box.querySelector('.plane').innerHTML = svg; LIVE.mapSvg = svg; }
+}
+/* the camera glides to the tour's town (or back to the whole province). The camera is never rebuilt, so a new
+   target mid-glide simply retargets. With Reduce motion it doesn't move: the town is lifted and the cards change. */
+function aimCamera(id){
+  if (lessMotion()) return;
+  LIVE.boxes = LIVE.boxes || townBoxes(LIVE.geo.towns);
+  setCamera(document.querySelector('#map .cam'), LIVE.boxes, id, { tilt: 30, fill: 0.8 });
+}
+
+/* The announcement column: when its cards change, the old ones slide out (300 ms) before the new ones rise in,
+   so nothing blinks. */
+function setAnn(html){
+  if (LIVE.annHtml === html) return;
+  LIVE.annHtml = html;
+  var col = document.getElementById('ann'); if (!col) return;
+  var old = col.querySelectorAll('.card,.ann-town,.pages');
+  if (!old.length || lessMotion()){ col.innerHTML = html; return; }
+  old.forEach(function(c){ c.classList.add('leaving'); });
+  clearTimeout(LIVE.annT); LIVE.annT = setTimeout(function(){ col.innerHTML = LIVE.annHtml; }, 320);
+}
+
+/* a changed heat value counts up or down to the new number (600 ms), so the change is noticed */
+function countTo(v){
+  var prev = LIVE.heatShown; LIVE.heatShown = v;
+  var el = document.querySelector('#heat .big'); if (!el || v == null || prev == null || prev === v || lessMotion()) return;
+  var node = el.firstChild, t0 = performance.now(), from = prev;
+  (function step(t){
+    var k = Math.min(1, (t - t0) / 600), e = 1 - Math.pow(1 - k, 3);
+    if (el.firstChild !== node) return;   // the card was redrawn meanwhile: it already shows the new value
+    node.nodeValue = String(Math.round(from + (v - from) * e));
+    if (k < 1) requestAnimationFrame(step);
+  })(t0);
+}
+
+/* the 1920×1080 stage, scaled to fit the window (OBS sets the window to 1920×1080) */
+function fitStage(){ var s = Math.min(innerWidth / 1920, innerHeight / 1080); document.getElementById('stage').style.transform = 'translate(-50%,-50%) scale(' + s + ')'; }
+
+function getGeo(){ loadGeo().then(function(g){ LIVE.geo = g; renderLive(); }, function(){ setTimeout(getGeo, 10000); }); }
+
+if (document.getElementById('stage')){
+  fitStage(); addEventListener('resize', fitStage);
+  /* the editor button shows while the mouse moves, then hides after 3 s */
+  var hint = document.getElementById('edit-hint'), hintT = 0;
+  if (hint){ hint.insertAdjacentHTML('afterbegin', ic('gear')); addEventListener('mousemove', function(){ hint.classList.add('on'); clearTimeout(hintT); hintT = setTimeout(function(){ if (!hint.matches(':hover,:focus-visible')) hint.classList.remove('on'); }, 3000); }); hint.addEventListener('focus', function(){ hint.classList.add('on'); }); }
+  getGeo();
+  document.addEventListener('terrain3d-ready', function(){ if (LIVE.geo) renderLive(); });   // the 3D map arrived after the flat one: switch over
+  startWeather(function(){ return document.getElementById('wx'); }, function(){ return LIVE.scene; }, function(){ return LIVE.lights; },
+    { seaOf: function(){ return document.getElementById('sea'); }, seaAlways: true, birds: true, signal: function(){ return LIVE.state ? LIVE.state.live.signal || 0 : 0; } });
+  connect({ live: true, onState: function(s){ LIVE.state = s; renderLive(); } });
+  setInterval(renderLive, 1000);
+}
