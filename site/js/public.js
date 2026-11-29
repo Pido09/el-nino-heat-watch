@@ -75,7 +75,13 @@ function renderPub(force){
     PUB.route = r;
     document.title = r.page === 'town' ? townById(r.id).name + ' · El Niño Heat Watch' : 'El Niño Heat Watch · Camarines Norte';
     var h = document.querySelector('#view h1') || document.getElementById('site-title');
-    if (h && PUB.started){ h.setAttribute('tabindex', '-1'); h.focus(); window.scrollTo(0, 0); }
+    if (h && PUB.started){
+      h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true });
+      /* the map stays where the eye was: the page scrolls so it lands at the same height on screen (or the top, if it can't) */
+      var m = document.querySelector('.pub-map');
+      window.scrollTo(0, m && PUB.mapTop != null ? Math.max(0, m.getBoundingClientRect().top + window.scrollY - PUB.mapTop) : 0);
+      PUB.mapTop = null;
+    }
     PUB.started = true;
   }
 }
@@ -90,7 +96,7 @@ function attach3D(){
 function placeCamera(r, changedPage){
   if (PUB.t3){
     var s = PUB.state, now = serverNow(), id = r.page === 'town' ? r.id : null;
-    PUB.t3.set({ spotlight: id, marked: id ? {} : markedTowns(s, now), satellite: !!PUB.sat, signal: (s.live || {}).signal || 0, heat: heatStatus(s, now).level.fill });
+    PUB.t3.set({ scene: PUB.scene, spotlight: id, marked: id ? {} : markedTowns(s, now), satellite: !!PUB.sat, signal: (s.live || {}).signal || 0, heat: heatStatus(s, now).level.fill });
     PUB.t3.fly(id); return;
   }
   var cam = document.querySelector('#map .cam'); if (!cam || !PUB.geo) return;
@@ -132,7 +138,7 @@ if (document.getElementById('view')){
     else if (navigator.clipboard) navigator.clipboard.writeText(url).then(function(){ b.lastChild.textContent = 'Link copied'; });
   });
   document.addEventListener('keydown', function(ev){ if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.hasAttribute && ev.target.hasAttribute('data-town')){ ev.preventDefault(); openTown(ev.target); } });
-  addEventListener('hashchange', function(){ softSwap(function(){ renderPub(true); }); });
+  addEventListener('hashchange', function(){ var m = document.querySelector('.pub-map'); PUB.mapTop = m ? m.getBoundingClientRect().top : null; softSwap(function(){ renderPub(true); }); });
   try { PUB.sat = localStorage.getItem('hw_map') === 'satellite'; } catch (e) {}
   loadGeo().then(function(g){ PUB.geo = g; renderPub(true); }, function(){});
   document.addEventListener('terrain3d-ready', function(){ if (PUB.geo) renderPub(true); });   // the 3D map arrived after the flat one: switch over

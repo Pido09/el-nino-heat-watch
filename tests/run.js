@@ -236,7 +236,7 @@ const liveChecks = (async function(){
   const sea = canvas(); scene = 'clear-hot'; CW.startWeather(function(){ return c2; }, function(){ return scene; }, function(){ return []; }, { seaOf: function(){ return sea; }, seaAlways: true, birds: true, signal: function(){ return 0; } }); step();
   check('weather: on the stream the sea keeps moving, even in clear weather', queue.length === 1);
   check('weather: the sea canvas is drawn too', sea.width > 0);
-  check('birds only on clear days', read('site/js/core.js').indexOf("(sc === 'clear-hot' || sc === 'extreme-heat') && !still) drawBirds") > 0);
+  check('birds only on clear days', read('site/js/core.js').indexOf("(sc === 'clear-hot' || sc === 'extreme-heat') && !still && ") > 0);
 })();
 
 /* ---------- 7. the map (map.js) ---------- */

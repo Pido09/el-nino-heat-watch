@@ -120,11 +120,15 @@ function create(el, opts){
     g.fillStyle = '#fff'; g.fill('evenodd'); provMask = g.getImageData(0, 0, TEX_W, TEX_H).data; return provMask;
   }
 
-  function paintGround(){
-    if (!H) return;
+  /* the ground picture without borders, made once per look (Simple, Satellite) and kept, so switching towns
+     only redraws the borders: no pause at the start of a glide */
+  const bases = {};
+  function baseFor(look){
+    if (bases[look]) return bases[look];
+    const c = document.createElement('canvas'); c.width = TEX_W; c.height = TEX_H; const tg = c.getContext('2d');
     const sx = TEX_W / BOX.w, sy = TEX_H / BOX.h, toTex = function(p){ return [(p[0] - BOX.x) * sx, (p[1] - BOX.y) * sy]; };
     const tracePolys = function(list){ list.forEach(function(poly){ poly.forEach(function(r){ r.forEach(function(p, i){ const q = toTex(p); if (i) tg.lineTo(q[0], q[1]); else tg.moveTo(q[0], q[1]); }); tg.closePath(); }); }); };
-    if (state.satellite && sat){
+    if (look === 'satellite'){
       tg.drawImage(sat, 0, 0, TEX_W, TEX_H);
       tg.save(); tg.globalAlpha = 0.55; tg.globalCompositeOperation = 'overlay'; tg.drawImage(hillshade(), 0, 0, TEX_W, TEX_H); tg.restore();
       tg.save(); tg.beginPath(); tg.rect(0, 0, TEX_W, TEX_H); shapes.forEach(function(s){ tracePolys(s.polys); }); tg.fillStyle = 'rgba(0,0,0,.45)'; tg.fill('evenodd'); tg.restore();
@@ -145,6 +149,13 @@ function create(el, opts){
       tg.putImageData(img, 0, 0);
       tg.save(); tg.globalCompositeOperation = 'overlay'; tg.drawImage(hillshade(), 0, 0, TEX_W, TEX_H); tg.restore();
     }
+    bases[look] = c; return c;
+  }
+  function paintGround(){
+    if (!H) return;
+    const sx = TEX_W / BOX.w, sy = TEX_H / BOX.h, toTex = function(p){ return [(p[0] - BOX.x) * sx, (p[1] - BOX.y) * sy]; };
+    const tracePolys = function(list){ list.forEach(function(poly){ poly.forEach(function(r){ r.forEach(function(p, i){ const q = toTex(p); if (i) tg.lineTo(q[0], q[1]); else tg.moveTo(q[0], q[1]); }); tg.closePath(); }); }); };
+    tg.drawImage(baseFor(state.satellite && sat ? 'satellite' : 'simple'), 0, 0);
     /* the spotlight town a touch brighter; all borders as fine light lines */
     shapes.forEach(function(s){
       tg.beginPath(); tracePolys(s.polys);
@@ -162,6 +173,88 @@ function create(el, opts){
     geo.translate(BOX.x + BOX.w / 2 - 500, 0, BOX.y + BOX.h / 2 - 380);
     geo.computeVertexNormals();
     ground = new THREE.Mesh(geo, groundMat); scene.add(ground);
+  }
+
+  /* ---------- the sky: drifting clouds and a few birds ----------
+     Clouds are soft puffs floating well above the hills, between the province view and the town views, so the
+     camera passes through them on its way in and out. How many, and how grey, follows the weather look. */
+  const CLOUD_LOW = 330, CLOUD_HIGH = 640;
+  const puffTex = (function(){
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    const rnd = seeded(7);
+    for (let i = 0; i < 9; i++){   // a puff made of a few soft blobs, so it is not a perfect circle
+      const x = 64 + (rnd() - 0.5) * 46, y = 64 + (rnd() - 0.5) * 30, r = 26 + rnd() * 22, gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const clouds = new THREE.Group(); scene.add(clouds);
+  const SKY = {   // per weather look: how many cloud banks show, their colour and opacity, and how fast they drift
+    'clear-hot': { n: 5, color: '#ffffff', op: 0.5, wind: 6 }, 'extreme-heat': { n: 4, color: '#fff3e6', op: 0.4, wind: 4 },
+    cloudy: { n: 22, color: '#dfe6e3', op: 0.72, wind: 9 }, rain: { n: 26, color: '#9aa6ad', op: 0.8, wind: 12 },
+    thunderstorm: { n: 28, color: '#6f7b84', op: 0.85, wind: 16 }, typhoon: { n: 30, color: '#7d8a93', op: 0.85, wind: 34 },
+    night: { n: 10, color: '#4a5862', op: 0.5, wind: 6 }
+  };
+  (function(){
+    const rnd = seeded(42), span = { x0: -760, x1: 760, z0: -560, z1: 560 };
+    for (let i = 0; i < 30; i++){
+      const bank = new THREE.Group(), y = CLOUD_LOW + rnd() * (CLOUD_HIGH - CLOUD_LOW);
+      bank.position.set(span.x0 + rnd() * (span.x1 - span.x0), y, span.z0 + rnd() * (span.z1 - span.z0));
+      const parts = 4 + Math.floor(rnd() * 4);
+      for (let p = 0; p < parts; p++){
+        const m = new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false, opacity: 0, fog: false });
+        const sp = new THREE.Sprite(m), size = 90 + rnd() * 110;
+        sp.scale.set(size * 1.6, size, 1); sp.position.set((rnd() - 0.5) * 220, (rnd() - 0.5) * 30, (rnd() - 0.5) * 120);
+        bank.add(sp);
+      }
+      clouds.add(bank);
+    }
+  })();
+  const tmpColor = new THREE.Color(), tmpV = new THREE.Vector3();
+  const skyNow = { op: 0, color: new THREE.Color('#ffffff') };
+  function skyLook(){ return SKY[state.scene] || SKY['clear-hot']; }
+  function tickClouds(dt){
+    const look = skyLook(), still = lessMotion(), k = Math.min(1, dt * 1.5);
+    skyNow.op += (look.op - skyNow.op) * k;
+    skyNow.color.lerp(tmpColor.set(look.color), k);
+    clouds.children.forEach(function(bank, i){
+      if (!still){ bank.position.x += look.wind * dt; if (bank.position.x > 800) bank.position.x = -800; }
+      const v = bank.userData.v = (bank.userData.v || 0) + ((i < look.n ? 1 : 0) - (bank.userData.v || 0)) * Math.min(1, dt * 0.8);
+      const d = tmpV.copy(bank.position).distanceTo(camera.position);
+      const near = Math.min(1, Math.max(0, (d - 60) / 260));     // a cloud thins out as the camera gets inside it
+      const op = skyNow.op * v * (fly ? Math.max(near, 0.35) : near * 0.2);   // much thinner when the camera is resting, so towns stay clear
+      bank.children.forEach(function(sp){ sp.material.opacity = op; sp.material.color.copy(skyNow.color); });
+    });
+  }
+
+  /* a soft white-out over the whole view while the camera is inside the cloud layer */
+  const veil = document.createElement('div'); veil.className = 't3-veil'; el.appendChild(veil);
+
+  /* birds: small flocks circling slowly over the land on clear days, wings flapping */
+  const birds = new THREE.Group(); scene.add(birds);
+  const birdMat = new THREE.MeshBasicMaterial({ color: '#16241d', side: THREE.DoubleSide });
+  const wingGeo = new THREE.BufferGeometry(); wingGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -1.2, 0, 0, 1.2, 5, 0, 0.6], 3));
+  const flocks = [{ cx: 120, cz: -90, r: 120, y: 150, sp: 0.05 }, { cx: -330, cz: -170, r: 95, y: 120, sp: -0.04 }, { cx: 380, cz: 40, r: 80, y: 135, sp: 0.06 }].map(function(f, fi){
+    const g = new THREE.Group(), rnd = seeded(fi + 11), list = [];
+    for (let i = 0; i < 7; i++){
+      const b = new THREE.Group(), l = new THREE.Mesh(wingGeo, birdMat), r = new THREE.Mesh(wingGeo, birdMat);
+      r.scale.x = -1; b.add(l); b.add(r); b.scale.setScalar(1.6);
+      const row = Math.ceil(i / 2), side = i % 2 ? 1 : -1;   // a loose V
+      b.position.set(side * row * 9 + (rnd() - 0.5) * 4, (rnd() - 0.5) * 5, -row * 10);
+      b.userData = { ph: rnd() * 6, l: l, r: r };
+      g.add(b); list.push(b);
+    }
+    birds.add(g); return { f: f, g: g, list: list, a: fi * 2 };
+  });
+  function tickBirds(t, dt){
+    const on = !state.scene || state.scene === 'clear-hot' || state.scene === 'extreme-heat';
+    birds.visible = on; if (!on) return;
+    flocks.forEach(function(k){
+      k.a += k.f.sp * dt * 2;
+      k.g.position.set(k.f.cx + Math.cos(k.a) * k.f.r, k.f.y + Math.sin(k.a * 3) * 6, k.f.cz + Math.sin(k.a) * k.f.r * 0.7);
+      k.g.rotation.y = -k.a + (k.f.sp > 0 ? 0 : Math.PI);   // heading along the circle
+      k.list.forEach(function(b){ const flap = Math.sin(t / 110 + b.userData.ph) * 0.7; b.userData.l.rotation.z = flap; b.userData.r.rotation.z = -flap; });
+    });
   }
 
   /* ---------- names and markers (HTML over the 3D view) ---------- */
@@ -218,7 +311,10 @@ function create(el, opts){
     o = o || {};
     const g = goal(id);
     if (o.instant || lessMotion()){ view.target.copy(g.target); view.dist = g.dist; view.polar = lessMotion() ? 0 : g.polar; fly = null; kick(); return; }
-    fly = { from: { target: view.target.clone(), dist: view.dist, polar: view.polar }, to: g, t0: performance.now(), ms: o.ms || 1300 };
+    const from = { target: view.target.clone(), dist: view.dist, polar: view.polar };
+    /* between two towns the camera rises in an arc, up through the clouds and down again */
+    const across = from.target.distanceTo(g.target), hop = Math.max(0, Math.min(820, across * 1.1) - Math.abs(g.dist - from.dist) * 0.6);
+    fly = { from: from, to: g, hop: hop, t0: performance.now(), ms: o.ms || 2000 };
     kick();
   }
 
@@ -231,13 +327,20 @@ function create(el, opts){
     if (fly){
       const k = Math.min(1, (t - fly.t0) / fly.ms), e = ease(k);
       view.target.lerpVectors(fly.from.target, fly.to.target, e);
-      view.dist = fly.from.dist + (fly.to.dist - fly.from.dist) * e;
+      view.dist = fly.from.dist + (fly.to.dist - fly.from.dist) * e + Math.sin(Math.PI * e) * fly.hop;
       view.polar = fly.from.polar + (fly.to.polar - fly.from.polar) * e;
       if (k >= 1) fly = null; else moving = true;
     }
+    applyView();
+    const sky = !lessMotion() && !document.hidden && visible;
+    if (sky){ tickClouds(dt); tickBirds(t, dt); moving = true; }
+    else { tickClouds(1); birds.visible = false; }
+    /* the white-out: strongest when the gliding camera is in the middle of the cloud layer */
+    const camY = camera.position.y, mid = (CLOUD_LOW + CLOUD_HIGH) / 2, half = (CLOUD_HIGH - CLOUD_LOW) / 2 + 60;
+    veil.style.opacity = fly ? (Math.max(0, 1 - Math.abs(camY - mid) / half) * skyNow.op * 0.85).toFixed(3) : '0';
     if (animateWater && !lessMotion() && !document.hidden){ waterOffset += dt * (0.01 + state.signal * 0.012); waterTex.offset.set(waterOffset, waterOffset * 0.35); moving = true; }
-    applyView(); renderer.render(scene, camera); placeLabels();
-    if (moving) kick();
+    renderer.render(scene, camera); placeLabels();
+    if (moving && visible) kick();
   }
   function kick(){ if (!raf) raf = requestAnimationFrame(frame); }
   function resize(){
@@ -248,6 +351,9 @@ function create(el, opts){
   }
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : null; if (ro) ro.observe(el);
   document.addEventListener('visibilitychange', kick);
+  /* nothing moves while the map is scrolled out of sight */
+  let visible = true;
+  const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(function(e){ visible = e[e.length - 1].isIntersecting; if (visible) kick(); }) : null; if (io) io.observe(el);
 
   /* ---------- taps: which town is under the finger ---------- */
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -262,7 +368,7 @@ function create(el, opts){
   }
 
   function destroy(){
-    cancelAnimationFrame(raf); raf = 0; if (ro) ro.disconnect();
+    cancelAnimationFrame(raf); raf = 0; if (ro) ro.disconnect(); if (io) io.disconnect();
     document.removeEventListener('visibilitychange', kick);
     try { renderer.dispose(); texture.dispose(); waterTex.dispose(); groundMat.dispose(); waterMat.dispose(); if (ground) ground.geometry.dispose(); renderer.forceContextLoss(); } catch (e) {}
   }

@@ -1,6 +1,7 @@
 {
-  "ver": "v3",
+  "ver": "v4",
   "notes": [
-    "3D terrain map: real hills and valleys, the camera glides into each town"
+    "Clouds and birds over the 3D map; the camera dives through the clouds into a town",
+    "Going between the province and a town is one smooth move, no page reset"
   ]
 }

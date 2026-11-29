@@ -1,7 +1,7 @@
 /* Heat Watch · core.js · shared by every page (loaded first).
    Towns, heat levels, Philippine time, the "next PAGASA update" countdown, announcement status,
    and the live link to the server. Plain functions only up top, so tests/run.js can check them. */
-var APP_VER = 'v3';
+var APP_VER = 'v4';
 
 /* ---------- towns ---------- */
 /* The 12 towns, A to Z. psgc is the PSA code used in site/data/towns.geojson. */
@@ -300,7 +300,7 @@ function startWeather(canvasOf, getScene, getLights, opts){
       });
       ctx.stroke();
     }
-    if (w.opts.birds && (sc === 'clear-hot' || sc === 'extreme-heat') && !still) drawBirds(ctx, w, t, W, H);
+    if (w.opts.birds && (sc === 'clear-hot' || sc === 'extreme-heat') && !still && !(c.parentNode && c.parentNode.querySelector('.t3-on'))) drawBirds(ctx, w, t, W, H);   // the 3D map has its own birds
     if (w.opts.seaOf) drawSea(w, t, dt, sc, still);
     if (sc === 'thunderstorm' && !still){
       if (!w.nextFlash) w.nextFlash = t + 8000 + Math.random() * 12000;

@@ -79,7 +79,7 @@ function renderLive(){
     if (use3D()){
       /* the 3D terrain: built once, then only told what changed; it glides to the tour's town by itself */
       if (!LIVE.t3){ var box = document.getElementById('map'); box.innerHTML = ''; LIVE.mapSvg = null; LIVE.t3 = Terrain3D.create(box, { towns: LIVE.geo.towns, water: true }); }
-      LIVE.t3.set({ spotlight: target, marked: marked, satellite: sat, signal: s.live.signal || 0, heat: L.fill });
+      LIVE.t3.set({ scene: LIVE.scene, spotlight: target, marked: marked, satellite: sat, signal: s.live.signal || 0, heat: L.fill });
       LIVE.t3.fly(target);
     } else drawMap(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: target, lift: target, marked: marked, labels: 'full', satellite: sat }));
     document.querySelector('.map-panel').classList.toggle('sat-on', sat);
