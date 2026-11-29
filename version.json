@@ -1,8 +1,6 @@
 {
-  "ver": "v17",
+  "ver": "v18",
   "notes": [
-    "Fuel prices: stations with logos, Diesel and Gasoline every Tuesday, compared with last week, taking turns on the stream",
-    "The ticker writes itself from what is on; pick the sources and add your own lines",
-    "PIO seal app icon for browser tabs and phones; moving green gradient on the stream"
+    "Night lights follow the clock (6 PM to 5:30 AM), even when it rains"
   ]
 }

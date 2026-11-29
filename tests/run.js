@@ -383,6 +383,7 @@ const liveChecks = (async function(){
     check('the ticker builds short fuel lines, then staff lines', lines[0] === 'FUEL · Petron Daet · Diesel ₱58.20 ▲0.80 · Gasoline ₱61.10' && lines[lines.length - 1] === 'Own line', lines);
     check('no fuel prices yet: no board', LV.fuelBoard(Object.assign({}, st, { fuel: { stations: [], weeks: {} } }), day) === null);
   })();
+  check('night lights follow the clock, not the weather look', read('site/js/terrain3d.js').indexOf("state.night || state.scene === 'night'") > 0 && read('site/js/live.js').indexOf('night: isNight(now)') > 0);
   check('map marker shows the most pressing type', LV.pickKind('cooling', 'water') === 'water' && LV.pickKind('water', 'general') === 'water' && LV.pickKind(undefined, 'power') === 'power');
   check('a class suspension that also covers work says so on the card', LV.announcementCard(Object.assign({}, cls, { alsoWork: true }), now, {}).indexOf('>CLASS AND WORK SUSPENSION<') > 0 && LV.kindLabel({ kind: 'work' }) === 'Work suspension');
 })();

@@ -327,7 +327,7 @@ function create(el, opts){
   /* fades in at night and out by day (about 1.5 s) */
   function tickLights(dt){
     if (!lights) return false;
-    const want = state.scene === 'night' ? 1 : 0;
+    const want = state.night || state.scene === 'night' ? 1 : 0;   // by the clock (rain at night still has its lights), or when staff lock the Night look
     lightsOn += (want - lightsOn) * (dt >= 1 ? 1 : Math.min(1, dt * 2));
     lightMat.opacity = lightsOn * 0.95; lights.visible = lightsOn > 0.01;
     lightMat.size = Math.max(1.8, view.dist * 0.0062);   // about the same few pixels whether the camera is near or far
