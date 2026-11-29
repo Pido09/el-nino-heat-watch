@@ -53,6 +53,7 @@ function manilaAt(dayMs, hhmm, addDays){
 function dateKey(ms){ return manilaParts(ms).dateKey; }
 var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 function fmtTime(ms){ var p = manilaParts(ms), h = p.hh % 12 || 12; return h + ':' + (p.mm < 10 ? '0' : '') + p.mm + (p.hh < 12 ? ' AM' : ' PM'); }
+function fmtTimeSec(ms){ var p = manilaParts(ms), sec = new Date(ms).getUTCSeconds(), h = p.hh % 12 || 12; return h + ':' + (p.mm < 10 ? '0' : '') + p.mm + ':' + (sec < 10 ? '0' : '') + sec + (p.hh < 12 ? ' AM' : ' PM'); }
 function fmtDate(ms){ var p = manilaParts(ms); return p.wd + ', ' + MONTHS[p.m - 1] + ' ' + p.d; }
 function fmtCountdown(left){
   if (!(left > 0)) return 'now';
@@ -165,6 +166,14 @@ var ICONS = {
   health: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
   general: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
   back: '<path d="m15 18-6-6 6-6"/>',
+  radio: '<circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/>',
+  thermo: '<path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
+  typhoon: '<path d="M12 4a8 8 0 0 0-7.4 11"/><path d="M12 20a8 8 0 0 0 7.4-11"/><circle cx="12" cy="12" r="3"/><path d="M15 5.3A8 8 0 0 1 20 12M9 18.7A8 8 0 0 1 4 12"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  sat: '<path d="m13 7 4-4 4 4-4 4zM3 17l4-4 4 4-4 4zM9.5 9.5l5 5M14 14l3 3M5 5l2 2"/>',
+  map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
   share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>'
 };
 function ic(name){ return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || '') + '</svg>'; }
@@ -225,11 +234,12 @@ function announcementCard(a, now, opts){
    Which scene shows: the one staff locked; else rain or thunderstorm from the current weather (if under 2 h old);
    else night (6 PM to 5:30 AM); else cloudy; else extreme heat from Danger up; else clear and hot.
    The weather only changes the look, never any number. */
-var SCENE_NAMES = { auto: 'Auto', 'clear-hot': 'Clear and hot', 'extreme-heat': 'Extreme heat', cloudy: 'Cloudy', rain: 'Rain', thunderstorm: 'Thunderstorm', night: 'Night' };
+var SCENE_NAMES = { auto: 'Auto', 'clear-hot': 'Clear and hot', 'extreme-heat': 'Extreme heat', cloudy: 'Cloudy', rain: 'Rain', thunderstorm: 'Thunderstorm', night: 'Night', typhoon: 'Typhoon' };
 function isNight(now){ var m = manilaParts(now).minutes; return m >= 18 * 60 || m < 5 * 60 + 30; }
 function sceneFor(state, level, now){
   var s = (state.live && state.live.scene) || 'auto';
   if (s !== 'auto') return s;
+  if (state.live && state.live.signal > 0) return 'typhoon';   // a PAGASA wind signal set by staff wins over everything but a locked scene
   var w = state.weather, fresh = w && now !== undefined && now - w.at < 2 * 3600000 ? w.kind : null;
   if (now === undefined) return level >= 3 ? 'extreme-heat' : 'clear-hot';
   if (fresh === 'thunderstorm' || fresh === 'rain') return fresh;
@@ -237,7 +247,7 @@ function sceneFor(state, level, now){
   if (fresh === 'cloudy') return 'cloudy';
   return level >= 3 ? 'extreme-heat' : 'clear-hot';
 }
-var SCENES_ALL = ['clear-hot', 'extreme-heat', 'cloudy', 'rain', 'thunderstorm', 'night'];
+var SCENES_ALL = ['clear-hot', 'extreme-heat', 'cloudy', 'rain', 'thunderstorm', 'night', 'typhoon'];
 function applyScene(el, scene){ SCENES_ALL.forEach(function(n){ el.classList.toggle('scene-' + n, n === scene); }); }
 
 /* One canvas draws the weather over the map: drifting cloud shadows, rain streaks, a rare lightning flash,
@@ -306,6 +316,25 @@ function startWeather(canvasOf, getScene, getLights){
   w.kick();
   return w;
 }
+
+/* ---------- ready-made lines for the ticker and the banner ----------
+   Built from what is already official on the board: PAGASA's reading, the next release, the announcements in
+   effect, and the wind signal. Staff tap one to use it. */
+function suggestions(state, now){
+  var hs = heatStatus(state, now), r = hs.today, tick = [], ban = [];
+  if (r) tick.push('PAGASA heat index today: ' + r.value + '°C (' + hs.level.name + '), Daet station');
+  tick.push('Next PAGASA heat index update: ' + fmtTime(hs.next));
+  var sig = state.live && state.live.signal;
+  if (sig > 0){ tick.push('Tropical Cyclone Wind Signal No. ' + sig + ' is raised over Camarines Norte (PAGASA)'); ban.push({ kind: 'typhoon', text: 'Wind Signal No. ' + sig + ' raised over Camarines Norte' }); }
+  activeAnnouncements(state, now).forEach(function(a){
+    if (announcementStatus(a, now) !== 'in-effect') return;
+    tick.push(KIND_LABEL[a.kind].toUpperCase() + ': ' + a.title + ' (' + townsText(a.towns) + ')');
+    ban.push({ kind: a.kind, text: (BANNER_LEAD[a.kind] || KIND_LABEL[a.kind]) + ': ' + townsText(a.towns) });
+  });
+  tick.push('Follow official advisories from PAGASA and your local government');
+  return { ticker: tick, banner: ban };
+}
+var BANNER_LEAD = { 'class': 'Classes suspended', work: 'Work suspended', water: 'Water interruption', power: 'Power interruption', cooling: 'Cooling stations open', health: 'Health advisory' };
 
 /* ---------- motion helpers ---------- */
 function lessMotion(){ try { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return true; } }

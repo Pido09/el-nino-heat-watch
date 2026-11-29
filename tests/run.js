@@ -300,6 +300,16 @@ const liveChecks = (async function(){
   check('auto: weather older than 2 h is ignored', LV.sceneFor(S('auto', wx('rain', 3)), 3, N(13, 42)) === 'extreme-heat');
   check('auto: Danger, clear, noon is extreme heat', LV.sceneFor(S('auto', wx('clear')), 3, N(12)) === 'extreme-heat');
   check('auto: no weather at all falls back to time and heat', LV.sceneFor(S('auto', null), 1, N(12)) === 'clear-hot');
+  check('auto: a typhoon signal shows the typhoon scene, even at night', LV.sceneFor({ live: { scene: 'auto', signal: 2 }, weather: wx('clear') }, 3, N(20)) === 'typhoon');
+  check('a locked scene still beats a typhoon signal', LV.sceneFor({ live: { scene: 'night', signal: 2 } }, 0, N(12)) === 'night');
+  check('clock with seconds', LV.fmtTimeSec(M(2026, 11, 28, 13, 42) + 7000) === '1:42:07 PM', LV.fmtTimeSec(M(2026, 11, 28, 13, 42) + 7000));
+  const sugState = { heat: { province: { readings: { '2026-11-28': { value: 44, releasedAt: M(2026, 11, 28, 11, 0) } }, history: [] } }, settings: { releaseTimes: ['05:00', '11:00', '17:00'] }, live: { signal: 2 }, announcements: [{ id: 'a', kind: 'class', title: 'No face-to-face classes this afternoon', towns: ['daet', 'labo'], start: N(12), end: null }, { id: 'b', kind: 'water', title: 'Water service interruption', towns: ['vinzons'], start: N(14), end: null }] };
+  const sug = LV.suggestions(sugState, N(13, 42));
+  check('suggestions: heat reading line', sug.ticker.some(function(t){ return t === 'PAGASA heat index today: 44°C (Danger), Daet station'; }), sug.ticker);
+  check('suggestions: next update line', sug.ticker.some(function(t){ return t === 'Next PAGASA heat index update: 5:00 PM'; }));
+  check('suggestions: one line per announcement in effect, type in capitals', sug.ticker.some(function(t){ return t === 'CLASS SUSPENSION: No face-to-face classes this afternoon (Daet, Labo)'; }) && !sug.ticker.some(function(t){ return t.indexOf('Water service') >= 0; }));
+  check('suggestions: typhoon signal line', sug.ticker.some(function(t){ return t.indexOf('Tropical Cyclone Wind Signal No. 2') >= 0; }) && sug.banner.some(function(b){ return b.kind === 'typhoon'; }));
+  check('suggestions: banner lines carry their type', sug.banner.some(function(b){ return b.kind === 'class' && b.text === 'Classes suspended: Daet, Labo'; }), sug.banner);
 
   /* shared cards (core.js) */
   const now = M(2026, 11, 28, 13, 42), T = ['05:00', '11:00', '17:00'];
@@ -453,9 +463,15 @@ const liveChecks = (async function(){
 
     check('live.set refuses 9 ticker lines', !W.applyAction(s0, { type: 'live.set', ticker: Array(9).fill('x') }, 'x', now).ok);
     check('live.set refuses an unknown spotlight town', !W.applyAction(s0, { type: 'live.set', spotlight: 'atlantis' }, 'x', now).ok);
-    const lv = W.applyAction(s0, { type: 'live.set', scene: 'extreme-heat', widgets: { ticker: false }, breaking: { text: 'Heat advisory', family: 'hazard' } }, 'x', now);
-    check('live.set merges, keeping other widgets', lv.ok && lv.state.live.scene === 'extreme-heat' && lv.state.live.widgets.ticker === false && lv.state.live.widgets.heat === true && lv.state.live.breaking.family === 'hazard');
-    check('live.set refuses an unknown breaking family', !W.applyAction(s0, { type: 'live.set', breaking: { text: 'x', family: 'red' } }, 'x', now).ok);
+    const lv = W.applyAction(s0, { type: 'live.set', scene: 'extreme-heat', widgets: { ticker: false }, breaking: { text: 'Classes suspended', kind: 'class' } }, 'x', now);
+    check('live.set merges, keeping other widgets', lv.ok && lv.state.live.scene === 'extreme-heat' && lv.state.live.widgets.ticker === false && lv.state.live.widgets.heat === true && lv.state.live.breaking.kind === 'class');
+    check('banner types include typhoon', W.applyAction(s0, { type: 'live.set', breaking: { text: 'Signal No. 2', kind: 'typhoon' } }, 'x', now).ok);
+    check('spotlight defaults to the town tour', s0.live.spotlight === 'tour' && s0.live.signal === 0 && s0.live.mapStyle === 'simple');
+    check('spotlight can be tour, off, or a town', ['tour', 'none', 'labo'].every(function(v){ return W.applyAction(s0, { type: 'live.set', spotlight: v }, 'x', now).ok; }) && !W.applyAction(s0, { type: 'live.set', spotlight: 'atlantis' }, 'x', now).ok);
+    check('typhoon signal 0 to 5 only', W.applyAction(s0, { type: 'live.set', signal: 3 }, 'x', now).state.live.signal === 3 && !W.applyAction(s0, { type: 'live.set', signal: 6 }, 'x', now).ok && !W.applyAction(s0, { type: 'live.set', signal: 1.5 }, 'x', now).ok);
+    check('map style simple or satellite', W.applyAction(s0, { type: 'live.set', mapStyle: 'satellite' }, 'x', now).ok && !W.applyAction(s0, { type: 'live.set', mapStyle: 'hd' }, 'x', now).ok);
+    check('typhoon scene can be locked', W.applyAction(s0, { type: 'live.set', scene: 'typhoon' }, 'x', now).ok);
+    check('live.set refuses an unknown banner type', !W.applyAction(s0, { type: 'live.set', breaking: { text: 'x', kind: 'party' } }, 'x', now).ok);
     const se = W.applyAction(s0, { type: 'settings.set', releaseTimes: ['17:00', '05:00', '17:00'] }, 'x', now);
     check('settings.set sorts and de-duplicates release times', se.ok && JSON.stringify(se.state.settings.releaseTimes) === '["05:00","17:00"]');
     check('settings.set refuses 25:00', !W.applyAction(s0, { type: 'settings.set', releaseTimes: ['25:00'] }, 'x', now).ok);

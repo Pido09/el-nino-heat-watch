@@ -12,14 +12,27 @@
 </head>
 <body class="is-admin">
 <div class="aurora" aria-hidden="true"></div>
-<header class="ad-head">
-  <div class="brand"><img src="assets/pio-logo.webp" alt="" width="40" height="40"><div><small>Heat Watch</small><b>Control panel</b></div></div>
-  <div class="ad-links"><button type="button" class="live-btn" data-act="liveView" aria-keyshortcuts="L" title="Show the stream full screen (L)"><i aria-hidden="true"></i>Live view</button><a href="/live" target="_blank" rel="noopener">Open the stream</a><a href="/" target="_blank" rel="noopener">Public site</a><span id="who" class="who-email"></span></div>
-</header>
-<nav class="tabs" aria-label="Control panel sections">
-  <a href="#onair">On air</a><a href="#heat">Heat index</a><a href="#announcements">Announcements</a><a href="#settings">Settings</a><span class="tab-ind" aria-hidden="true"></span>
-</nav>
-<main id="view" class="ad-main"><div class="pn"><p>Connecting…</p></div></main>
+<!-- The control panel: a sidebar like Overwatch (a bottom bar on phones), and the chosen section beside it.
+     Before anyone is signed in, #signin covers everything with the "Who's editing?" picker. -->
+<div class="shell">
+  <nav class="side tabs" aria-label="Control panel sections">
+    <div class="side-brand"><img src="assets/pio-logo.webp" alt="" width="40" height="40"><div><small>Heat Watch</small><b>Control panel</b></div></div>
+    <a href="#onair" data-ic="radio">On air</a>
+    <a href="#heat" data-ic="thermo">Heat index</a>
+    <a href="#announcements" data-ic="general">Announcements</a>
+    <a href="#people" data-ic="users">People</a>
+    <a href="#settings" data-ic="gear">Settings</a>
+    <div class="side-foot"><span class="me" id="who"></span><button type="button" class="btn ghost" data-act="signOut">Sign out</button></div>
+  </nav>
+  <div class="main-col">
+    <header class="ad-top">
+      <h1 id="page-title">On air</h1>
+      <div class="ad-links"><button type="button" class="live-btn" data-act="liveView" aria-keyshortcuts="L" title="Show the stream full screen (L)"><i aria-hidden="true"></i>Live view</button><a href="/" target="_blank" rel="noopener">Public site</a></div>
+    </header>
+    <main id="view" class="ad-main"><div class="pn"><p>Connecting…</p></div></main>
+  </div>
+</div>
+<div id="signin" class="signin" hidden></div>
 <div id="liveview" class="liveview" role="dialog" aria-modal="true" aria-label="Live view of the stream" hidden><button type="button" class="back-btn" data-act="liveView">Back to control panel <kbd>Esc</kbd></button></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="js/core.js?v=v2"></script>

@@ -90,7 +90,52 @@ function toast(msg, undo){
   var t = $('#toast'); t.innerHTML = '<span>' + esc(msg) + '</span>' + (undo ? '<button type="button" data-act="undo">Undo</button>' : '');
   t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function(){ t.hidden = true; }, undo ? 6000 : 4000);
 }
-function signInNeeded(){ $('#view').innerHTML = '<div class="pn"><h2>Please sign in through Cloudflare Access.</h2><p>Your sign-in may have expired.</p><button type="button" class="btn primary" data-act="reload">Sign in again</button></div>'; }
+function signInNeeded(){ showSignIn(); }
+
+/* ---------- "Who's editing?" (Netflix-style) and the PIN keypad ---------- */
+var SIGN = { profiles: [], pick: null, pin: '', busy: false };
+function showSignIn(){
+  var box = $('#signin'); box.hidden = false; document.body.classList.add('signed-out');
+  fetch('/api/auth/profiles').then(function(r){ return r.json(); }).then(function(p){ SIGN.profiles = p.profiles || []; SIGN.setup = !!p.needsSetup; SIGN.pick = null; SIGN.pin = ''; drawSignIn(); },
+    function(){ box.innerHTML = '<div class="signin-card"><p>Couldn’t reach the server. Check the connection, then <button type="button" class="linkish" data-act="reload">try again</button>.</p></div>'; });
+}
+function drawSignIn(msg){
+  var box = $('#signin');
+  if (SIGN.setup){
+    box.innerHTML = '<form novalidate class="signin-card" data-form="setup"><img src="assets/pio-logo.webp" alt="" width="72" height="72"><h2>Set up Heat Watch</h2><p class="hint">Make the first account. You can add two more people after.</p>' +
+      field('code', 'Setup code', '<input id="f-code" name="code" autocomplete="off">', 'From whoever set up Cloudflare (the SETUP_CODE secret).') +
+      field('name', 'Your name', '<input id="f-name" name="name" maxlength="40" autocomplete="name">') +
+      field('pin', 'Choose a 6-digit PIN', '<input id="f-pin" name="pin" inputmode="numeric" maxlength="6" autocomplete="new-password">') +
+      '<button class="btn primary" type="submit">Create my account</button></form>';
+    return;
+  }
+  if (!SIGN.pick){
+    box.innerHTML = '<div class="who-pick"><img src="assets/pio-logo.webp" alt="" width="64" height="64"><h2>Who’s editing?</h2><div class="tiles">' +
+      SIGN.profiles.map(function(p, i){ return '<button type="button" class="tile" data-act="pickProfile" data-id="' + esc(p.id) + '" style="--c:' + esc(p.color) + ';--i:' + i + '"' + (p.locked ? ' aria-disabled="true"' : '') + '><span class="avatar">' + esc(p.initials) + (p.locked ? '<span class="lockb">' + ic('lock') + '</span>' : '') + '</span><span class="tname">' + esc(p.name) + '</span>' + (p.locked ? '<span class="hint">Locked for now</span>' : '') + '</button>'; }).join('') +
+      '</div></div>';
+    return;
+  }
+  var p = SIGN.profiles.filter(function(x){ return x.id === SIGN.pick; })[0];
+  box.innerHTML = '<div class="pin-pad"><button type="button" class="linkish back-link" data-act="unpick">' + ic('back') + 'Not you?</button>' +
+    '<span class="avatar big" style="--c:' + esc(p.color) + '">' + esc(p.initials) + '</span><h2>' + esc(p.name) + '</h2><p class="hint">Enter your PIN</p>' +
+    '<div class="dots' + (msg ? ' shake' : '') + '" aria-hidden="true">' + [0, 1, 2, 3, 4, 5].map(function(i){ return '<i' + (i < SIGN.pin.length ? ' class="on"' : '') + '></i>'; }).join('') + '</div>' +
+    '<p class="err" role="alert">' + esc(msg || '') + '</p>' +
+    '<div class="keys">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map(function(k){ return k === '' ? '<span></span>' : '<button type="button" class="key" data-act="pinKey" data-k="' + k + '" aria-label="' + (k === 'del' ? 'Delete' : k) + '">' + (k === 'del' ? ic('back') : k) + '</button>'; }).join('') + '</div></div>';
+}
+function pinKey(k){
+  if (SIGN.busy) return;
+  if (k === 'del') SIGN.pin = SIGN.pin.slice(0, -1); else if (SIGN.pin.length < 6) SIGN.pin += k;
+  drawSignIn();
+  if (SIGN.pin.length === 6){
+    SIGN.busy = true;
+    fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: SIGN.pick, pin: SIGN.pin }) })
+      .then(function(r){ return r.json(); }).then(function(res){
+        SIGN.busy = false; SIGN.pin = '';
+        if (res.ok){ $('#signin').hidden = true; document.body.classList.remove('signed-out'); start(); }
+        else drawSignIn(res.error || 'Wrong PIN.');
+      }, function(){ SIGN.busy = false; SIGN.pin = ''; drawSignIn('Couldn’t reach the server.'); });
+  }
+}
 
 /* ---------- small form pieces ---------- */
 function field(name, label, inner, hint){ return '<div class="field" data-field="' + name + '"><label for="f-' + name + '">' + label + '</label>' + inner + (hint ? '<p class="hint">' + hint + '</p>' : '') + '</div>'; }
@@ -107,11 +152,15 @@ function viewOnAir(s){
     '<div class="preview"><iframe src="/live" title="Preview of the stream" tabindex="-1"></iframe></div></section>' +
     '<section class="pn"><div class="lb">On screen</div><div class="switches">' + WIDGET_LABEL.map(function(w){ return toggle('w-' + w[0], w[1], L.widgets[w[0]], 'data-widget="' + w[0] + '"'); }).join('') + '</div>' +
     '<div class="row2">' + field('scene', 'Weather scene', '<select id="f-scene" data-live="scene">' + options(Object.keys(SCENE_NAMES).map(function(k){ return [k, k === 'auto' ? 'Auto (time, weather and heat level)' : SCENE_NAMES[k]]; }), L.scene) + '</select>', 'Auto is showing: ' + esc(SCENE_NAMES[sceneFor(Object.assign({}, s, { live: Object.assign({}, L, { scene: 'auto' }) }), heatStatus(s, serverNow()).level.level, serverNow())]) + (s.weather ? ' (weather read at ' + esc(fmtTime(s.weather.at)) + ')' : ' (no weather reading yet)')) +
-    field('spotlight', 'Spotlight town', '<select id="f-spotlight" data-live="spotlight">' + options(TOWNS.map(function(t){ return [t.id, t.name]; }), L.spotlight) + '</select>') + '</div></section>' +
-    '<form novalidate class="pn" data-form="ticker"><div class="lb">Ticker</div>' + field('ticker', 'Ticker lines', '<textarea id="f-ticker" name="ticker" rows="4">' + esc(L.ticker.join('\n')) + '</textarea>', 'One line each, up to 8. The heat tips for the current level follow them on screen.') +
+    field('spotlight', 'Spotlight', '<select id="f-spotlight" data-live="spotlight">' + options([['tour', 'Town tour (towns with announcements)'], ['none', 'Off (whole province)']].concat(TOWNS.map(function(t){ return [t.id, 'Pin: ' + t.name]; })), L.spotlight || 'tour') + '</select>', 'The tour visits each town with an announcement, about 15 s each.') + '</div>' +
+    '<div class="row2">' + field('signal', 'PAGASA wind signal', '<div class="seg" role="radiogroup">' + [0, 1, 2, 3, 4, 5].map(function(n){ return '<label><input type="radio" name="signal" value="' + n + '" data-live="signal"' + ((L.signal || 0) === n ? ' checked' : '') + '><span>' + (n ? 'No. ' + n : 'None') + '</span></label>'; }).join('') + '</div>', 'Any signal shows the Typhoon scene; the waves grow with it.') +
+    field('mapStyle', 'Map', '<div class="seg" role="radiogroup">' + [['simple', 'Simple'], ['satellite', 'Satellite']].map(function(o){ return '<label><input type="radio" name="mapStyle" value="' + o[0] + '" data-live="mapStyle"' + ((L.mapStyle || 'simple') === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>') + '</div></section>' +
+    '<form novalidate class="pn" data-form="ticker"><div class="lb">Ticker</div>' + field('ticker', 'Ticker lines', '<textarea id="f-ticker" name="ticker" rows="4">' + esc(L.ticker.join('\n')) + '</textarea>', 'One line each, up to 8. Follow the authorities’ advisories.') +
+    '<div class="chips sug" role="group" aria-label="Suggestions"><span class="hint">Suggestions:</span>' + suggestions(s, serverNow()).ticker.map(function(t){ return '<button type="button" class="chip" data-act="sugTicker" data-t="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '</div>' +
     '<button class="btn primary" type="submit">Save ticker</button></form>' +
     '<form novalidate class="pn" data-form="breaking"><div class="lb">Breaking banner</div>' + field('breaking', 'Banner text', '<input id="f-breaking" name="text" maxlength="120" value="' + esc(L.breaking.text) + '">') +
-    field('family', 'Kind of message', radios('family', [['decision', 'Decision (blue)'], ['hazard', 'Hazard (heat color)']], L.breaking.family)) +
+    field('kind', 'Type of message', '<select id="f-kind" name="kind">' + options([['class', 'Class suspension'], ['work', 'Work suspension'], ['water', 'Water interruption'], ['power', 'Power interruption'], ['cooling', 'Cooling station'], ['health', 'Health advisory'], ['typhoon', 'Typhoon'], ['general', 'Announcement']], L.breaking.kind || 'general') + '</select>') +
+    (function(){ var b = suggestions(s, serverNow()).banner; return b.length ? '<div class="chips sug" role="group" aria-label="Suggestions"><span class="hint">Suggestions:</span>' + b.map(function(x){ return '<button type="button" class="chip" data-act="sugBanner" data-k="' + esc(x.kind) + '" data-t="' + esc(x.text) + '">' + ic(x.kind === 'typhoon' ? 'typhoon' : KIND_ICON[x.kind]) + esc(x.text) + '</button>'; }).join('') + '</div>' : ''; })() +
     '<div class="btns"><button class="btn primary" type="submit">Show banner</button><button class="btn" type="button" data-act="clearBanner">Clear banner</button></div></form>';
 }
 function syncOnAir(){
@@ -119,6 +168,8 @@ function syncOnAir(){
   document.querySelectorAll('[data-widget]').forEach(function(i){ i.checked = !!L.widgets[i.getAttribute('data-widget')]; });
   var o = document.querySelector('[data-live="onAir"]'); if (o) o.checked = L.onAir;
   ['scene', 'spotlight'].forEach(function(k){ var e = document.querySelector('[data-live="' + k + '"]'); if (e && document.activeElement !== e) e.value = L[k]; });
+  document.querySelectorAll('[data-live="signal"]').forEach(function(r){ r.checked = Number(r.value) === (L.signal || 0); });
+  document.querySelectorAll('[data-live="mapStyle"]').forEach(function(r){ r.checked = r.value === (L.mapStyle || 'simple'); });
 }
 /* the mini map and the live preview of the announcement form */
 function afterDraw(){
@@ -248,15 +299,25 @@ function viewSettings(s){
   var S = s.settings;
   return '<form novalidate class="pn" data-form="settings"><div class="lb">PAGASA release times</div>' +
     field('releaseTimes', 'Release times', '<textarea id="f-releaseTimes" name="releaseTimes" rows="3">' + esc(S.releaseTimes.join('\n')) + '</textarea>', 'One time per line, like 05:00 or 17:00 (Philippine time). The countdown and the “Waiting for PAGASA” note use these.') +
-    '<div class="lb sub-lb">Heat tips</div>' + [1, 2, 3, 4].map(function(l){ return field(l === 1 ? 'tips' : 'tips' + l, l + ' · ' + HEAT_LEVELS[l].name, '<textarea id="f-tips' + (l === 1 ? '' : l) + '" name="tips' + l + '" rows="4">' + esc((S.tips[l] || []).join('\n')) + '</textarea>'); }).join('') +
     '<div class="lb sub-lb">Lines on screen</div>' + field('station', 'Heat index source line', '<input id="f-station" name="station" value="' + esc(S.station) + '">') +
     field('office', 'Office name', '<input id="f-office" name="office" value="' + esc(S.office) + '">') +
-    '<p class="hint">Who can sign in is set in Cloudflare Zero Trust > Access (see the README).</p>' +
     '<button class="btn primary" type="submit">Save settings</button></form>';
 }
 
+/* ---------- People (up to 3; only the first account manages them) ---------- */
+function viewPeople(s){
+  var me = ADM.me || {}, list = ADM.people || [];
+  return '<section class="pn"><div class="lb">People</div><ul class="people">' + list.map(function(p){
+      return '<li><span class="avatar" style="--c:' + esc(p.color) + '">' + esc(p.initials) + '</span><span class="pname">' + esc(p.name) + (p.id === me.id ? ' <span class="hint">(you)</span>' : '') + (p.locked ? ' <span class="hint">· locked for now</span>' : '') + '</span>' +
+        (me.admin ? '<span class="btns"><button type="button" class="btn" data-act="resetPin" data-id="' + esc(p.id) + '">Reset PIN</button>' + (p.id !== me.id ? '<button type="button" class="btn danger" data-act="removePerson" data-id="' + esc(p.id) + '">Remove</button>' : '') + '</span>' : '') + '</li>';
+    }).join('') + '</ul>' + (me.admin ? '' : '<p class="hint">Only ' + esc((list[0] || {}).name || 'the first account') + ' can add people or reset PINs.</p>') + '</section>' +
+    (me.admin && list.length < 3 ? '<form novalidate class="pn" data-form="person"><div class="lb">Add a person</div><div class="row2">' + field('name', 'Name', '<input id="f-name" name="name" maxlength="40">') + field('pin', 'Their 6-digit PIN', '<input id="f-pin" name="pin" inputmode="numeric" maxlength="6" autocomplete="new-password">', 'Tell them in person; they can’t see it here again.') + '</div><button class="btn primary" type="submit">Add</button></form>' : '');
+}
+function loadPeople(){ return fetch('/api/auth/profiles').then(function(r){ return r.json(); }).then(function(p){ ADM.people = p.profiles || []; }, function(){}); }
+
 /* ---------- drawing ---------- */
-var TABS = { onair: viewOnAir, heat: viewHeat, announcements: viewAnnouncements, settings: viewSettings };
+var TABS = { onair: viewOnAir, heat: viewHeat, announcements: viewAnnouncements, people: viewPeople, settings: viewSettings };
+var TAB_TITLE = { onair: 'On air', heat: 'Heat index', announcements: 'Announcements', people: 'People', settings: 'Settings' };
 function tab(){ var t = location.hash.slice(1); return TABS[t] ? t : 'onair'; }
 /* Redraws the current tab when new data arrives, but never under someone who is typing in a form there.
    On the On air tab only the switches are updated, so the preview keeps playing. */
@@ -267,6 +328,7 @@ function render(force){
   if (!force && view.querySelector('form.dirty')){ var hn = document.getElementById('heat-now'); if (hn) hn.outerHTML = heatNow(ADM.state); return; }
   if (!force && t === 'onair' && ADM.rendered === 'onair'){ syncOnAir(); return; }
   view.innerHTML = TABS[t](ADM.state); ADM.rendered = t;
+  var ttl = document.getElementById('page-title'); if (ttl) ttl.textContent = TAB_TITLE[t];
   if (!ADM.drawnOnce){ ADM.drawnOnce = true; staggerIn(view); }
   afterDraw();
   fitPreview(); moveTabInd();
@@ -277,7 +339,7 @@ function onChange(ev){
   var t = ev.target;
   if (t.hasAttribute('data-widget')){ var w = {}; w[t.getAttribute('data-widget')] = t.checked; send({ type: 'live.set', widgets: w }); return; }
   var k = t.getAttribute('data-live');
-  if (k){ var a = { type: 'live.set' }; a[k] = t.type === 'checkbox' ? t.checked : t.value; send(a); return; }
+  if (k){ var a = { type: 'live.set' }; a[k] = t.type === 'checkbox' ? t.checked : k === 'signal' ? Number(t.value) : t.value; send(a); return; }
   if (t.closest('form')) t.closest('form').classList.add('dirty');
   if (t.name === 'kind' && t.closest('[data-form="announce"]')) t.closest('form').setAttribute('data-kind', t.value);
   if (t.closest('[data-form="announce"]')) formChanged(t.closest('form'));
@@ -302,9 +364,15 @@ function onSubmit(ev){
   var form = ev.target, kind = form.getAttribute('data-form'), f = readForm(form), action;
   if (kind === 'heat' || kind === 'announce'){ if (form.getAttribute('data-id')) f.id = form.getAttribute('data-id'); action = formToAction(kind, f); }
   else if (kind === 'ticker') action = { type: 'live.set', ticker: f.ticker.split('\n').map(function(x){ return x.trim(); }).filter(Boolean) };
-  else if (kind === 'breaking') action = { type: 'live.set', breaking: { text: f.text, family: f.family }, widgets: { breaking: !!f.text.trim() } };
-  else if (kind === 'settings') action = { type: 'settings.set', releaseTimes: f.releaseTimes.split(/[\s,]+/).filter(Boolean), station: f.station, office: f.office,
-    tips: { 1: f.tips1.split('\n'), 2: f.tips2.split('\n'), 3: f.tips3.split('\n'), 4: f.tips4.split('\n') } };
+  else if (kind === 'breaking') action = { type: 'live.set', breaking: { text: f.text, kind: f.kind }, widgets: { breaking: !!f.text.trim() } };
+  else if (kind === 'settings') action = { type: 'settings.set', releaseTimes: f.releaseTimes.split(/[\s,]+/).filter(Boolean), station: f.station, office: f.office };
+  else if (kind === 'person') action = { type: 'people.add', name: f.name, pin: f.pin };
+  else if (kind === 'setup'){
+    fetch('/api/auth/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: f.code, name: f.name, pin: f.pin }) }).then(function(r){ return r.json(); }).then(function(res){
+      if (res.ok){ $('#signin').hidden = true; document.body.classList.remove('signed-out'); start(); } else showError(form, res.field, res.error);
+    });
+    return;
+  }
   var btn = form.querySelector('[type="submit"]'); btn.disabled = true;
   send(action, form).then(function(res){
     btn.disabled = false;
@@ -313,6 +381,7 @@ function onSubmit(ev){
     toast(kind === 'heat' ? 'Heat index saved and on air' : kind === 'announce' ? 'Announcement saved and on air' : 'Saved');
     if (kind === 'announce') clearDraft(formKey(form));
     if (kind === 'announce' || kind === 'heat'){ ADM.editing = null; render(true); }
+    if (kind === 'person'){ ADM.people = res.people; render(true); }
   });
 }
 function onClick(ev){
@@ -334,7 +403,15 @@ function onClick(ev){
   if (act === 'editAnn'){ var de = loadDraft(draftKey(id)); ADM.restored = !!de; ADM.editing = de || id; render(true); ADM.restored = false; }
   if (act === 'cancelAnn'){ clearDraft(formKey(b.closest('form'))); ADM.editing = null; render(true); }
   if (act === 'liftAnn') send({ type: 'announce.lift', id: id }).then(function(r){ if (r.ok){ toast('Lifted: shown as all clear for 12 hours'); render(true); } });
-  if (act === 'clearBanner') send({ type: 'live.set', breaking: { text: '', family: 'decision' }, widgets: { breaking: false } }).then(function(){ render(true); });
+  if (act === 'clearBanner') send({ type: 'live.set', breaking: { text: '', kind: 'general' }, widgets: { breaking: false } }).then(function(){ render(true); });
+  if (act === 'sugTicker'){ var ta = document.getElementById('f-ticker'); ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n' : '') + b.getAttribute('data-t'); ta.closest('form').classList.add('dirty'); ta.focus(); }
+  if (act === 'sugBanner'){ var bi = document.getElementById('f-breaking'), bk = document.getElementById('f-kind'); bi.value = b.getAttribute('data-t'); bk.value = b.getAttribute('data-k'); bi.closest('form').classList.add('dirty'); bi.focus(); }
+  if (act === 'pickProfile'){ if (b.getAttribute('aria-disabled') === 'true') return; SIGN.pick = b.getAttribute('data-id'); SIGN.pin = ''; drawSignIn(); }
+  if (act === 'unpick'){ SIGN.pick = null; SIGN.pin = ''; drawSignIn(); }
+  if (act === 'pinKey') pinKey(b.getAttribute('data-k'));
+  if (act === 'signOut') fetch('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(function(){ location.hash = ''; location.reload(); });
+  if (act === 'resetPin'){ var np = prompt('New 6-digit PIN for this person:'); if (np !== null) send({ type: 'people.reset', id: id, pin: np.trim() }).then(function(r){ if (r.ok){ ADM.people = r.people; toast('PIN reset. Their other sessions were signed out.'); render(true); } }); }
+  if (act === 'removePerson' && confirm('Remove this person? They will be signed out everywhere.')) send({ type: 'people.remove', id: id }).then(function(r){ if (r.ok){ ADM.people = r.people; render(true); } });
   if (act === 'delAnn'){
     flushDelete();
     ADM.pending = { id: id, timer: setTimeout(flushDelete, 6000) };
@@ -342,6 +419,15 @@ function onClick(ev){
   }
   if (act === 'undo' && ADM.pending){ clearTimeout(ADM.pending.timer); ADM.pending = null; $('#toast').hidden = true; render(true); }
 }
+/* signed in? then load people and follow the live link; otherwise show "Who's editing?" */
+function start(){
+  fetch('/api/admin/whoami').then(function(r){ return r.status === 403 ? null : r.json(); }).then(function(w){
+    if (!w){ signInNeeded(); return; }
+    ADM.me = w; $('#who').innerHTML = '<span class="avatar" style="--c:' + esc(w.color || '#2FA34E') + '">' + esc(w.initials || 'ME') + '</span><span>' + esc(w.name) + '</span>';
+    loadPeople().then(function(){ if (ADM.started) return; ADM.started = true; connect({ live: true, onState: function(s){ ADM.state = s; render(); } }); });
+  }, function(){ toast('Couldn’t reach the server.'); });
+}
+
 /* the delete is only sent after the 6 seconds (or when leaving the page) */
 function flushDelete(){
   if (!ADM.pending) return;
@@ -369,9 +455,8 @@ if (document.getElementById('view')){
     if ((ev.key === 'l' || ev.key === 'L') && !typing && !ev.ctrlKey && !ev.metaKey && !ev.altKey){ ev.preventDefault(); liveView(); }
   });
   document.getElementById('liveview').addEventListener('mousemove', nudgeIdle);
-  fetch('/api/admin/whoami').then(function(r){ return r.status === 403 ? null : r.json(); }).then(function(w){
-    if (!w){ signInNeeded(); return; }
-    ADM.email = w.email; $('#who').textContent = w.email;
-    connect({ live: true, onState: function(s){ ADM.state = s; render(); } });
-  }, function(){ toast('Couldn’t reach the server.'); });
+  document.querySelectorAll('.side a[data-ic]').forEach(function(a){ a.insertAdjacentHTML('afterbegin', ic(a.getAttribute('data-ic'))); });
+  /* the PIN can also be typed on a keyboard */
+  document.addEventListener('keydown', function(ev){ if ($('#signin').hidden || !SIGN.pick) return; if (/^\d$/.test(ev.key)) pinKey(ev.key); else if (ev.key === 'Backspace') pinKey('del'); else if (ev.key === 'Escape'){ SIGN.pick = null; SIGN.pin = ''; drawSignIn(); } });
+  start();
 }

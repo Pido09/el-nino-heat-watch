@@ -7,7 +7,8 @@ export const TOWN_IDS = ['basud', 'capalonga', 'daet', 'jose-panganiban', 'labo'
 export const KINDS = ['class', 'work', 'water', 'power', 'cooling', 'health', 'general'];
 const LEVELS = ['kinder', 'elementary', 'jhs', 'shs', 'college', 'all'];
 const SCHOOLS = ['public', 'private', 'both'];
-const SCENES = ['auto', 'clear-hot', 'extreme-heat', 'cloudy', 'rain', 'thunderstorm', 'night'];
+const SCENES = ['auto', 'clear-hot', 'extreme-heat', 'cloudy', 'rain', 'thunderstorm', 'night', 'typhoon'];
+const BANNER_KINDS = ['class', 'work', 'water', 'power', 'cooling', 'health', 'typhoon', 'general'];
 const WIDGETS = ['heat', 'next', 'clock', 'ticker', 'announcements', 'bug', 'breaking'];
 const DAY = 86400000, HISTORY_DAYS = 60, ALL_CLEAR_MS = 12 * 3600000;
 
@@ -20,8 +21,8 @@ export function defaultState(now){
     announcements: [],
     live: {
       widgets: { heat: true, next: true, clock: true, ticker: true, announcements: true, bug: true, breaking: false },
-      scene: 'auto', spotlight: 'daet', ticker: [],
-      breaking: { text: '', family: 'decision' },
+      scene: 'auto', spotlight: 'tour', signal: 0, mapStyle: 'simple', ticker: [],
+      breaking: { text: '', kind: 'general' },
       onAir: false
     },
     settings: {
@@ -111,7 +112,9 @@ const ACTIONS = {
   'live.set': function(s, a){
     const L = s.live;
     if ('scene' in a){ if (SCENES.indexOf(a.scene) < 0) return no('scene', 'That scene isn’t available yet.'); L.scene = a.scene; }
-    if ('spotlight' in a){ if (TOWN_IDS.indexOf(a.spotlight) < 0) return no('spotlight', 'Pick a town.'); L.spotlight = a.spotlight; }
+    if ('spotlight' in a){ if (a.spotlight !== 'tour' && a.spotlight !== 'none' && TOWN_IDS.indexOf(a.spotlight) < 0) return no('spotlight', 'Pick Town tour, Off, or a town.'); L.spotlight = a.spotlight; }
+    if ('signal' in a){ if (!Number.isInteger(a.signal) || a.signal < 0 || a.signal > 5) return no('signal', 'The wind signal is 0 (none) to 5.'); L.signal = a.signal; }
+    if ('mapStyle' in a){ if (a.mapStyle !== 'simple' && a.mapStyle !== 'satellite') return no('mapStyle', 'Pick Simple or Satellite.'); L.mapStyle = a.mapStyle; }
     if ('widgets' in a){ for (const k in a.widgets){ if (WIDGETS.indexOf(k) < 0) return no('widgets', 'Unknown widget.'); L.widgets[k] = !!a.widgets[k]; } }
     if ('ticker' in a){
       if (!Array.isArray(a.ticker) || a.ticker.length > 8) return no('ticker', 'Up to 8 ticker lines.');
@@ -121,9 +124,9 @@ const ACTIONS = {
     }
     if ('breaking' in a){
       const b = a.breaking || {};
-      if (b.family !== 'hazard' && b.family !== 'decision') return no('breaking', 'Pick Hazard or Decision for the banner.');
+      if (BANNER_KINDS.indexOf(b.kind) < 0) return no('breaking', 'Pick the type of message.');
       if (text(b.text).length > 120) return no('breaking', 'Keep the banner to 120 characters.');
-      L.breaking = { text: text(b.text), family: b.family };
+      L.breaking = { text: text(b.text), kind: b.kind };
     }
     if ('onAir' in a) L.onAir = !!a.onAir;
   },
