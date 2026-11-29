@@ -312,7 +312,7 @@ function viewAnnouncements(s){
   Object.keys(groups).forEach(function(k){
     if (!groups[k].length) return;
     html += '<section class="pn"><div class="lb">' + STATUS_TITLE[k] + '</div><ul class="ann-list">' + groups[k].sort(function(a, b){ return b.start - a.start; }).map(function(a){
-      return '<li><div><b>' + ic(KIND_ICON[a.kind]) + esc(a.title) + '</b><span>' + esc(KIND_LABEL[a.kind]) + ' · ' + esc(townsText(a.towns)) + ' · ' + esc(whenText(a)) + '</span></div><div class="btns">' +
+      return '<li><div><b title="' + esc(a.title) + '">' + ic(KIND_ICON[a.kind]) + esc(a.title) + '</b><span>' + esc(KIND_LABEL[a.kind]) + ' · ' + esc(townsText(a.towns)) + ' · ' + esc(whenText(a)) + '</span></div><div class="btns">' +
         (k !== 'ended' ? '<button class="btn" type="button" data-act="editAnn" data-id="' + esc(a.id) + '">Edit</button>' : '') +
         '<button class="btn" type="button" data-act="dupAnn" data-id="' + esc(a.id) + '">Duplicate</button>' +
         (!a.lifted && k !== 'ended' ? '<button class="btn" type="button" data-act="liftAnn" data-id="' + esc(a.id) + '">Lift</button>' : '') +
@@ -384,7 +384,9 @@ function render(force){
   document.querySelectorAll('.tabs a').forEach(function(a){ a.setAttribute('aria-current', a.getAttribute('href') === '#' + t ? 'page' : 'false'); });
   if (!force && view.querySelector('form.dirty')){ var hn = document.getElementById('heat-now'); if (hn) hn.outerHTML = heatNow(ADM.state); return; }
   if (!force && t === 'onair' && ADM.rendered === 'onair'){ syncOnAir(); return; }
-  view.innerHTML = TABS[t](ADM.state); ADM.rendered = t;
+  /* if a section ever fails to draw, say so on the page instead of leaving it blank */
+  try { view.innerHTML = TABS[t](ADM.state); } catch (e) { view.innerHTML = '<div class="pn"><p><b>This section could not be shown.</b> Reload the page; if it keeps happening, send this to whoever maintains Heat Watch:</p><p class="hint">' + esc(t + ': ' + (e && e.message)) + '</p></div>'; if (window.console) console.error(e); }
+  ADM.rendered = t;
   var ttl = document.getElementById('page-title'); if (ttl) ttl.textContent = TAB_TITLE[t];
   if (!ADM.drawnOnce){ ADM.drawnOnce = true; staggerIn(view); }
   afterDraw();

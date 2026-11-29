@@ -143,7 +143,7 @@ if (document.getElementById('view')){
   /* header buttons get their icons; staff who are signed in see "Open editor" instead of "Staff sign in" */
   document.getElementById('go-live').insertAdjacentHTML('afterbegin', ic('radio'));
   var ga = document.getElementById('go-admin'); ga.insertAdjacentHTML('afterbegin', ic('lock'));
-  fetch('/api/admin/whoami').then(function(r){ return r.ok ? r.json() : null; }).then(function(w){ if (w && w.name){ ga.innerHTML = ic('gear') + 'Open editor'; ga.title = 'Signed in as ' + w.name; } }).catch(function(){});
+  fetch('/api/admin/whoami').then(function(r){ return r.ok ? r.json() : null; }).then(function(w){ if (w && w.name){ ga.innerHTML = ic('gear') + '<span class="hide-sm">Open editor</span><span class="show-sm">Editor</span>'; ga.title = 'Signed in as ' + w.name; } }).catch(function(){});
   loadGeo().then(function(g){ PUB.geo = g; renderPub(true); }, function(){});
   document.addEventListener('terrain3d-ready', function(){ if (PUB.geo) renderPub(true); });   // the 3D map arrived after the flat one: switch over
   connect({ live: false, onState: function(s){ PUB.state = s; renderPub(); } });

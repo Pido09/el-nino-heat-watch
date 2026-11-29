@@ -1,6 +1,7 @@
 {
-  "ver": "v9",
+  "ver": "v10",
   "notes": [
-    "Sign-in works like Overwatch: pick your name, type your PIN on the keyboard into six boxes, no keypad and no flicker"
+    "Control panel: never blank (no blur or frosted bar that Chrome could fail to repaint), content lines up with the title, tidy announcement rows",
+    "Public site: header fits phones, town names no longer collide with their badges"
   ]
 }
