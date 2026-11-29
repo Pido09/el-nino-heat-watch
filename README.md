@@ -1,6 +1,6 @@
-# El Niño Heat Watch
+# PIO Bantayog Watch
 
-The heat index for Camarines Norte, with class suspensions, water interruptions and other announcements for each town. Made by the Provincial Information Office (PIO) for El Niño risk communication.
+Government programs, the heat index, class and work suspensions, water and power interruptions and other announcements for each town in Camarines Norte, on a public site, a livestream screen and a staff control panel. Made by the Provincial Information Office (PIO); it started as an El Niño heat watch.
 
 It has three parts:
 
@@ -52,7 +52,7 @@ Create a repository (for example `heat-watch`) and push this folder to it.
 ### 3. Staff accounts (up to 3 people)
 1. Pick a long, random setup code and give it to Cloudflare as a secret (it is never stored in GitHub):
    `npx wrangler secret put SETUP_CODE`, then paste the code.
-2. Open `<your site>/admin`. It shows **Set up Heat Watch**: enter the setup code, your name and a 6-digit PIN. That is the first account.
+2. Open `<your site>/admin`. It shows **Set up Bantayog Watch**: enter the setup code, your name and a 6-digit PIN. That is the first account.
 3. In **People**, add the other two staff with their own 6-digit PINs (tell them in person). The first account can also reset PINs and remove people.
 
 Signing in afterwards: open `/admin`, tap your face in **Who’s editing?**, type your PIN. It remembers the device for 30 days; **Sign out** is at the bottom of the sidebar.

@@ -1,4 +1,4 @@
-/* Heat Watch · public.js · the public site (/), phone first.
+/* Bantayog Watch · public.js · the public site (/), phone first.
    Home: province-wide notices, the heat reading with tips, the map and the list of towns.
    Town pages (#town/labo): the heat reading, that town's announcements and a Share button.
    It checks for new data every 60 s and when the tab comes back into view. */
@@ -73,7 +73,7 @@ function renderPub(force){
   if (changedPage){
     PUB.from = r.page === 'town' ? r.id : null;
     PUB.route = r;
-    document.title = r.page === 'town' ? townById(r.id).name + ' · El Niño Heat Watch' : 'El Niño Heat Watch · Camarines Norte';
+    document.title = r.page === 'town' ? townById(r.id).name + ' · PIO Bantayog Watch' : 'PIO Bantayog Watch · Camarines Norte';
     var h = document.querySelector('#view h1') || document.getElementById('site-title');
     if (h && PUB.started){
       h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true });

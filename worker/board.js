@@ -1,4 +1,4 @@
-/* Heat Watch · worker/board.js
+/* Bantayog Watch · worker/board.js
    The Board: one Durable Object that holds all the data and keeps the stream and control panels up to date.
    - Saves the data in its own storage (one record, "state").
    - Holds the WebSockets of /live and /admin, and sends everyone the full public data after each change.

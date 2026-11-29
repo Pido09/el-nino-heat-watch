@@ -1,4 +1,4 @@
-/* Heat Watch · worker/worker.js
+/* Bantayog Watch · worker/worker.js
    The Cloudflare Worker. The site's files (site/) are served by Cloudflare directly; this only answers /api/*.
 
    GET  /api/state           the public data, cached at the edge for 15 s (the public site reads this)
@@ -15,7 +15,7 @@ import { fetchWeather } from './weather.js';
 import { tokenFromCookie, sessionCookie, clearCookie } from './auth.js';
 export { Board } from './board.js';
 
-const STATE_CACHE = 'https://cache/heat-watch/state';
+const STATE_CACHE = 'https://cache/bantayog-watch/state';
 const json = function(body, status, extra){ return new Response(JSON.stringify(body), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, extra) }); };
 
 export function routeOf(method, path){

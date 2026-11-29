@@ -1,4 +1,4 @@
-/* Heat Watch · map.js · the map of Camarines Norte, drawn as plain SVG from site/data/*.geojson.
+/* Bantayog Watch · map.js · the map of Camarines Norte, drawn as plain SVG from site/data/*.geojson.
    Same drawing as the approved mockup (docs/mockups/live.html): the 12 towns in PIO green with light borders,
    Quezon and Camarines Sur greyed out around them, the sea dark, and the heat level as a glow (CSS: .land, --heat).
    No map library and no map tiles: nothing is loaded from outside. */

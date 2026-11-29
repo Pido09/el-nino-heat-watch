@@ -1,4 +1,4 @@
-/* Heat Watch · live.js · the broadcast screen (/live), loaded by OBS as a 1920×1080 browser source.
+/* Bantayog Watch · live.js · the broadcast screen (/live), loaded by OBS as a 1920×1080 browser source.
    It follows the live link and redraws only the parts that changed. It never shows a spinner, an error,
    or its connection state: if the link drops it keeps the last good data and catches up quietly. */
 
@@ -98,7 +98,7 @@ function renderLive(){
   var text = lines.map(esc).join('<em>●</em>');
   if (text !== LIVE.tickerText){
     LIVE.tickerText = text;
-    setRegion('tickbadge', L.level ? L.level + ' · ' + esc(L.name.toUpperCase()) : 'HEAT WATCH');
+    setRegion('tickbadge', L.level ? L.level + ' · ' + esc(L.name.toUpperCase()) : 'BANTAYOG WATCH');
     var track = document.getElementById('track');
     track.innerHTML = '<span>' + text + '<em>●</em></span><span aria-hidden="true">' + text + '<em>●</em></span>';
     var w = track.firstChild.getBoundingClientRect().width || 2000;

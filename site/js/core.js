@@ -1,7 +1,7 @@
-/* Heat Watch · core.js · shared by every page (loaded first).
+/* Bantayog Watch · core.js · shared by every page (loaded first).
    Towns, heat levels, Philippine time, the "next PAGASA update" countdown, announcement status,
    and the live link to the server. Plain functions only up top, so tests/run.js can check them. */
-var APP_VER = 'v11';
+var APP_VER = 'v12';
 
 /* ---------- towns ---------- */
 /* The 12 towns, A to Z. psgc is the PSA code used in site/data/towns.geojson. */
@@ -162,6 +162,7 @@ var ICONS = {
   work: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
   water: '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
   power: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+  program: '<path d="M3 22h18"/><path d="M6 18v-7M10 18v-7M14 18v-7M18 18v-7"/><path d="m12 2 9 5H3z"/>',
   cooling: '<path d="M12 2v20M4.9 4.9l14.2 14.2M2 12h20M4.9 19.1 19.1 4.9"/><path d="m9 4 3 3 3-3M9 20l3-3 3 3M4 9l3 3-3 3M20 9l-3 3 3 3"/>',
   health: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
   general: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
@@ -179,8 +180,8 @@ var ICONS = {
 function ic(name){ return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || '') + '</svg>'; }
 
 /* ---------- shared cards (the stream and the public site draw the same ones) ---------- */
-var KIND_LABEL = { 'class': 'Class suspension', work: 'Work suspension', water: 'Water interruption', power: 'Power interruption', cooling: 'Cooling station', health: 'Health advisory', general: 'Announcement' };
-var KIND_ICON = { 'class': 'school', work: 'work', water: 'water', power: 'power', cooling: 'cooling', health: 'health', general: 'general' };
+var KIND_LABEL = { 'class': 'Class suspension', work: 'Work suspension', water: 'Water interruption', power: 'Power interruption', cooling: 'Cooling station', health: 'Health advisory', program: 'Government program', general: 'Announcement' };
+var KIND_ICON = { 'class': 'school', work: 'work', water: 'water', power: 'power', cooling: 'cooling', health: 'health', program: 'program', general: 'general' };
 var KIND_CLEAR = { 'class': 'Classes resume', work: 'Work resumes', water: 'Water restored', power: 'Power restored' };
 var LEVEL_LABEL = { kinder: 'Kinder', elementary: 'Elementary', jhs: 'Junior High', shs: 'Senior High', college: 'College', all: 'All levels' };
 var SCHOOL_LABEL = { 'public': 'public schools', 'private': 'private schools', both: 'public and private' };
@@ -370,7 +371,7 @@ function suggestions(state, now){
   tick.push('Follow official advisories from PAGASA and your local government');
   return { ticker: tick, banner: ban };
 }
-var BANNER_LEAD = { 'class': 'Classes suspended', work: 'Work suspended', water: 'Water interruption', power: 'Power interruption', cooling: 'Cooling stations open', health: 'Health advisory' };
+var BANNER_LEAD = { 'class': 'Classes suspended', work: 'Work suspended', water: 'Water interruption', power: 'Power interruption', cooling: 'Cooling stations open', health: 'Health advisory', program: 'Government program' };
 
 /* ---------- motion helpers ---------- */
 function lessMotion(){ try { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return true; } }

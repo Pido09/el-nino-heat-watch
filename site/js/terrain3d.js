@@ -1,4 +1,4 @@
-/* Heat Watch · terrain3d.js · the 3D map (WebGL, three.js), loaded as a module after map.js.
+/* Bantayog Watch · terrain3d.js · the 3D map (WebGL, three.js), loaded as a module after map.js.
    The ground is a real surface built from site/data/terrain.png (heights from AWS Terrain Tiles / NASA SRTM),
    lit by a low sun so hills and valleys show. The province is PIO green, its neighbours grey, the sea dark;
    in Satellite mode the Sentinel-2 picture is draped over the same surface. Town borders are painted onto the

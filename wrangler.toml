@@ -1,4 +1,4 @@
-# Heat Watch: one Worker serves the site (site/) and the API (/api/*). See README.md for setup.
+# Bantayog Watch: one Worker serves the site (site/) and the API (/api/*). See README.md for setup.
 name = "heat-watch"
 main = "worker/worker.js"
 compatibility_date = "2026-11-01"

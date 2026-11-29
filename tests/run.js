@@ -1,4 +1,4 @@
-/* Automatic checks for Heat Watch. Run with:  node tests/run.js   (or: npm test)
+/* Automatic checks for Bantayog Watch. Run with:  node tests/run.js   (or: npm test)
    Loads the site's own code (site/js/*.js) in a sandbox with a tiny fake browser, and the worker's
    code (worker/*.js) as modules, then checks the rules the office relies on.
    Nothing is read from or sent to the internet: everything runs on sample data in memory. */
@@ -373,7 +373,7 @@ const liveChecks = (async function(){
   check('announcement card: an all clear does not show the heat reason', LV.announcementCard(Object.assign({}, cls, { lifted: true, liftedAt: now - HOUR }), now, { level: LV.heatLevel(44) }).indexOf('Reason') < 0);
   check('announcement card: all towns', LV.announcementCard(Object.assign({}, cls, { towns: 'all' }), now, {}).indexOf('All towns') > 0);
   check('icons are inline SVG', LV.ic('check').indexOf('<svg class="ic"') === 0);
-  check('every announcement type has its own icon', Object.keys(LV.KIND_LABEL).every(function(k){ return LV.ICONS[LV.KIND_ICON[k]]; }) && new Set(Object.keys(LV.KIND_ICON).map(function(k){ return LV.KIND_ICON[k]; })).size === 7);
+  check('every announcement type has its own icon', Object.keys(LV.KIND_LABEL).every(function(k){ return LV.ICONS[LV.KIND_ICON[k]]; }) && new Set(Object.keys(LV.KIND_ICON).map(function(k){ return LV.KIND_ICON[k]; })).size === Object.keys(LV.KIND_LABEL).length && LV.KIND_LABEL.program === 'Government program');
   check('announcement card starts with a big type bar in capitals, with its icon', LV.announcementCard(cls, now, {}).indexOf('<div class="kind-bar"><svg class="ic"') >= 0 && LV.announcementCard(cls, now, {}).indexOf('>CLASS SUSPENSION<') > 0);
 })();
 
@@ -396,7 +396,7 @@ const liveChecks = (async function(){
   check('announcement form: editing keeps the id', AD.formToAction('announce', Object.assign({}, base, { id: 'a1' }), now).id === 'a1');
   /* Phase 1.5: easier editing */
   const ids = AD.TEMPLATES.map(function(t){ return t.id; });
-  check('6 templates with unique ids and known types', AD.TEMPLATES.length === 6 && new Set(ids).size === 6 && AD.TEMPLATES.every(function(t){ return Object.keys(AD.KIND_LABEL).indexOf(t.fields.kind) >= 0; }), ids);
+  check('7 templates with unique ids and known types', AD.TEMPLATES.length === 7 && new Set(ids).size === 7 && AD.TEMPLATES.every(function(t){ return Object.keys(AD.KIND_LABEL).indexOf(t.fields.kind) >= 0; }), ids);
   check('class suspension template for heat in the afternoon', (function(){ const t = AD.TEMPLATES.find(function(x){ return x.id === 'class-heat-pm'; }); return t && t.fields.part === 'pm' && t.fields.reason === 'heat' && t.fields.declaredBy === 'the Governor' && t.fields.shiftModular === true; })());
   check('time shortcut: this afternoon', JSON.stringify(AD.timeShortcut('noon', now)) === '{"date":"2026-11-28","time":"12:00"}', AD.timeShortcut('noon', now));
   check('time shortcut: tomorrow morning', JSON.stringify(AD.timeShortcut('tomorrow', now)) === '{"date":"2026-11-29","time":"07:00"}');

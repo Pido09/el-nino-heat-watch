@@ -1,4 +1,4 @@
-/* Heat Watch · worker/weather.js
+/* Bantayog Watch · worker/weather.js
    Current weather over Daet from Open-Meteo (free, no key), read every 15 minutes by the cron trigger.
    It only decides the LOOK of the map and the app (cloudy, rain, thunderstorm). It is never shown as a number
    or as an official condition: the heat index always comes from PAGASA, entered by staff. */
@@ -20,7 +20,7 @@ export function weatherFrom(json, now){
 /* fetches it; returns null on any trouble (the scene then falls back to time of day and heat level) */
 export async function fetchWeather(now){
   try {
-    const r = await fetch(WEATHER_URL, { headers: { 'User-Agent': 'heat-watch (provincial information office)' } });
+    const r = await fetch(WEATHER_URL, { headers: { 'User-Agent': 'bantayog-watch (provincial information office)' } });
     if (!r.ok) return null;
     return weatherFrom(await r.json(), now);
   } catch (e) { return null; }

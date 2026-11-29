@@ -1,14 +1,14 @@
-/* Heat Watch · worker/logic.js
+/* Bantayog Watch · worker/logic.js
    The rules for the data the Board keeps: what a valid change looks like, and how it's applied.
    Pure functions only: no storage, no network, no clock (the time is passed in), so tests/run.js can check them.
    applyAction never changes the state it's given; it returns a new one. */
 
 export const TOWN_IDS = ['basud', 'capalonga', 'daet', 'jose-panganiban', 'labo', 'mercedes', 'paracale', 'san-lorenzo-ruiz', 'san-vicente', 'santa-elena', 'talisay', 'vinzons'];
-export const KINDS = ['class', 'work', 'water', 'power', 'cooling', 'health', 'general'];
+export const KINDS = ['class', 'work', 'water', 'power', 'cooling', 'health', 'program', 'general'];
 const LEVELS = ['kinder', 'elementary', 'jhs', 'shs', 'college', 'all'];
 const SCHOOLS = ['public', 'private', 'both'];
 const SCENES = ['auto', 'clear-hot', 'extreme-heat', 'cloudy', 'rain', 'thunderstorm', 'night', 'typhoon'];
-const BANNER_KINDS = ['class', 'work', 'water', 'power', 'cooling', 'health', 'typhoon', 'general'];
+const BANNER_KINDS = ['class', 'work', 'water', 'power', 'cooling', 'health', 'program', 'typhoon', 'general'];
 const WIDGETS = ['heat', 'next', 'clock', 'ticker', 'announcements', 'bug', 'breaking'];
 const DAY = 86400000, HISTORY_DAYS = 60, ALL_CLEAR_MS = 12 * 3600000;
 

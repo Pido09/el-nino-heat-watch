@@ -1,7 +1,7 @@
 {
   "name": "heat-watch",
   "private": true,
-  "description": "El Niño Heat Watch for the Provincial Information Office, Camarines Norte",
+  "description": "PIO Bantayog Watch for the Provincial Information Office, Camarines Norte",
   "scripts": { "test": "node tests/run.js", "dev": "wrangler dev --port 5174" },
   "devDependencies": { "wrangler": "^4.0.0" }
 }

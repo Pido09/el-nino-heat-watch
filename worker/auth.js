@@ -1,4 +1,4 @@
-/* Heat Watch · worker/auth.js
+/* Bantayog Watch · worker/auth.js
    Staff accounts: up to 3 people, each signing in by tapping their tile ("Who's editing?") and typing a 6-digit PIN.
    - PINs are never stored, only a PBKDF2-SHA-256 hash (100,000 rounds) with a random salt per account.
    - Wrong PINs are limited two ways. Per device (IP address): 5 wrong PINs lock that device for 15 minutes, doubling

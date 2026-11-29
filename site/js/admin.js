@@ -1,4 +1,4 @@
-/* Heat Watch · admin.js · the control panel (/admin), for PIO staff signed in through Cloudflare Access.
+/* Bantayog Watch · admin.js · the control panel (/admin), for PIO staff signed in through Cloudflare Access.
    Four tabs, each with its own link: #onair, #heat, #announcements, #settings.
    Switches on the On air tab save at once. Forms save with their button; a refused save shows the reason
    under the field. Deleting gives 6 seconds to Undo instead of an "Are you sure?". */
@@ -44,6 +44,7 @@ var TEMPLATES = [
   { id: 'work', label: 'Work suspension', fields: { kind: 'work', title: 'Work in government offices is suspended', reason: 'heat', declaredBy: 'the Governor' } },
   { id: 'water', label: 'Water interruption', fields: { kind: 'water', title: 'Water service interruption', reason: 'other', declaredBy: 'the water district', help: 'Store water ahead of time' } },
   { id: 'power', label: 'Power interruption', fields: { kind: 'power', title: 'Scheduled power interruption', reason: 'other', declaredBy: 'CANORECO' } },
+  { id: 'program', label: 'Government program', fields: { kind: 'program', title: 'Free medical and dental mission', reason: 'other', declaredBy: 'the Provincial Government', help: 'Bring a valid ID' } },
   { id: 'cooling', label: 'Cooling station', fields: { kind: 'cooling', title: 'Cooling and water refill station open', reason: 'heat', declaredBy: 'the Provincial Government', help: 'Free drinking water' } }
 ];
 /* date and time for the quick time chips, in Manila time */
@@ -105,7 +106,7 @@ function showSignIn(){
 function drawSignIn(){
   var box = $('#signin');
   if (SIGN.setup){
-    box.innerHTML = '<form novalidate class="signin-card" data-form="setup"><img src="assets/pio-logo.webp" alt="" width="72" height="72"><h2>Set up Heat Watch</h2><p class="hint">Make the first account. You can add two more people after.</p>' +
+    box.innerHTML = '<form novalidate class="signin-card" data-form="setup"><img src="assets/pio-logo.webp" alt="" width="72" height="72"><h2>Set up Bantayog Watch</h2><p class="hint">Make the first account. You can add two more people after.</p>' +
       field('code', 'Setup code', '<input id="f-code" name="code" autocomplete="off">', 'From whoever set up Cloudflare (the SETUP_CODE secret).') +
       field('name', 'Your name', '<input id="f-name" name="name" maxlength="40" autocomplete="name">') +
       field('pin', 'Choose a 6-digit PIN', '<input id="f-pin" name="pin" inputmode="numeric" maxlength="6" autocomplete="new-password">') +
@@ -197,7 +198,7 @@ function viewOnAir(s){
     '<div class="chips sug" role="group" aria-label="Suggestions"><span class="hint">Suggestions:</span>' + suggestions(s, serverNow()).ticker.map(function(t){ return '<button type="button" class="chip" data-act="sugTicker" data-t="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '</div>' +
     '<button class="btn primary" type="submit">Save ticker</button></form>' +
     '<form novalidate class="pn" data-form="breaking"><div class="lb">Breaking banner</div>' + field('breaking', 'Banner text', '<input id="f-breaking" name="text" maxlength="120" value="' + esc(L.breaking.text) + '">') +
-    field('kind', 'Type of message', '<select id="f-kind" name="kind">' + options([['class', 'Class suspension'], ['work', 'Work suspension'], ['water', 'Water interruption'], ['power', 'Power interruption'], ['cooling', 'Cooling station'], ['health', 'Health advisory'], ['typhoon', 'Typhoon'], ['general', 'Announcement']], L.breaking.kind || 'general') + '</select>') +
+    field('kind', 'Type of message', '<select id="f-kind" name="kind">' + options([['class', 'Class suspension'], ['work', 'Work suspension'], ['water', 'Water interruption'], ['power', 'Power interruption'], ['cooling', 'Cooling station'], ['health', 'Health advisory'], ['program', 'Government program'], ['typhoon', 'Typhoon'], ['general', 'Announcement']], L.breaking.kind || 'general') + '</select>') +
     (function(){ var b = suggestions(s, serverNow()).banner; return b.length ? '<div class="chips sug" role="group" aria-label="Suggestions"><span class="hint">Suggestions:</span>' + b.map(function(x){ return '<button type="button" class="chip" data-act="sugBanner" data-k="' + esc(x.kind) + '" data-t="' + esc(x.text) + '">' + ic(x.kind === 'typhoon' ? 'typhoon' : KIND_ICON[x.kind]) + esc(x.text) + '</button>'; }).join('') + '</div>' : ''; })() +
     '<div class="btns"><button class="btn primary" type="submit">Show banner</button><button class="btn" type="button" data-act="clearBanner">Clear banner</button></div></form>';
 }
@@ -308,7 +309,7 @@ function viewAnnouncements(s){
   var html = (draft ? '<div class="pn resume"><span>Unsaved draft: <b>' + esc(draft.title || 'Untitled announcement') + '</b></span><span class="btns"><button class="btn primary" type="button" data-act="resumeDraft">Resume</button><button class="btn" type="button" data-act="discardNew">Discard</button></span></div>' : '') +
     '<div class="bar"><button class="btn primary" type="button" data-act="newAnn">New announcement</button></div>';
   /* nothing yet: say what goes here, and offer the common kinds as one-tap starts */
-  if (!s.announcements.length) html += '<div class="pn empty-start"><h2>No announcements yet</h2><p>Class and work suspensions, water and power interruptions, cooling stations and health advisories go here. Each one shows on the stream, on the map, and on the pages of the towns it covers.</p><div class="chips tpl" role="group" aria-label="Start a new announcement"><span class="hint">Start one:</span>' + TEMPLATES.map(function(t){ return '<button type="button" class="chip" data-act="newTpl" data-tpl="' + t.id + '">' + ic(KIND_ICON[t.fields.kind]) + esc(t.label) + '</button>'; }).join('') + '</div></div>';
+  if (!s.announcements.length) html += '<div class="pn empty-start"><h2>No announcements yet</h2><p>Government programs, class and work suspensions, water and power interruptions, cooling stations and health advisories go here. Each one shows on the stream, on the map, and on the pages of the towns it covers.</p><div class="chips tpl" role="group" aria-label="Start a new announcement"><span class="hint">Start one:</span>' + TEMPLATES.map(function(t){ return '<button type="button" class="chip" data-act="newTpl" data-tpl="' + t.id + '">' + ic(KIND_ICON[t.fields.kind]) + esc(t.label) + '</button>'; }).join('') + '</div></div>';
   Object.keys(groups).forEach(function(k){
     if (!groups[k].length) return;
     html += '<section class="pn"><div class="lb">' + STATUS_TITLE[k] + '</div><ul class="ann-list">' + groups[k].sort(function(a, b){ return b.start - a.start; }).map(function(a){
@@ -385,7 +386,7 @@ function render(force){
   if (!force && view.querySelector('form.dirty')){ var hn = document.getElementById('heat-now'); if (hn) hn.outerHTML = heatNow(ADM.state); return; }
   if (!force && t === 'onair' && ADM.rendered === 'onair'){ syncOnAir(); return; }
   /* if a section ever fails to draw, say so on the page instead of leaving it blank */
-  try { view.innerHTML = TABS[t](ADM.state); } catch (e) { view.innerHTML = '<div class="pn"><p><b>This section could not be shown.</b> Reload the page; if it keeps happening, send this to whoever maintains Heat Watch:</p><p class="hint">' + esc(t + ': ' + (e && e.message)) + '</p></div>'; if (window.console) console.error(e); }
+  try { view.innerHTML = TABS[t](ADM.state); } catch (e) { view.innerHTML = '<div class="pn"><p><b>This section could not be shown.</b> Reload the page; if it keeps happening, send this to whoever maintains Bantayog Watch:</p><p class="hint">' + esc(t + ': ' + (e && e.message)) + '</p></div>'; if (window.console) console.error(e); }
   ADM.rendered = t;
   var ttl = document.getElementById('page-title'); if (ttl) ttl.textContent = TAB_TITLE[t];
   if (!ADM.drawnOnce){ ADM.drawnOnce = true; staggerIn(view); }
