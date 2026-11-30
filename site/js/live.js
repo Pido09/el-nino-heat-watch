@@ -93,7 +93,8 @@ function renderLive(){
     } else drawMap(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: target, lift: target, marked: marked, labels: 'full', satellite: sat }));
     document.querySelector('.map-panel').classList.toggle('sat-on', sat);
     var kinds = {}; Object.keys(marked).forEach(function(id){ kinds[marked[id]] = 1; });
-    setRegion('legend', Object.keys(kinds).sort(function(a, b){ return (KIND_RANK[a] || 9) - (KIND_RANK[b] || 9); }).map(function(k){ return '<span><i class="lg-ann k-' + k + '"></i>' + esc(KIND_LABEL[k] || 'Announcement') + '</span>'; }).join(''));
+    var rank = function(k){ return KIND_RANK[k] == null ? 9 : KIND_RANK[k]; };   // class suspension is rank 0, so not "|| 9"
+    setLegend(Object.keys(kinds).sort(function(a, b){ return rank(a) - rank(b); }));
     /* the satellite and OpenStreetMap licences ask for these credits (the rest are in the README) */
     setRegion('attrib', (sat ? 'Satellite: Sentinel-2 cloudless by EOX · ' : '') + 'Roads © OpenStreetMap contributors');
     if (!LIVE.t3 && target !== LIVE.camTarget){ LIVE.camTarget = target; aimCamera(target); }
@@ -167,6 +168,38 @@ function setAnn(html){
   if (!old.length || lessMotion()){ col.innerHTML = html; return; }
   old.forEach(function(c){ c.classList.add('leaving'); });
   clearTimeout(LIVE.annT); LIVE.annT = setTimeout(function(){ col.innerHTML = LIVE.annHtml; }, 320);
+}
+
+/* the map key, kept in step with the markers: a new type fades in where it belongs, an ended one fades out,
+   and the rest slide over to make room (measured before and after, then moved with transform: no jumping) */
+function setLegend(keys){
+  var box = document.getElementById('legend'); if (!box) return;
+  var sig = keys.map(function(k){ return k + ':' + (KIND_LABEL[k] || ''); }).join('|'); if (box._sig === sig) return;
+  var animate = box._sig !== undefined && !lessMotion(); box._sig = sig;
+  var have = {}, before = {}, base = box.getBoundingClientRect();
+  Array.prototype.forEach.call(box.children, function(c){ if (c.classList.contains('lg-out')) return; have[c.dataset.k] = c; var r = c.getBoundingClientRect(); before[c.dataset.k] = [r.left, r.top]; });
+  /* leaving: taken out of the row at once (so the rest can move), fading where it was */
+  Object.keys(have).forEach(function(k){
+    if (keys.indexOf(k) >= 0) return;
+    var c = have[k]; delete have[k];
+    if (!animate){ c.remove(); return; }
+    c.style.left = (before[k][0] - base.left) + 'px'; c.style.top = (before[k][1] - base.top) + 'px'; c.classList.add('lg-out');
+    setTimeout(function(){ c.remove(); }, 320);
+  });
+  /* staying and arriving, in rank order */
+  keys.forEach(function(k){
+    var c = have[k];
+    if (!c){ c = document.createElement('span'); c.dataset.k = k; c.innerHTML = '<i class="lg-ann k-' + k + '"></i><b></b>'; if (animate) c.classList.add('lg-in'); }
+    c.querySelector('b').textContent = KIND_LABEL[k] || 'Announcement';
+    box.appendChild(c);
+  });
+  if (!animate) return;
+  Object.keys(have).forEach(function(k){
+    var c = have[k], r = c.getBoundingClientRect(), dx = before[k][0] - r.left, dy = before[k][1] - r.top; if (!dx && !dy) return;
+    c.style.transition = 'none'; c.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+    void c.offsetWidth;
+    c.style.transition = 'transform .5s cubic-bezier(.22,1,.36,1)'; c.style.transform = '';
+  });
 }
 
 /* a changed heat value counts up or down to the new number (600 ms), so the change is noticed */

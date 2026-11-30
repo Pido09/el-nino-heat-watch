@@ -178,6 +178,24 @@ body.is-live{background:#000;overflow:hidden;height:100vh}
 .map-slot{position:absolute;inset:0}
 .legend{position:absolute;left:28px;bottom:16px;z-index:2;display:flex;gap:26px;font-size:16px;font-weight:600;color:var(--ink-2);text-shadow:0 1px 6px var(--map-halo)}
 .legend span{display:flex;align-items:center;gap:8px}
+.legend b{font-weight:600}
+/* map key entries arriving and leaving */
+.legend .lg-in{animation:lgIn .55s cubic-bezier(.22,1,.36,1) both}
+.legend .lg-in .lg-ann{animation:lgFlash 1.6s ease-out .2s 2}
+@keyframes lgIn{from{opacity:0;transform:translateY(10px) scale(.92)}}
+@keyframes lgFlash{0%{box-shadow:0 0 0 0 rgba(255,255,255,.7)}100%{box-shadow:0 0 0 10px rgba(255,255,255,0)}}
+.legend .lg-out{position:absolute;animation:lgOut .3s ease-in forwards;pointer-events:none}
+@keyframes lgOut{to{opacity:0;transform:translateY(8px) scale(.92)}}
+/* map markers: pop in with a ripple, flip to a new type, shrink away */
+.t3-ann{position:relative}
+.t3-ann.pop{animation:annPop .7s cubic-bezier(.34,1.56,.64,1) both}
+.t3-ann.pop::after{content:"";position:absolute;inset:-2px;border-radius:50%;background:inherit;z-index:-1;animation:annRing 1.5s ease-out .15s 2 both}
+@keyframes annPop{0%{transform:scale(0);opacity:0}60%{opacity:1}}
+@keyframes annRing{from{transform:scale(1);opacity:.75}to{transform:scale(3.6);opacity:0}}
+.t3-ann.swap{animation:annSwap .55s cubic-bezier(.22,1,.36,1)}
+@keyframes annSwap{45%{transform:scale(.55) rotateY(90deg)}}
+.t3-ann.out{animation:annOut .3s ease-in forwards}
+@keyframes annOut{to{transform:scale(0);opacity:0}}
 .lg-dot{width:12px;height:12px;border-radius:50%;background:var(--heat)}
 .lg-ann{width:18px;height:12px;border-radius:3px;background:var(--decide)}
 .map-panel .attrib{z-index:2}
@@ -866,3 +884,18 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
   .kind-row .k-acts,.kind-row.add > .btn{grid-area:acts;justify-content:flex-end}
   .kind-row.add{border-bottom:0}
 }
+
+/* ---------- the temperature on the stream ----------
+   One clean number in the level's colour, lightly lit from above (a soft gradient, no blur or hard shadow),
+   with tabular figures so it doesn't jump when it counts. °C sits small and quiet at the top, like a weather app.
+   It is no longer dimmed while waiting for PAGASA: the "Waiting for…" line under it already says so. */
+.stage .heat-card .big{display:flex;align-items:flex-start;gap:8px;font-size:160px;font-weight:700;line-height:.78;letter-spacing:-.05em;font-variant-numeric:tabular-nums lining-nums;margin-top:24px;
+  color:var(--heat-text);text-shadow:none;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--heat-text) 60%,#fff) 0%,var(--heat-text) 42%,color-mix(in srgb,var(--heat-text) 84%,#000) 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 8px 24px color-mix(in srgb,var(--heat) 28%,transparent))}
+.stage .heat-card .big small{-webkit-text-fill-color:var(--ink-2);color:var(--ink-2);opacity:1;font-size:40px;font-weight:600;letter-spacing:0;line-height:1;margin-top:6px}
+.stage .heat-card .big.stale{opacity:1}
+.stage .heat-card .big.none{background:none;-webkit-text-fill-color:var(--muted);filter:none}
+
+/* the map key stops short of the announcement count on the right; with many types it wraps upward */
+.st-main > .map-panel .legend{right:calc(72px + var(--rw,460px) + var(--gr,32px) + 270px);flex-wrap:wrap;row-gap:10px;column-gap:22px;align-content:flex-end}

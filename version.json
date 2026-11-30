@@ -1,6 +1,6 @@
 {
-  "ver": "v24",
+  "ver": "v25",
   "notes": [
-    "One continuous camera move from space to the province (same curve on the globe and the map, through a cloud deck, tilting at the end); clouds no longer flicker and fade gradually as the camera passes through them; faster stream; main roads on the map (pale by day, glowing at night, neighbouring provinces faint); barangay borders and names when the camera is at a town"
+    "New announcements show on the map smoothly: the town's marker pops in with a ripple (or flips to its new type), and the map key adds or removes that type with the others sliding over; the key stays clear of the announcement count; class suspension first in the key again; cleaner temperature number (lit from above, °C small at the top, not dimmed while waiting)"
   ]
 }

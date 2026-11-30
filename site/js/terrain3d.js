@@ -385,12 +385,27 @@ function create(el, opts){
       const spot = s.id === state.spotlight; if (was.spot !== spot){ was.spot = spot; e.classList.toggle('spot', spot); }
     });
   }
+  /* a town's marker: the first drawing just shows them; after that a new one pops in with a ripple (so a new
+     announcement is seen on air), a changed type flips over, and an ended one shrinks away */
+  const markWas = {}; let markedOnce = false;
   function paintLabels(){
+    const animate = markedOnce && !lessMotion();
     shapes.forEach(function(s){
-      const e = labelEls[s.id]; if (!e) return; const kind = state.marked[s.id], a = e.querySelector('.t3-ann');
-      a.hidden = !kind; a.className = 't3-ann' + (typeof kind === 'string' ? ' k-' + kind : ''); a.innerHTML = kind ? ic(typeof kind === 'string' ? KIND_ICON[kind] || 'general' : 'general') : '';
+      const e = labelEls[s.id]; if (!e) return; const kind = state.marked[s.id] || null, a = e.querySelector('.t3-ann'), was = markWas[s.id] || null;
+      markWas[s.id] = kind;
       e.querySelector('.dot').style.background = state.heat;
+      if (!kind){
+        if (was && animate){ a.className = a.className.replace(/ (pop|swap)/g, '') + ' out'; setTimeout(function(){ if (!markWas[s.id]){ a.hidden = true; a.classList.remove('out'); } }, 320); }
+        else if (!was || !animate) a.hidden = true;
+        return;
+      }
+      const motion = !animate ? '' : !was ? ' pop' : was !== kind ? ' swap' : (a.className.match(/ (pop|swap)/) || [''])[0];
+      a.hidden = false;
+      a.className = 't3-ann' + (typeof kind === 'string' ? ' k-' + kind : '') + motion;
+      a.innerHTML = ic(typeof kind === 'string' ? KIND_ICON[kind] || 'general' : 'general');
+      if (motion === ' pop' || motion === ' swap'){ void a.offsetWidth; setTimeout(function(){ a.classList.remove('pop', 'swap'); }, 3400); }
     });
+    markedOnce = true;
   }
 
   /* ---------- roads and barangays (data/places.json, made by tools/make-places.js) ----------
