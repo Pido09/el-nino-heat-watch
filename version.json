@@ -1,6 +1,6 @@
 {
-  "ver": "v25",
+  "ver": "v26",
   "notes": [
-    "New announcements show on the map smoothly: the town's marker pops in with a ripple (or flips to its new type), and the map key adds or removes that type with the others sliding over; the key stays clear of the announcement count; class suspension first in the key again; cleaner temperature number (lit from above, °C small at the top, not dimmed while waiting)"
+    "Every town name stays bright on the stream map (towns without announcements get a small white dot); San Lorenzo Ruiz shows as SLR on the map; temperature in a condensed broadcast font (Barlow Semi Condensed); new announcements animate onto the map and key"
   ]
 }

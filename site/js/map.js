@@ -6,7 +6,7 @@
 var MAP_W = 1000, MAP_H = 760, MAP_PAD = 30, MAP_K = Math.cos(14.1 * Math.PI / 180);
 /* label nudges where the eastern towns crowd together (in map units) */
 var MAP_NUDGE = { daet: [8, 6], talisay: [-6, -14], vinzons: [-20, -16], mercedes: [14, 18], 'san-lorenzo-ruiz': [0, 10], basud: [6, 6], 'san-vicente': [-8, 0] };
-var MAP_SHORT = { 'san-lorenzo-ruiz': 'S. L. Ruiz', 'jose-panganiban': 'J. Panganiban' };
+var MAP_SHORT = { 'san-lorenzo-ruiz': 'SLR', 'jose-panganiban': 'J. Panganiban' };   // names on the map, kept short
 var MAP_TEXT = [['CAMARINES SUR', 122.88, 13.84, 'ol'], ['QUEZON', 122.28, 14.02, 'ol'], ['Philippine Sea', 122.75, 14.42, 'sl']];
 
 function mapPolys(f){ return f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates; }

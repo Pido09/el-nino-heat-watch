@@ -899,3 +899,12 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 
 /* the map key stops short of the announcement count on the right; with many types it wraps upward */
 .st-main > .map-panel .legend{right:calc(72px + var(--rw,460px) + var(--gr,32px) + 270px);flex-wrap:wrap;row-gap:10px;column-gap:22px;align-content:flex-end}
+
+/* ---------- town names on the stream map: every town keeps its name, bright and readable on any map look ----------
+   Towns without an announcement get a small white dot where the marker would be, so they read as places, not stray text. */
+.stage .t3-label{font-size:19px;color:#fff;text-shadow:0 0 6px rgba(0,0,0,.95),0 0 3px rgba(0,0,0,.9),0 2px 4px rgba(0,0,0,.8)}
+.stage .t3-label:has(.t3-ann[hidden]) .t3-dot{display:block;width:10px;height:10px}
+.stage .t3-label .t3-dot .dot{background:#F3F7F4 !important;border:2px solid rgba(6,18,12,.9)}
+/* the temperature: a condensed broadcast face with sturdy, even figures (Barlow Semi Condensed) */
+.stage .heat-card .big{font-family:'Barlow Semi Condensed',var(--font);font-weight:700;font-size:172px;letter-spacing:-.01em;line-height:.8}
+.stage .heat-card .big small{font-family:'Barlow Semi Condensed',var(--font);font-weight:600;font-size:46px;margin-top:8px}

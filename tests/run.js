@@ -251,7 +251,7 @@ const liveChecks = (async function(){
   check('map: blue markers on the marked towns', (svg.match(/class="ann"/g) || []).length === 2);
   check('map: towns can be reached with the keyboard', (svg.match(/tabindex="0"/g) || []).length === 12 && svg.indexOf('aria-label="Labo: open town page"') > 0);
   const plain = CM.mapSVG(towns, nb, { heatLevel: 0, spotlight: null, marked: {}, labels: 'short', interactive: false });
-  check('map: not interactive means no tab stops', plain.indexOf('tabindex') < 0 && plain.indexOf('S. L. Ruiz') > 0);
+  check('map: not interactive means no tab stops', plain.indexOf('tabindex') < 0 && plain.indexOf('>SLR<') > 0);
   /* the towns must land inside the picture; the neighbours are meant to run past its edges (cut off by the panel) */
   const nums = (svg.match(/data-town="[a-z-]+" d="[^"]+"/g) || []).join(' ').replace(/data-town="[a-z-]+"/g, '').match(/-?\d+(\.\d+)?/g).map(Number);
   check('map: every town point lands inside the picture', nums.length > 100 && nums.every(function(n){ return n >= 0 && n <= 1000; }), [Math.min.apply(null, nums), Math.max.apply(null, nums)]);
