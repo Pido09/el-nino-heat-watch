@@ -1,6 +1,6 @@
 {
-  "ver": "v21",
+  "ver": "v22",
   "notes": [
-    "Profile pictures for people; any announcement type can be edited or removed (built-in ones brought back); heat index on On air; brighter temperature with glow; Earth intro dissolves into the map, ready for country outlines (tools/make-world.js); preview scales smoothly when the menu folds; lighter 3D, preview on demand and lighter panel on phones and modest computers"
+    "Spacing: the stream lines up on an 8 px system (columns, map title, credit and key share the same top and bottom lines; cards 24 px inside and apart); announcement count moved to the map's bottom line; control panel spacing evened out; announcement type rows line up (two lines on phones)"
   ]
 }

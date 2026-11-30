@@ -77,8 +77,10 @@ function renderLive(){
   if (!shown.length) shown = pool.slice(0, 2);   /* keeps turning with Reduce motion too: it changes content, it is not decoration */
   /* fuel prices take turns in this column: one 15 s slot in four, or all the time when there are no announcements */
   var fb = W.fuel !== false ? fuelBoard(s, now) : null, fuelTurn = !!fb && (!shown.length || !W.announcements || Math.floor(now / ANN_PAGE_MS) % 4 === 3);
-  if (fuelTurn) setAnn(fuelBoardHTML(fb)); else setAnn(shown.length ? (target ? '<div class="ann-town">' + ic('pin') + esc(townById(target).name) + '</div>' : '') + shown.map(function(a){ return announcementCard(a, now, { level: L }); }).join('') +
-    (pool.length > 2 ? '<div class="pages num">' + pool.length + ' announcements' + (target ? ' in ' + esc(townById(target).name) : '') + '</div>' : '') : '');
+  if (fuelTurn) setAnn(fuelBoardHTML(fb)); else setAnn(shown.length ? (target ? '<div class="ann-town">' + ic('pin') + esc(townById(target).name) + '</div>' : '') + shown.map(function(a){ return announcementCard(a, now, { level: L }); }).join('') : '');
+  /* how many there are: on the map's bottom line, level with the key (the column itself is full of cards) */
+  var many = !fuelTurn && W.announcements && pool.length > 2;
+  setRegion('mapcount', many ? '<b>' + pool.length + '</b> announcements' + (target ? ' in ' + esc(townById(target).name) : '') + ' · taking turns' : '');
   show('ann', fuelTurn || (W.announcements && shown.length > 0));
 
   if (LIVE.geo){
