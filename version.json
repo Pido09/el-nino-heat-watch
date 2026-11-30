@@ -1,6 +1,6 @@
 {
-  "ver": "v30",
+  "ver": "v31",
   "notes": [
-    "\"Right now\" moved from the header into the card under the heat index: it takes turns with the heat tips (or the wind signal in a storm), one page each, with a soft fade; the header is clear of the LIVE sign again"
+    "Stylesheet tidied (56 repeated rules merged; every element on the stream and each panel page checked to look exactly the same); sign-in on phones: profile squares full size again with their initials no longer cut off"
   ]
 }

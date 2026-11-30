@@ -3,21 +3,7 @@
    hazard = the heat colors only · decision = blue · all clear = mint with a check · chrome = PIO greens. */
 
 /* ---------- tokens (dark: the stream always, the control panel, and the public site in dark mode) ---------- */
-:root{
-  --bg:#06120C; --panel:rgba(16,34,25,.78); --panel-solid:#10221A; --line:rgba(91,208,119,.26); --node:#5BD077;
-  --ink:#E9F2EC; --ink-2:#C3D3C9; --muted:#8FA699; --brand:#2FA34E; --mint:#5BD077;
-  --land:#123A26; --land-spot:#1B5634; --other:#2A302C; --sea-grid:rgba(91,208,119,.07); --map-ink:#E9F2EC; --map-halo:rgba(6,18,12,.9);
-  --h1:#FFEE00; --h2:#FFAA00; --h3:#FF5A00; --h4:#CC0001; --heat:#8FA699; --heat-ink:#06120C;
-  --decide:#378ADD; --decide-solid:#185FA5; --decide-soft:rgba(55,138,221,.14); --decide-ink:#B5D4F4;
-  --ok:#5BD077; --ok-soft:rgba(91,208,119,.14);
-  --radius:16px; --radius-in:12px;
-  --font:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
-  --ease:cubic-bezier(.2,0,0,1);
-  /* motion: arriving eases out, moving across eases in and out; exits are about 65% of entrances */
-  --ease-out:cubic-bezier(.22,1,.36,1); --ease-in-out:cubic-bezier(.65,0,.35,1);
-  --d-fast:150ms; --d-base:250ms; --d-panel:450ms; --d-camera:700ms; --d-scene:1.5s;
-  color-scheme:dark;
-}
+
 *{box-sizing:border-box}
 [hidden]{display:none !important}
 html,body{margin:0}
@@ -63,7 +49,7 @@ svg.ic{width:1em;height:1em;flex:none;stroke:currentColor;fill:none;stroke-width
 .map-svg .ol{font:700 18px var(--font);letter-spacing:.2em;fill:var(--map-ink);opacity:.38;text-anchor:middle}
 .map-svg .sl{font:italic 500 18px var(--font);letter-spacing:.08em;fill:var(--muted);opacity:.6;text-anchor:middle}
 .map-svg .land{filter:drop-shadow(0 10px 22px rgba(0,0,0,.45))}
-.map-svg .town{fill:var(--land);stroke:rgba(233,242,236,.8);stroke-width:1.6;stroke-linejoin:round;transition-property:fill;transition-duration:.2s;transition-timing-function:var(--ease)}
+
 .map-svg .town.sel{fill:var(--decide-solid);stroke:#fff}
 .map-svg .town.spot{fill:var(--land-spot);stroke:#fff;stroke-width:3}
 .map-svg .town[tabindex]{cursor:pointer;outline:none}
@@ -79,25 +65,24 @@ svg.ic{width:1em;height:1em;flex:none;stroke:currentColor;fill:none;stroke-width
 /* ---------- the 3D terrain map (terrain3d.js): a WebGL canvas, with the names as HTML on top ---------- */
 .t3-on{border-radius:inherit;overflow:hidden}
 .t3-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;border-radius:inherit;touch-action:manipulation}
-.t3-labels{position:absolute;inset:0;pointer-events:none}
+
 /* barangay names: only when the camera is down at a town; small, quiet, under the town names */
 .t3-bgys{position:absolute;inset:0;opacity:0;transition:opacity .5s var(--ease-out);z-index:0}
 .t3-bgy{position:absolute;left:0;top:0;font:600 13px var(--font);letter-spacing:.02em;color:rgba(233,242,236,.82);white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.6);visibility:hidden}
-.t3-label{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:3px;font:700 17px var(--font);color:var(--map-ink);white-space:nowrap;
-  text-shadow:0 0 4px var(--map-halo),0 0 4px var(--map-halo),0 1px 2px rgba(0,0,0,.7);will-change:transform;transition:opacity .3s var(--ease)}
+.t3-label{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:3px;font:700 17px var(--font);color:var(--map-ink);white-space:nowrap;text-shadow:0 0 4px var(--map-halo),0 0 4px var(--map-halo),0 1px 2px rgba(0,0,0,.7);will-change:transform;transition:opacity .3s var(--ease)}
 .t3-label[data-town]{pointer-events:auto;cursor:pointer;outline:none;border-radius:8px;padding:2px 6px}
 .t3-label[data-town]:hover b,.t3-label[data-town]:focus-visible b{color:#fff;text-decoration:underline;text-underline-offset:3px}
 .t3-label[data-town]:focus-visible{box-shadow:0 0 0 2px #fff}
 .t3-label.spot{font-size:22px;font-weight:800;color:#fff;z-index:1}
 .t3-dot{display:block;width:14px;height:14px}
 .t3-dot .dot{display:block;width:100%;height:100%;border-radius:50%;border:2px solid var(--bg);box-shadow:0 1px 4px rgba(0,0,0,.5)}
-.t3-ann{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--decide);color:#fff;border:2px solid var(--bg)}
+
 .t3-ann .ic{width:14px;height:14px}
 .t3-ann[hidden]{display:none}
 .pub-map .t3-label{font-size:13px}
 .pub-map .t3-label.spot{font-size:17px}
 .t3-host{position:absolute;inset:0;border-radius:inherit}
-.t3-labels{transition:opacity .8s var(--ease-out)}
+.t3-labels{position:absolute;inset:0;pointer-events:none;transition:opacity .8s var(--ease-out)}
 .t3-intro-label{position:absolute;left:50%;top:22%;transform:translateX(-50%);text-align:center;color:#fff;pointer-events:none;opacity:0;text-shadow:0 2px 18px rgba(0,0,0,.8)}
 .t3-intro-label small{display:block;font-size:20px;letter-spacing:.3em;text-transform:uppercase;color:var(--mint);font-weight:700}
 .t3-intro-label b{display:block;font-size:56px;font-weight:800;letter-spacing:-.01em}
@@ -107,12 +92,11 @@ svg.ic{width:1em;height:1em;flex:none;stroke:currentColor;fill:none;stroke-width
 .t3-veil{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(120% 90% at 50% 50%,rgba(240,246,243,.95),rgba(220,232,228,.75));border-radius:inherit}
 /* going between the province and a town page, the map moves and resizes into its new place instead of the page
    blinking: it is the same live 3D map throughout, still gliding */
-.pub-map{view-transition-name:pub-map}
+
 ::view-transition-group(pub-map){animation-duration:.6s;animation-timing-function:cubic-bezier(.65,0,.35,1)}
 ::view-transition-old(pub-map){display:none}
 ::view-transition-new(pub-map){animation:none;width:100%;height:100%;object-fit:cover}
-::view-transition-old(root){animation-duration:.18s}
-::view-transition-new(root){animation-duration:.3s}
+
 .map-box:has(.t3-on) .sea,.map-panel:has(.t3-on) .sea{display:none}
 
 /* ---------- motion: everything still when the device asks for less motion ---------- */
@@ -124,9 +108,7 @@ svg.ic{width:1em;height:1em;flex:none;stroke:currentColor;fill:none;stroke-width
    THE STREAM (/live) · a fixed 1920×1080 stage, always dark
    ===================================================================== */
 body.is-live{background:#000;overflow:hidden;height:100vh}
-.stage{width:1920px;height:1080px;position:absolute;left:50%;top:50%;transform-origin:center;overflow:hidden;display:grid;grid-template-rows:96px 1fr var(--bn,0px) var(--tk,72px);grid-template-areas:"head" "main" "r3" "r4";
-  background:radial-gradient(900px 600px at 50% 55%,color-mix(in srgb,var(--heat) 13%,transparent),transparent 70%),radial-gradient(1200px 500px at 85% -10%,rgba(91,208,119,.10),transparent 70%),var(--bg);
-  transition-property:background,grid-template-rows;transition-duration:1.5s,.6s}
+.stage{width:1920px;height:1080px;position:absolute;left:50%;top:50%;transform-origin:center;overflow:hidden;display:grid;grid-template-rows:96px 1fr var(--bn,0px) var(--tk,72px);grid-template-areas:"head" "main" "r3" "r4";background:radial-gradient(900px 600px at 50% 55%,color-mix(in srgb,var(--heat) 13%,transparent),transparent 70%),radial-gradient(1200px 500px at 85% -10%,rgba(91,208,119,.10),transparent 70%),var(--bg);transition-property:background,grid-template-rows;transition-duration:1.5s,.6s}
 .stage::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 160px rgba(0,0,0,.35);transition-property:box-shadow;transition-duration:1.5s;transition-timing-function:var(--ease)}
 .off{opacity:0 !important;transform:translateY(8px);pointer-events:none}
 .stage .pn,.stage .ticker,.stage .live-pill,.stage #clock,.stage #logo{transition-property:opacity,transform;transition-duration:.25s;transition-timing-function:var(--ease)}
@@ -146,18 +128,14 @@ body.is-live{background:#000;overflow:hidden;height:100vh}
 .stage .breaking.off{opacity:1 !important;transform:translateY(100%)}
 .stage .breaking{transition-property:transform;transition-duration:var(--d-panel);transition-timing-function:var(--ease-out)}
 
-.st-main{display:grid;grid-template-columns:var(--lw,460px) minmax(0,1fr) var(--rw,460px);gap:0;padding:32px 44px;min-height:0;transition:grid-template-columns .6s var(--ease-in-out)}
 /* the map fills the whole middle of the stage, behind the side columns: no box, no hard edges (it fades out
    at the top and bottom). The 3D view frames the province in the open space between the columns. */
-.st-main{position:relative}
+.st-main{display:grid;grid-template-columns:var(--lw,460px) minmax(0,1fr) var(--rw,460px);gap:0;padding:32px 44px;min-height:0;transition:grid-template-columns .6s var(--ease-in-out);position:relative}
 .st-main > .col{grid-row:1;grid-column:1;position:relative;z-index:1}
 .st-main > .ann-col{grid-column:3}
-.st-main > .map-panel{position:absolute;inset:0;margin:0;z-index:0;border:0;border-radius:0;background:none;box-shadow:none;
-  -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 56px,#000 calc(100% - 56px),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 56px,#000 calc(100% - 56px),transparent 100%)}
+.st-main > .map-panel{position:absolute;inset:0;margin:0;z-index:0;border:0;border-radius:0;background:none;box-shadow:none;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 56px,#000 calc(100% - 56px),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 56px,#000 calc(100% - 56px),transparent 100%)}
 .st-main > .map-panel::before,.st-main > .map-panel::after{display:none}
-.st-main > .map-panel .lb{top:54px;left:calc(72px + var(--lw,460px) + var(--gl,32px));transition:left .6s var(--ease-in-out)}
-.st-main > .map-panel .legend{bottom:52px;left:calc(72px + var(--lw,460px) + var(--gl,32px));transition:left .6s var(--ease-in-out)}
-.st-main > .map-panel .attrib{top:56px;bottom:auto;right:calc(72px + var(--rw,460px) + var(--gr,32px));max-width:none;font-size:12px}
+
 .st-main > .map-panel .attrib:empty{display:none}
 .st-main > .col{overflow:hidden;min-width:0}
 .st-main > .col > .off{display:none}
@@ -187,7 +165,7 @@ body.is-live{background:#000;overflow:hidden;height:100vh}
 .legend .lg-out{position:absolute;animation:lgOut .3s ease-in forwards;pointer-events:none}
 @keyframes lgOut{to{opacity:0;transform:translateY(8px) scale(.92)}}
 /* map markers: pop in with a ripple, flip to a new type, shrink away */
-.t3-ann{position:relative}
+.t3-ann{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--decide);color:#fff;border:2px solid var(--bg);position:relative}
 .t3-ann.pop{animation:annPop .7s cubic-bezier(.34,1.56,.64,1) both}
 .t3-ann.pop::after{content:"";position:absolute;inset:-2px;border-radius:50%;background:inherit;z-index:-1;animation:annRing 1.5s ease-out .15s 2 both}
 @keyframes annPop{0%{transform:scale(0);opacity:0}60%{opacity:1}}
@@ -200,28 +178,24 @@ body.is-live{background:#000;overflow:hidden;height:100vh}
 .lg-ann{width:18px;height:12px;border-radius:3px;background:var(--decide)}
 .map-panel .attrib{z-index:2}
 /* extreme heat: slow warm bands rising over the map (turned off with Reduce motion) */
-.haze{position:absolute;inset:0;pointer-events:none;opacity:0;mix-blend-mode:screen;transition-property:opacity;transition-duration:1.5s;
-  overflow:hidden}
+.haze{position:absolute;inset:0;pointer-events:none;opacity:0;mix-blend-mode:screen;transition-property:opacity;transition-duration:1.5s;overflow:hidden}
 .haze::before{content:"";position:absolute;left:0;right:0;top:0;height:calc(100% + 340px);background:radial-gradient(60% 18% at 50% 50%,color-mix(in srgb,var(--heat) 14%,transparent),transparent 70%);background-size:100% 340px}
 .scene-extreme-heat .haze{opacity:.55}
 .scene-extreme-heat .haze::before{animation:haze 9s linear infinite;will-change:transform}
 @keyframes haze{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,-340px,0)}}
 
 .stage .card{padding:22px 24px}
-.stage .card .tag{font-size:15px;margin-top:14px}
+
 .stage .card .tag .ic{width:16px;height:16px}
-.stage .card h3{font-size:30px;font-weight:800;line-height:1.15;margin-top:12px;letter-spacing:-.01em}
-.stage .card .rows{margin-top:14px;display:flex;flex-direction:column;gap:8px;font-size:20px;color:var(--ink-2);line-height:1.35}
-.stage .card .rows span{gap:10px}
-.stage .card .rows .ic{display:inline-block;margin-right:10px}
-.stage .card .rows .ic{width:18px;height:18px;position:relative;top:3px;color:var(--decide-ink)}
+
+.stage .card .rows .ic{display:inline-block;margin-right:10px;width:18px;height:18px;position:relative;top:3px;color:var(--decide-ink)}
 .stage .card.ok .rows .ic{color:var(--ok)}
 .stage .card .rows b{color:var(--ink);font-weight:700}
 .mini{font-style:normal;background:var(--heat);color:var(--heat-ink);padding:2px 8px;border-radius:6px;font-weight:800}
-.stage .card .who{margin-top:16px;padding-top:14px;border-top:1px solid rgba(55,138,221,.35);font-size:17px;color:var(--decide-ink)}
+
 .stage .card.ok .who{border-top-color:rgba(91,208,119,.35);color:var(--ink-2)}
 .ann-col{overflow:hidden}
-.stage .card .rows span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.stage .card .rows span{gap:10px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ann-col .pages{font-size:16px;font-weight:600;color:var(--muted);text-align:right}
 .ann-col.off{display:flex}
 
@@ -240,15 +214,15 @@ body.is-admin{min-height:100vh;font-size:16px;line-height:1.5}
 .pnl-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:14px 20px;border-bottom:1px solid var(--line)}
 .pnl-head .brand img{width:40px;height:40px;border-radius:50%;box-shadow:0 0 0 2px rgba(233,242,236,.9)}
 .pnl-head .brand b{font-size:20px}.pnl-head .brand small{font-size:12px}
-.pnl-links{display:flex;gap:16px;flex-wrap:wrap;align-items:center;font-size:14px}
+
 .pnl-links a{color:var(--mint);font-weight:600}
 .who-email{color:var(--muted)}
-.tabs{display:flex;gap:4px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+
 .tabs a{flex:none;min-height:44px;display:flex;align-items:center;padding:0 16px;border-radius:10px;color:var(--ink-2);font-weight:700;text-decoration:none;transition-property:background-color,color;transition-duration:.15s}
 .tabs a:hover{background:rgba(91,208,119,.08)}
-.tabs a[aria-current="page"]{background:var(--land);color:var(--ink);box-shadow:inset 0 -2px 0 var(--mint)}
+
 /* Control panel areas are named "pnl-…", never "ad-…": ad blockers hide anything called ad-top or ad-main, which blanked the panel in Chrome. */
-.pnl-main{max-width:880px;margin:0;padding:24px 28px 80px;display:flex;flex-direction:column;gap:20px}
+
 /* wide screens use the whole width: On air keeps the stream preview on the left (it stays in view while you scroll)
    with the switches beside it; Heat index and People sit side by side */
 @media (min-width: 1280px){
@@ -259,10 +233,9 @@ body.is-admin{min-height:100vh;font-size:16px;line-height:1.5}
   .pnl-main.v-fuel{max-width:1500px;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(380px,1fr);align-items:start}
   .pnl-main.v-fuel #pg > :first-child{grid-row:1 / span 3}
 }
-.pnl-main .pn{padding:20px}
-.pnl-main .lb{margin-bottom:14px}
+
 .pnl-main .sub-lb{margin-top:20px}
-.field{display:flex;flex-direction:column;gap:6px;margin-bottom:16px}
+
 .field > label{font-weight:700;font-size:15px}
 .hint{margin:0;font-size:13px;color:var(--muted)}
 .err{margin:0;font-size:14px;font-weight:700;color:#FFB4A8}
@@ -275,7 +248,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,.btn:focus-visib
 .btn{font:inherit;font-weight:700;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--panel-solid);color:var(--ink);cursor:pointer;transition-property:transform,background-color;transition-duration:.12s;transition-timing-function:var(--ease)}
 .btn:active{transform:scale(.96)}
 .btn.primary{background:var(--brand);border-color:var(--brand);color:#04140A}
-.btn.danger{color:#FFB4A8}
+
 .btn:disabled{opacity:.5;cursor:default}
 .btns,.bar{display:flex;gap:10px;flex-wrap:wrap}
 .seg{display:flex;flex-wrap:wrap;gap:8px}
@@ -285,7 +258,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,.btn:focus-visib
 .seg input:checked + span,.checks input:checked + span{background:var(--land);border-color:var(--mint);color:var(--ink)}
 .checks{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .switch{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;font-weight:600}
-.switches{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:4px 16px;margin-bottom:12px}
+
 .knob{position:relative;flex:none;width:46px;height:26px;border-radius:13px;background:var(--other);transition-property:background-color;transition-duration:.15s}
 .knob::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--ink);transition-property:transform;transition-duration:.15s;transition-timing-function:var(--ease)}
 .switch input:checked + .knob{background:var(--brand)}
@@ -302,11 +275,11 @@ fieldset.class-only legend{color:var(--decide-ink);font-weight:700;padding:0 6px
 .ann-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .ann-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .ann-list li > div:first-child{min-width:0}
-.ann-list b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
 .ann-list .btns{display:flex;gap:6px;flex-wrap:nowrap}.ann-list .btns .btn{min-height:40px;padding:0 14px}.ann-list .btns .danger{margin-left:6px}
 @media (max-width:720px){.ann-list li{grid-template-columns:minmax(0,1fr)}.ann-list .btns{flex-wrap:wrap}}
 .ann-list li:first-child{border-top:0}
-.ann-list b{display:block}.ann-list span{font-size:14px;color:var(--ink-2)}
+.ann-list b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}.ann-list span{font-size:14px;color:var(--ink-2)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:16px;align-items:center;background:var(--panel-solid);border:1px solid var(--line);border-radius:12px;padding:12px 18px;box-shadow:0 12px 30px rgba(0,0,0,.5);z-index:20;max-width:calc(100% - 32px)}
 .toast button{font:inherit;font-weight:800;color:var(--mint);background:none;border:0;min-height:44px;cursor:pointer}
 
@@ -314,13 +287,7 @@ fieldset.class-only legend{color:var(--decide-ink);font-weight:700;padding:0 6px
    PUBLIC SITE (/) · light by default (easier to read outdoors), dark follows the phone
    ===================================================================== */
 body.is-public{min-height:100vh;font-size:16px;line-height:1.55}
-body.is-public[data-theme="light"]{
-  --bg:#F3F7F4; --panel:#FFFFFF; --panel-solid:#FFFFFF; --line:rgba(15,107,46,.22); --node:#16803A;
-  --ink:#0E1E14; --ink-2:#34463B; --muted:#56665C; --mint:#0F6B2E; --brand:#16803A;
-  --land:#BFE3CB; --land-spot:#94D2A9; --other:#E1E4E0; --sea-grid:rgba(15,107,46,.08); --map-ink:#0E1E14; --map-halo:rgba(255,255,255,.92);
-  --decide-soft:rgba(55,138,221,.10); --decide-ink:#0C447C; --ok:#27500A; --ok-soft:rgba(91,208,119,.16);
-  color-scheme:light;
-}
+body.is-public[data-theme="light"]{--bg:#F3F7F4;--panel:#FFFFFF;--panel-solid:#FFFFFF;--line:rgba(15,107,46,.22);--node:#16803A;--ink:#0E1E14;--ink-2:#34463B;--muted:#56665C;--mint:#0F6B2E;--brand:#16803A;--land:#BFE3CB;--land-spot:#94D2A9;--other:#E1E4E0;--sea-grid:rgba(15,107,46,.08);--map-ink:#0E1E14;--map-halo:rgba(255,255,255,.92);--decide-soft:rgba(55,138,221,.10);--decide-ink:#0C447C;--ok:#27500A;--ok-soft:rgba(91,208,119,.16);color-scheme:light}
 .is-public .pn{box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 20px 40px rgba(0,0,0,.35)}
 .is-public .pn::before,.is-public .pn::after{background:var(--bg)}
 .skip{position:absolute;left:-9999px}.skip:focus{left:16px;top:8px;z-index:30;background:var(--panel-solid);padding:10px 14px;border-radius:10px}
@@ -350,14 +317,14 @@ body.is-public[data-theme="light"]{
 .lp-btns label.btn{display:inline-flex;align-items:center;cursor:pointer}
 .tick-now{display:flex;flex-direction:column;gap:6px;margin:4px 0 16px;padding:12px;border-radius:10px;background:rgba(0,0,0,.2);border:1px solid var(--line)}
 .tick-now .tl{font-size:14px;font-weight:600}
-.kind-list{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+
 .kind-row{display:grid;grid-template-columns:40px minmax(0,1fr) 52px 130px auto auto;gap:8px;align-items:center}
-.kind-row input[type=color]{width:52px;height:44px;padding:4px;border-radius:10px}
+
 .k-acts{display:flex;gap:6px;justify-content:flex-end}
-.kind-row,.kind-row.add{grid-template-columns:40px minmax(0,1fr) 52px 130px auto}
+
 .kind-row.dirty .k-save{background:var(--mint);color:#04140A;border-color:transparent}
 .kind-gone{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}.kind-gone .chip b{margin-left:8px;color:var(--mint);font-weight:700}.kind-gone .chip .ic{width:16px;height:16px;margin-right:6px}
-.kind-row.add{padding-top:12px;border-top:1px solid var(--line)}
+
 .kchip{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:10px;color:#fff;background:#4A5D6B;flex:none}.kchip .ic{width:20px;height:20px}
 .chip.own{box-shadow:inset 0 0 0 1px var(--mint)}
 .tpl-save{margin-left:auto}
@@ -370,11 +337,10 @@ input.auto-filled{box-shadow:inset 0 0 0 1px rgba(91,208,119,.6)}
 @keyframes tileIn{from{opacity:.6;transform:scale(.96)}}
 .v-onair #pg > .pn.is-focus{grid-column:auto}   /* On air keeps its two columns (the preview stays beside it) */
 /* the announcement editor opens with a zoom from the button that opened it */
-.ann-edit{animation:editorIn .42s cubic-bezier(.22,1,.36,1);transform-origin:var(--zx,50%) var(--zy,0)}
+
 @keyframes editorIn{from{opacity:0;transform:scale(.92)}}
 /* collapsible menu */
-.shell{transition:grid-template-columns .38s cubic-bezier(.22,1,.36,1)}
-.side-brand{position:relative}
+
 .side-toggle{margin-left:auto;display:grid;place-items:center;width:32px;height:32px;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--ink-2);cursor:pointer;flex:none;transition:transform .38s cubic-bezier(.22,1,.36,1),background-color .15s}
 .side-toggle:hover{background:rgba(255,255,255,.07);color:var(--ink)}.side-toggle .ic{width:18px;height:18px}
 .side .sl,.sb-text{transition:opacity .2s var(--ease-out);white-space:nowrap}
@@ -389,8 +355,7 @@ input.auto-filled{box-shadow:inset 0 0 0 1px rgba(91,208,119,.6)}
 }
 @media (max-width:899px){.side-toggle{display:none}}
 /* welcome after signing in */
-.wel{position:fixed;inset:0;z-index:120;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;color:#fff;
-  background:radial-gradient(900px 500px at 50% 45%,rgba(47,163,78,.22),transparent 70%),rgba(4,12,8,.94);animation:welIn .5s cubic-bezier(.22,1,.36,1)}
+.wel{position:fixed;inset:0;z-index:120;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;color:#fff;background:radial-gradient(900px 500px at 50% 45%,rgba(47,163,78,.22),transparent 70%),rgba(4,12,8,.94);animation:welIn .5s cubic-bezier(.22,1,.36,1)}
 .wel.out{opacity:0;transform:scale(1.02);transition:opacity .55s var(--ease-out),transform .55s var(--ease-out)}
 .wel .wel-av{width:112px;height:112px;font-size:40px;border-radius:28px;animation:welPop .7s cubic-bezier(.34,1.56,.64,1)}
 .wel small{margin-top:12px;font-size:18px;color:var(--ink-2);animation:welUp .6s .12s cubic-bezier(.22,1,.36,1) both}
@@ -432,18 +397,18 @@ input.auto-filled{box-shadow:inset 0 0 0 1px rgba(91,208,119,.6)}
 .is-public .src{margin:10px 0 0;font-size:14px;color:var(--ink-2)}
 .tips{margin:14px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
 .next-line{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:15px}
-.pub-map{padding:0;width:100%;aspect-ratio:1000/760}
+.pub-map{view-transition-name:pub-map;padding:0;width:100%;aspect-ratio:1000/760}
 .pub-map .lb{position:absolute;top:14px;left:18px;z-index:2;margin:0}
 .pub-map .map-svg .tl{font-size:22px}
 .prov-notice{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:12px;background:var(--decide-solid);color:#fff;text-decoration:none;line-height:1.4}
 .prov-notice .ic{width:22px;height:22px;flex:none;margin-top:1px}
 .town-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
-.town-list a{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:52px;padding:0 14px;border-radius:10px;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:700;transition-property:background-color,transform;transition-duration:.12s;transition-timing-function:var(--ease)}
+
 .town-list a:hover{background:var(--ok-soft)}
 .town-list a:active{transform:scale(.96)}
 .town-list .count{font-size:13px;font-weight:800;color:#fff;background:var(--decide-solid);padding:3px 10px;border-radius:999px;white-space:nowrap}
 /* name on top, its announcement icons and count underneath, so long names never collide with the badge */
-.town-list a{flex-direction:column;justify-content:center;align-items:flex-start;gap:6px;padding:10px 14px;min-height:64px}
+.town-list a{display:flex;border-radius:10px;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:700;transition-property:background-color,transform;transition-duration:.12s;transition-timing-function:var(--ease);flex-direction:column;justify-content:center;align-items:flex-start;gap:6px;padding:10px 14px;min-height:64px}
 .town-list a > span + span{display:inline-flex;align-items:center;gap:2px}
 .town-list .none{font-size:13px;font-weight:500;color:var(--muted)}
 .back{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--mint);font-weight:700;text-decoration:none}
@@ -486,18 +451,18 @@ body.is-admin,body.is-public{background-color:var(--bg);background-image:radial-
 @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 .enter > *{animation:rise var(--d-panel) var(--ease-out) both;animation-delay:calc(var(--i,0) * 80ms)}
 /* the stream's cards rise in whenever the column turns */
-.ann-col .card{animation:rise var(--d-panel) var(--ease-out) both}
+
 .ann-col .card:nth-child(2){animation-delay:80ms}
 
 /* page and tab changes cross-fade with a small rise (browsers with View Transitions) */
-::view-transition-old(root){animation:vt-out calc(var(--d-base) * .65) var(--ease-out) both}
-::view-transition-new(root){animation:vt-in var(--d-base) var(--ease-out) both}
+::view-transition-old(root){animation-duration:.18s;animation:vt-out calc(var(--d-base) * .65) var(--ease-out) both}
+::view-transition-new(root){animation-duration:.3s;animation:vt-in var(--d-base) var(--ease-out) both}
 @keyframes vt-out{to{opacity:0;transform:translateY(-6px)}}
 @keyframes vt-in{from{opacity:0;transform:translateY(12px)}}
 
 /* the tab underline slides to the chosen tab */
-.tabs{position:sticky}
-.tabs a[aria-current="page"]{box-shadow:none}
+
+.tabs a[aria-current="page"]{background:var(--land);color:var(--ink);box-shadow:none}
 .tab-ind{position:absolute;left:0;bottom:4px;height:2px;width:100px;background:var(--mint);border-radius:2px;transform-origin:0 0;transition-property:transform;transition-duration:var(--d-base);transition-timing-function:var(--ease-out);pointer-events:none}
 
 /* buttons and chips: quick, tactile */
@@ -525,7 +490,7 @@ body.is-admin,body.is-public{background-color:var(--bg);background-image:radial-
 .chip:hover{background:rgba(91,208,119,.14);border-color:var(--mint)}
 .linkish{font:inherit;font-weight:700;color:var(--mint);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer;min-height:44px}
 .restored{margin:0 0 12px;color:var(--ink-2)}
-.ann-edit{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
+.ann-edit{animation:editorIn .42s cubic-bezier(.22,1,.36,1);transform-origin:var(--zx,50%) var(--zy,0);display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
 @media (min-width: 1100px){ .pnl-main:has(.ann-edit){max-width:1240px} .ann-edit{grid-template-columns:minmax(0,1fr) 420px} .preview-card{position:sticky;top:76px} }
 .preview-card .lb{margin-bottom:12px}
 .is-preview .card{animation:none}
@@ -542,7 +507,7 @@ body.is-admin,body.is-public{background-color:var(--bg);background-image:radial-
 .stepper{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:8px}
 .btn.step{font-size:20px;min-height:64px}
 .big-input{font-size:40px;font-weight:800;text-align:center;min-height:64px;letter-spacing:-.02em}
-.value-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;min-height:36px}
+
 .savebar{position:sticky;bottom:0;z-index:4;margin:8px -20px -20px;padding:14px 20px;background:linear-gradient(transparent,var(--panel-solid) 30%);border-radius:0 0 var(--radius) var(--radius)}
 
 /* ---------- the 3D camera ---------- */
@@ -550,7 +515,7 @@ body.is-admin,body.is-public{background-color:var(--bg);background-image:radial-
 .tilt,.plane{position:absolute;inset:0;transform-style:preserve-3d}
 .tilt{transform-origin:50% 60%;transition-property:transform;transition-duration:var(--d-camera);transition-timing-function:var(--ease-in-out)}
 .plane{transform-origin:0 0;transition-property:transform;transition-duration:var(--d-camera);transition-timing-function:var(--ease-in-out)}
-.map-svg .town{transition-property:fill,opacity}
+.map-svg .town{fill:var(--land);stroke:rgba(233,242,236,.8);stroke-width:1.6;stroke-linejoin:round;transition-duration:.2s;transition-timing-function:var(--ease);transition-property:fill,opacity}
 .zoomed .map-svg .town:not(.spot),.zoomed .map-svg .mk{opacity:.35}
 .zoomed .map-svg .mk:has(.tl-hot){opacity:1}
 .map-svg .lift .wall{fill:#0B2A1A;stroke:rgba(91,208,119,.35);stroke-width:1}
@@ -573,28 +538,22 @@ html.scene-night body.is-public{background-color:#030806}
 /* ---------- the animated gradient behind everything ----------
    Two large soft blobs in PIO greens and teal drift slowly (about 40 s a loop). Transform only, so it is cheap;
    never the heat colors, so color still only means heat. Still with Reduce motion (global rule above). */
-.aurora{position:fixed;inset:-20%;z-index:0;pointer-events:none;opacity:.9;
-  background:radial-gradient(38% 42% at 30% 35%,rgba(47,163,78,.22),transparent 70%),radial-gradient(34% 40% at 72% 62%,rgba(29,158,140,.16),transparent 70%),radial-gradient(30% 34% at 55% 20%,rgba(55,138,221,.08),transparent 70%);
-  animation:drift 40s var(--ease-in-out) infinite alternate;will-change:transform}
+.aurora{position:fixed;inset:-20%;z-index:0;pointer-events:none;opacity:.9;background:radial-gradient(38% 42% at 30% 35%,rgba(47,163,78,.22),transparent 70%),radial-gradient(34% 40% at 72% 62%,rgba(29,158,140,.16),transparent 70%),radial-gradient(30% 34% at 55% 20%,rgba(55,138,221,.08),transparent 70%);animation:drift 40s var(--ease-in-out) infinite alternate;will-change:transform}
 @keyframes drift{0%{transform:translate3d(-4%,-2%,0) rotate(0deg) scale(1)}50%{transform:translate3d(3%,2%,0) rotate(8deg) scale(1.08)}100%{transform:translate3d(-2%,4%,0) rotate(-6deg) scale(1.02)}}
 /* the stream: a moving green gradient behind everything (PIO greens only), a slow drift plus a soft light sweep */
-.stage .aurora{position:absolute;inset:-25%;opacity:1;
-  background:radial-gradient(40% 50% at 25% 30%,rgba(47,163,78,.36),transparent 70%),radial-gradient(36% 46% at 78% 70%,rgba(24,140,98,.30),transparent 70%),radial-gradient(30% 40% at 60% 15%,rgba(91,208,119,.16),transparent 70%);
-  animation:drift 26s var(--ease-in-out) infinite alternate}
+.stage .aurora{position:absolute;inset:-25%;opacity:1;background:radial-gradient(40% 50% at 25% 30%,rgba(47,163,78,.36),transparent 70%),radial-gradient(36% 46% at 78% 70%,rgba(24,140,98,.30),transparent 70%),radial-gradient(30% 40% at 60% 15%,rgba(91,208,119,.16),transparent 70%);animation:drift 26s var(--ease-in-out) infinite alternate}
 .stage .aurora::after{content:"";position:absolute;top:0;bottom:0;left:-100%;width:300%;background:linear-gradient(115deg,transparent 40%,rgba(91,208,119,.09) 46%,rgba(47,163,78,.15) 50%,rgba(91,208,119,.09) 54%,transparent 60%);animation:sweep 22s linear infinite;will-change:transform}
 @keyframes sweep{from{transform:translate3d(-35%,0,0)}to{transform:translate3d(35%,0,0)}}
 .stage > :not(.aurora):not(.scene-tint):not(.breaking){position:relative;z-index:1}
 /* header, map area, then the banner and ticker rows (banner above by default; "below" swaps them) */
 .stage > .st-head{grid-area:head}.stage > .st-main{grid-area:main}
-.stage > .breaking{grid-area:r3;position:relative;z-index:3;height:auto;min-height:0;overflow:hidden}
+
 .stage > .ticker{grid-area:r4}
 .stage.bn-below > .breaking{grid-area:r4}.stage.bn-below > .ticker{grid-area:r3}
 .stage > .breaking.off{transform:none !important;opacity:0 !important}
-.stage > .breaking{transition-property:opacity;transition-duration:.45s}
+.stage > .breaking{grid-area:r3;position:relative;z-index:3;height:auto;min-height:0;overflow:hidden;transition-property:opacity;transition-duration:.45s}
 /* the temperature in the colour of its heat level; tips with icons under it */
-.stage .heat-card .big{color:var(--heat-text,var(--heat));text-shadow:0 0 34px color-mix(in srgb,var(--heat) 55%,transparent),0 0 2px rgba(0,0,0,.5),0 3px 0 rgba(0,0,0,.35)}
-.stage .heat-card .big.stale{opacity:.88}
-.stage .heat-card .big small{color:inherit;opacity:.75}
+
 .heat-card .nextline{margin:10px 0 0;font-size:17px;color:var(--ink-2)}.heat-card .nextline b{color:var(--ink)}
 .tips-card .tips-ic{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}
 .tips-ic li{display:flex;align-items:center;gap:14px;font-size:19px;font-weight:600;line-height:1.3}
@@ -609,7 +568,7 @@ html.scene-night body.is-public{background-color:#030806}
 .ann-col .card.stay.is-new,.ann-col .card.stay.is-updated{animation:freshGlow 2.4s var(--ease-out) 2}
 @keyframes freshGlow{0%,100%{box-shadow:0 20px 40px rgba(0,0,0,.35)}40%{box-shadow:0 0 0 3px #fff,0 0 40px rgba(255,255,255,.35)}}
 body.is-admin > :not(.aurora):not(.liveview):not(.toast):not(.tabs):not(.signin):not(.ask-back):not(.wel),body.is-public > :not(.aurora):not(.scene-tint){position:relative;z-index:1}
-.tabs{z-index:5}
+.tabs{display:flex;gap:4px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line);top:0;background:var(--bg);position:sticky;z-index:5}
 html.scene-night .aurora,.stage.scene-night .aurora{opacity:.5}
 /* announcement type icons */
 .lb .ic{width:1.05em;height:1.05em;margin-right:6px;vertical-align:-.15em}
@@ -637,9 +596,9 @@ body.is-admin > .scene-tint,body.is-public > .scene-tint{z-index:0}
 /* =====================================================================
    PHASE 1.6 · control panel shell (sidebar like Overwatch), sign-in, people
    ===================================================================== */
-.shell{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh;position:relative;z-index:1}
+.shell{transition:grid-template-columns .38s cubic-bezier(.22,1,.36,1);display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh;position:relative;z-index:1}
 .side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px;padding:18px 12px;border-right:1px solid var(--line);background:linear-gradient(185deg,rgba(11,50,33,.92),rgba(8,38,26,.92));overflow:visible}
-.side-brand{display:flex;align-items:center;gap:12px;padding:4px 8px 18px}
+.side-brand{position:relative;display:flex;align-items:center;gap:12px;padding:4px 8px 18px}
 .side-brand img{width:40px;height:40px;border-radius:50%;box-shadow:0 0 0 2px rgba(233,242,236,.9)}
 .side-brand small{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2);font-weight:700}
 .side-brand b{display:block;font-size:18px}
@@ -651,10 +610,10 @@ body.is-admin > .scene-tint,body.is-public > .scene-tint{z-index:0}
 .me{display:flex;align-items:center;gap:10px;font-weight:700}
 .btn.ghost{background:transparent;border-color:var(--line);color:var(--ink-2)}
 .main-col{min-width:0}
-.pnl-top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 28px;border-bottom:1px solid var(--line);background:#08170F;position:sticky;top:0;z-index:4}
+
 .pnl-top h1{font-size:24px;font-weight:800;letter-spacing:-.01em}
-.avatar{width:36px;height:36px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;color:#fff;background:var(--c,#2FA34E);box-shadow:inset 0 0 0 2px rgba(255,255,255,.18);position:relative}
-.avatar{overflow:hidden}.avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+
+.avatar{width:36px;height:36px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;color:#fff;background:var(--c,#2FA34E);box-shadow:inset 0 0 0 2px rgba(255,255,255,.18);position:relative;overflow:hidden}.avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
 .people .btns{flex-wrap:wrap}
 .avatar.big{width:96px;height:96px;font-size:34px}
 @media (max-width: 899px){
@@ -713,7 +672,7 @@ html.vt-pf.vt-back::view-transition-old(root){animation-name:pfxOutB}
 html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 @keyframes pfxOut{to{opacity:0;transform:scale(.97)}}@keyframes pfxIn{from{opacity:0;transform:scale(1.03)}}
 @keyframes pfxOutB{to{opacity:0;transform:scale(1.03)}}@keyframes pfxInB{from{opacity:0;transform:scale(.97)}}
-@media (max-width:640px){.pfx-row{gap:18px 14px}.pfx-tile{width:calc((100% - 28px) / 3);max-width:120px}.pfx-h{font-size:28px}.pfx-box{width:42px;height:52px}.pfx-boxes{gap:7px}}
+@media (max-width:640px){.pfx-row{width:100%;gap:18px 14px}.pfx-tile{width:calc((100% - 28px) / 3);max-width:120px}.pfx-av{font-size:clamp(28px,9vw,40px)}.pfx-h{font-size:28px}.pfx-box{width:42px;height:52px}.pfx-boxes{gap:7px}}
 @media (prefers-reduced-motion:reduce){.pfx-intro .pfx-h,.pfx-intro .pfx-tile,.pfx-box.on::after,.pfx-busy .pfx-me{animation:none}}
 .signin-card{width:min(380px,100%);display:flex;flex-direction:column;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:28px;text-align:left;animation:rise var(--d-panel) var(--ease-out) both}
 .signin-card img{border-radius:50%;align-self:center}
@@ -727,7 +686,7 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 
 /* ---------- stream: type bars, readable pages, smooth changes ---------- */
 /* water and power have their own colours (never yellow, orange or red: those mean heat). Everything else stays blue. */
-:root{--k-water:#0A7E9E;--k-water-ink:#7FD8F0;--k-power:#6A45BF;--k-power-ink:#C4B0FF}
+:root{--bg:#06120C;--panel:rgba(16,34,25,.78);--panel-solid:#10221A;--line:rgba(91,208,119,.26);--node:#5BD077;--ink:#E9F2EC;--ink-2:#C3D3C9;--muted:#8FA699;--brand:#2FA34E;--mint:#5BD077;--land:#123A26;--land-spot:#1B5634;--other:#2A302C;--sea-grid:rgba(91,208,119,.07);--map-ink:#E9F2EC;--map-halo:rgba(6,18,12,.9);--h1:#FFEE00;--h2:#FFAA00;--h3:#FF5A00;--h4:#CC0001;--heat:#8FA699;--heat-ink:#06120C;--decide:#378ADD;--decide-solid:#185FA5;--decide-soft:rgba(55,138,221,.14);--decide-ink:#B5D4F4;--ok:#5BD077;--ok-soft:rgba(91,208,119,.14);--radius:16px;--radius-in:12px;--font:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;--ease:cubic-bezier(.2,0,0,1);--ease-out:cubic-bezier(.22,1,.36,1);--ease-in-out:cubic-bezier(.65,0,.35,1);--d-fast:150ms;--d-base:250ms;--d-panel:450ms;--d-camera:700ms;--d-scene:1.5s;color-scheme:dark;--k-water:#0A7E9E;--k-water-ink:#7FD8F0;--k-power:#6A45BF;--k-power-ink:#C4B0FF}
 .kind-bar.k-water,.t3-ann.k-water,.lg-ann.k-water{background:var(--k-water)}
 .kind-bar.k-power,.t3-ann.k-power,.lg-ann.k-power{background:var(--k-power)}
 /* fuel price board (takes turns with the announcement cards on the stream) */
@@ -749,7 +708,7 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 .kind-bar{display:flex;align-items:center;gap:10px;margin:-22px -24px 0;padding:12px 24px;border-radius:var(--radius) var(--radius) 0 0;background:var(--decide-solid);color:#fff;font-weight:800;letter-spacing:.06em}
 .kind-bar .ic{width:1.15em;height:1.15em;flex:none}
 .card.ok .kind-bar{background:#2E6B23}
-.stage .kind-bar{font-size:24px}
+
 .is-public .kind-bar,.is-admin .kind-bar{font-size:15px;margin:-20px -20px 0;padding:10px 20px}
 .is-preview .kind-bar{margin:-22px -24px 0}
 .ann-town{display:flex;align-items:center;gap:10px;font-size:26px;font-weight:800;color:var(--ink);animation:rise var(--d-panel) var(--ease-out) both}
@@ -795,16 +754,16 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
   .pn{box-shadow:none}
 }
 /* the menu folding: the page beside it is laid out once per frame, kept to itself */
-.pnl-main{contain:layout style}
+
 /* ---------- the stream's spacing: steps of 8 px ----------
    The frame is 44 px from the screen edges. Everything lines up on two lines: the top of the side columns
    (the map's title and the satellite credit sit level with the cards' titles) and their bottom (the map key
    and the announcement count sit level with the cards' last line). Cards are 24 px inside and 24 px apart. */
 .stage .col{gap:24px}
 .stage .pn,.stage .card{padding:24px}
-.stage .kind-bar{margin:-24px -24px 0;padding:14px 24px}
+.stage .kind-bar{font-size:24px;margin:-24px -24px 0;padding:14px 24px}
 /* heat index: label, number, level, scale, then the small print in one group */
-.stage .heat-card .big{margin-top:12px}
+
 .stage .heat-card .lvl{margin-top:24px}
 .stage .heat-card .scale{margin-top:24px}
 .stage .heat-card .scale-l{margin-top:8px}
@@ -816,14 +775,14 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 .stage .tips-card .lb{margin-bottom:16px}
 .stage .tips-ic{gap:16px}
 /* announcement cards */
-.stage .card .tag{margin-top:16px}
-.stage .card h3{margin-top:8px}
-.stage .card .rows{margin-top:16px;gap:8px}
-.stage .card .who{margin-top:16px;padding-top:16px}
+.stage .card .tag{font-size:15px;margin-top:16px}
+.stage .card h3{font-size:30px;font-weight:800;line-height:1.15;letter-spacing:-.01em;margin-top:8px}
+.stage .card .rows{display:flex;flex-direction:column;font-size:20px;color:var(--ink-2);line-height:1.35;margin-top:16px;gap:8px}
+.stage .card .who{border-top:1px solid rgba(55,138,221,.35);font-size:17px;color:var(--decide-ink);margin-top:16px;padding-top:16px}
 /* the map's title, credit and key on the columns' top and bottom lines (25 px = card border + padding) */
-.st-main > .map-panel .lb{top:57px}
-.st-main > .map-panel .attrib{top:59px}
-.st-main > .map-panel .legend{bottom:57px}
+.st-main > .map-panel .lb{left:calc(72px + var(--lw,460px) + var(--gl,32px));transition:left .6s var(--ease-in-out);top:57px}
+.st-main > .map-panel .attrib{bottom:auto;right:calc(72px + var(--rw,460px) + var(--gr,32px));max-width:none;font-size:12px;top:59px}
+
 /* the announcement count sits at the bottom of its column, level with the map key */
 .stage .ann-col{display:flex;flex-direction:column;gap:24px}
 .map-count{position:absolute;z-index:3;bottom:57px;right:calc(72px + var(--rw,460px) + var(--gr,32px));font-size:16px;font-weight:600;color:var(--ink-2);text-shadow:0 1px 6px var(--map-halo);transition:right .6s var(--ease-in-out),opacity .3s}
@@ -832,13 +791,13 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 /* ---------- control panel spacing: steps of 8 px ----------
    The page edge and the header share the same 32 px inset; sections are 24 px apart and 24 px inside;
    a section title has 16 px under it, a field label 8 px, fields 16 px between. Phones use 16 px. */
-.pnl-top{padding:16px 32px}
-.pnl-main{padding:24px 32px 80px;gap:24px}
+.pnl-top{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--line);background:#08170F;position:sticky;top:0;z-index:4;padding:16px 32px}
+.pnl-main{max-width:880px;margin:0;display:flex;flex-direction:column;contain:layout style;padding:24px 32px 80px;gap:24px}
 .pnl-main .pn{padding:24px}
 .pnl-main .lb{margin-bottom:16px}
-.field{gap:8px}
-.switches{gap:8px 16px;margin-bottom:16px}
-.value-row{justify-content:flex-start;gap:12px;margin-top:8px}
+.field{display:flex;flex-direction:column;margin-bottom:16px;gap:8px}
+.switches{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 16px;margin-bottom:16px}
+.value-row{display:flex;flex-wrap:wrap;align-items:center;min-height:36px;justify-content:flex-start;gap:12px;margin-top:8px}
 .pnl-main .pn > .btn.primary:last-child,.pnl-main .pn > .btns:last-child{margin-top:8px}
 .pnl-main .hint + .field,.pnl-main .hint + .switches{margin-top:12px}
 @media (max-width:899px){
@@ -861,13 +820,13 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 .ip-opt:hover,.ip-opt:focus-visible{background:rgba(255,255,255,.07);outline:none;border-color:var(--line)}
 .ip-opt[aria-selected="true"]{background:rgba(91,208,119,.16);border-color:var(--mint)}
 .ip-opt[aria-selected="true"] span{color:var(--ink)}
-.kind-row input[type=color]{width:48px}
+.kind-row input[type=color]{height:44px;padding:4px;border-radius:10px;width:48px}
 .kind-row .k-acts{display:flex;gap:8px;justify-content:flex-start}
 .kind-row .k-acts .btn{min-width:0;padding:0 12px}
 .kind-row.add > .btn{grid-column:4;justify-self:stretch}
 .kind-row.add > .btn .ic{width:18px;height:18px;margin-right:6px}
-.kind-list{gap:8px;margin-bottom:16px}
-.kind-row.add{padding-top:16px}
+.kind-list{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+.kind-row.add{border-top:1px solid var(--line);padding-top:16px}
 @media (max-width:720px){
   .kind-row,.kind-row.add{grid-template-columns:40px minmax(0,1fr) 48px}
   .kind-row select{grid-column:2 / -1}
@@ -889,16 +848,12 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
    One clean number in the level's solid colour (no gradient, blur or hard shadow), with a faint glow of the same colour,
    with tabular figures so it doesn't jump when it counts. °C sits small and quiet at the top, like a weather app.
    It is no longer dimmed while waiting for PAGASA: the "Waiting for…" line under it already says so. */
-.stage .heat-card .big{display:flex;align-items:flex-start;gap:8px;font-size:160px;font-weight:700;line-height:.78;letter-spacing:-.05em;font-variant-numeric:tabular-nums lining-nums;margin-top:24px;
-  color:var(--heat-text);text-shadow:none;
-  -webkit-text-fill-color:var(--heat-text);
-  filter:drop-shadow(0 8px 24px color-mix(in srgb,var(--heat) 28%,transparent))}
-.stage .heat-card .big small{-webkit-text-fill-color:var(--ink-2);color:var(--ink-2);opacity:1;font-size:40px;font-weight:600;letter-spacing:0;line-height:1;margin-top:6px}
+
 .stage .heat-card .big.stale{opacity:1}
 .stage .heat-card .big.none{background:none;-webkit-text-fill-color:var(--muted);filter:none}
 
 /* the map key stops short of the announcement count on the right; with many types it wraps upward */
-.st-main > .map-panel .legend{right:calc(72px + var(--rw,460px) + var(--gr,32px) + 270px);flex-wrap:wrap;row-gap:10px;column-gap:22px;align-content:flex-end}
+.st-main > .map-panel .legend{left:calc(72px + var(--lw,460px) + var(--gl,32px));transition:left .6s var(--ease-in-out);bottom:57px;right:calc(72px + var(--rw,460px) + var(--gr,32px) + 270px);flex-wrap:wrap;row-gap:10px;column-gap:22px;align-content:flex-end}
 
 /* ---------- town names on the stream map: every town keeps its name, bright and readable on any map look ----------
    Towns without an announcement get a small white dot where the marker would be, so they read as places, not stray text. */
@@ -906,16 +861,16 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 .stage .t3-label:has(.t3-ann[hidden]) .t3-dot{display:block;width:10px;height:10px}
 .stage .t3-label .t3-dot .dot{background:#F3F7F4 !important;border:2px solid rgba(6,18,12,.9)}
 /* the temperature: a condensed broadcast face with sturdy, even figures (Barlow Semi Condensed) */
-.stage .heat-card .big{font-family:'Barlow Semi Condensed',var(--font);font-weight:700;font-size:172px;letter-spacing:-.01em;line-height:.8}
-.stage .heat-card .big small{font-family:'Barlow Semi Condensed',var(--font);font-weight:600;font-size:46px;margin-top:8px}
+.stage .heat-card .big{display:flex;align-items:flex-start;gap:8px;font-variant-numeric:tabular-nums lining-nums;margin-top:24px;color:var(--heat-text);text-shadow:none;-webkit-text-fill-color:var(--heat-text);filter:drop-shadow(0 8px 24px color-mix(in srgb,var(--heat) 28%,transparent));font-family:'Barlow Semi Condensed',var(--font);font-weight:700;font-size:172px;letter-spacing:-.01em;line-height:.8}
+.stage .heat-card .big small{-webkit-text-fill-color:var(--ink-2);color:var(--ink-2);opacity:1;letter-spacing:0;line-height:1;font-family:'Barlow Semi Condensed',var(--font);font-weight:600;font-size:46px;margin-top:8px}
 
 /* all clear: the green check left on a town for 2 hours after an announcement is lifted */
 .t3-ann.k-clear,.lg-ann.k-clear{background:#2E8B47}
 /* the tour line under the map's title */
-.st-main > .map-panel .tour-now{position:absolute;z-index:3;top:91px;left:calc(72px + var(--lw,460px) + var(--gl,32px));display:flex;align-items:baseline;gap:12px;font-size:20px;color:var(--ink-2);text-shadow:0 1px 6px var(--map-halo);transition:left .6s var(--ease-in-out)}
+
 .tour-now:empty{display:none}
 .tour-now b{color:#fff;font-size:24px;font-weight:800;letter-spacing:-.01em}
-.tour-now .tn-bar{position:absolute;left:0;top:calc(100% + 8px);width:200px;height:3px;border-radius:2px;background:rgba(233,242,236,.18);overflow:hidden}
+
 .tour-now .tn-bar i{display:block;height:100%;background:var(--mint);transform-origin:0 50%;animation:tnFill linear both}
 @keyframes tnFill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 /* announcement rows: the More menu */
@@ -934,14 +889,14 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 .link-pill.live{border-color:transparent}
 .link-pill.retrying{color:#FFD27A;border-color:rgba(255,210,122,.4);background:rgba(255,210,122,.08)}.link-pill.retrying i{background:#FFD27A;animation:pfxPulse 1.1s ease-in-out infinite}
 .link-pill.offline{color:#FF8A80;border-color:rgba(255,138,128,.45);background:rgba(255,138,128,.08)}.link-pill.offline i{background:#FF8A80}
-.pnl-links{display:flex;align-items:center;gap:12px}
+.pnl-links{flex-wrap:wrap;font-size:14px;display:flex;align-items:center;gap:12px}
 @media (max-width:600px){.link-pill.live{padding:0 6px;font-size:0;gap:0}.link-pill.live i{width:10px;height:10px}}
 /* the tour line sits on a dark pill, so town names on the map behind it never run into it */
-.st-main > .map-panel .tour-now{top:88px;margin-left:-14px;padding:10px 14px 16px;border-radius:12px;background:rgba(6,18,12,.72);border:1px solid rgba(233,242,236,.12);text-shadow:none}
-.tour-now .tn-bar{left:14px;right:14px;width:auto;top:auto;bottom:7px}
+.st-main > .map-panel .tour-now{position:absolute;z-index:3;left:calc(72px + var(--lw,460px) + var(--gl,32px));display:flex;align-items:baseline;gap:12px;font-size:20px;color:var(--ink-2);transition:left .6s var(--ease-in-out);top:88px;margin-left:-14px;padding:10px 14px 16px;border-radius:12px;background:rgba(6,18,12,.72);border:1px solid rgba(233,242,236,.12);text-shadow:none}
+.tour-now .tn-bar{position:absolute;height:3px;border-radius:2px;background:rgba(233,242,236,.18);overflow:hidden;left:14px;right:14px;width:auto;top:auto;bottom:7px}
 
 /* ---------- the heat trend under the temperature ---------- */
-.stage .trend{display:flex;align-items:flex-end;gap:10px;height:96px;margin-top:20px;padding-top:8px;border-top:1px solid var(--line)}
+
 .trend .tb{flex:1;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px}
 .trend .tb i{display:block;width:100%;max-width:34px;border-radius:5px 5px 2px 2px;opacity:.55}
 .trend .tb em{font-style:normal;font-size:14px;font-weight:700;color:var(--ink-2)}
@@ -952,9 +907,9 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 .stage .sig-card{border-color:#4FA8FF;box-shadow:0 0 0 1px rgba(79,168,255,.35) inset,0 20px 40px rgba(0,0,0,.35)}
 .stage .sig-card .lb{color:#8CC8FF;margin-bottom:16px}
 .sig-row{display:flex;gap:18px;align-items:center}
-.sig-n{display:flex;flex-direction:column;align-items:center;justify-content:center;width:104px;height:104px;border-radius:18px;background:#16375A;border:2px solid #4FA8FF;flex:none}
+
 .sig-n small{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#BFE0FF}
-.sig-n b{font-family:'Barlow Semi Condensed',var(--font);font-size:64px;line-height:.9;font-weight:700;color:#fff}
+
 .sig-t{display:flex;flex-direction:column;gap:4px;min-width:0}.sig-t b{font-size:24px;font-weight:800;color:#fff}.sig-t span{font-size:16px;color:var(--ink-2);line-height:1.35}
 .stage .sig-tips{margin-top:18px}.sig-tips .ti{background:rgba(79,168,255,.16) !important;color:#8CC8FF !important}
 /* ---------- panel: storm day ---------- */
@@ -962,12 +917,12 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 .storm-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.storm-acts .btn .ic{width:18px;height:18px;margin-right:8px}
 
 /* fit: the strip never wider than the space between logo and clock; the trend compact, and put away in storm mode */
-.stage .trend{height:72px;margin-top:16px}
+
 .stage.severe .trend{display:none}
-.sig-n{width:92px;height:92px}.sig-n b{font-size:56px}
+.sig-n{display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:18px;background:#16375A;border:2px solid #4FA8FF;flex:none;width:92px;height:92px}.sig-n b{font-family:'Barlow Semi Condensed',var(--font);line-height:.9;font-weight:700;color:#fff;font-size:56px}
 /* the trend already shows tomorrow; in storm mode tomorrow's heat matters less: the Tomorrow line goes, so both cards fit */
 .stage .heat-card:has(.trend) .tmr,.stage.severe .heat-card .tmr{display:none}
-.stage .trend{height:62px;margin-top:14px}
+.stage .trend{display:flex;align-items:flex-end;gap:10px;padding-top:8px;border-top:1px solid var(--line);height:62px;margin-top:14px}
 
 /* ---------- "Right now": takes turns with the tips card under the heat index ---------- */
 .now-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
