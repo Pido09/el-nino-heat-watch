@@ -428,24 +428,57 @@ function create(el, opts){
   /* the countries of the world, painted onto the globe: land in PIO green with lighter borders, the sea dark.
      The picture is "equirectangular": x is longitude, y is latitude, which is how the sphere is wrapped. */
   let world = null;
-  function paintWorld(mat){
-    const W = LITE ? 2048 : 4096, Hh = W / 2, c = document.createElement('canvas'); c.width = W; c.height = Hh;
-    const g = c.getContext('2d'), X = function(lon){ return (lon + 180) / 360 * W; }, Y = function(lat){ return (90 - lat) / 180 * Hh; };
-    g.fillStyle = '#05231A'; g.fillRect(0, 0, W, Hh);
-    const trace = function(){ g.beginPath(); world.forEach(function(cn){ cn.p.forEach(function(ring){ ring.forEach(function(pt, i){ i ? g.lineTo(X(pt[0]), Y(pt[1])) : g.moveTo(X(pt[0]), Y(pt[1])); }); g.closePath(); }); }); };
-    trace(); g.fillStyle = '#1C5A37'; g.fill('evenodd');
-    g.lineJoin = 'round'; g.strokeStyle = 'rgba(160,230,180,.55)'; g.lineWidth = W / 2048; trace(); g.stroke();
+  /* data/world.json keeps each outline as whole-number steps (see tools/make-world.js); back to [lon, lat] points */
+  function unpackWorld(w){
+    if (!w || !w.countries) return null;
+    const q = w.q || 1;
+    return w.countries.map(function(cn){ return { n: cn.n, p: cn.p.map(function(f){
+      if (Array.isArray(f[0])) return f;   // already points
+      const pts = []; let x = 0, y = 0; for (let i = 0; i < f.length; i += 2){ x += f[i]; y += f[i + 1]; pts.push([x / q, y / q]); } return pts; }) }; });
+  }
+  /* paint the countries over a stretch of longitude and latitude (the whole Earth, or a close-up patch) */
+  function paintMap(W, Hh, lon0, lon1, lat0, lat1, sea){
+    const c = document.createElement('canvas'); c.width = W; c.height = Hh;
+    const g = c.getContext('2d'), X = function(lon){ return (lon - lon0) / (lon1 - lon0) * W; }, Y = function(lat){ return (lat1 - lat) / (lat1 - lat0) * Hh; };
+    const px = W / (lon1 - lon0);   // pixels per degree
+    if (sea){ g.fillStyle = sea; g.fillRect(0, 0, W, Hh); }
+    const trace = function(list){ g.beginPath(); list.forEach(function(cn){ cn.p.forEach(function(ring){ ring.forEach(function(pt, i){ i ? g.lineTo(X(pt[0]), Y(pt[1])) : g.moveTo(X(pt[0]), Y(pt[1])); }); g.closePath(); }); }); };
+    const near = world.filter(function(cn){ return cn.p.some(function(r){ return r.some(function(p){ return p[0] >= lon0 - 5 && p[0] <= lon1 + 5 && p[1] >= lat0 - 5 && p[1] <= lat1 + 5; }); }); });
+    g.lineJoin = 'round';
+    trace(near); g.fillStyle = '#1C5A37'; g.fill('evenodd');
+    g.strokeStyle = 'rgba(160,230,180,.55)'; g.lineWidth = Math.max(1, Math.min(px / 11, 2)); g.stroke();
     /* the Philippines a little brighter, so the eye finds it on the way in */
-    const ph = world.filter(function(cn){ return cn.n === 'Philippines'; });
-    if (ph.length){ g.beginPath(); ph[0].p.forEach(function(ring){ ring.forEach(function(pt, i){ i ? g.lineTo(X(pt[0]), Y(pt[1])) : g.moveTo(X(pt[0]), Y(pt[1])); }); g.closePath(); }); g.fillStyle = '#2FA34E'; g.fill('evenodd'); g.strokeStyle = 'rgba(210,255,220,.9)'; g.lineWidth = W / 1400; g.stroke(); }
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-    mat.map = t; mat.color.set('#FFFFFF'); mat.needsUpdate = true;
+    const ph = near.filter(function(cn){ return cn.n === 'Philippines'; });
+    if (ph.length){ trace(ph); g.fillStyle = '#2FA34E'; g.fill('evenodd'); g.strokeStyle = 'rgba(210,255,220,.9)'; g.lineWidth = Math.max(1.2, Math.min(px / 8, 2.6)); g.stroke(); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  }
+  function paintWorld(mat){
+    const W = LITE ? 2048 : 4096;
+    mat.map = paintMap(W, W / 2, -180, 180, -90, 90, '#05231A'); mat.color.set('#FFFFFF'); mat.needsUpdate = true;
+  }
+  /* a sharp close-up of the Philippines and its seas, laid just over the globe for the last part of the dive */
+  const PH_BOX = [114, 130, 3, 22];
+  function phPatch(){
+    const b = PH_BOX, W = LITE ? 1536 : 3072, Hh = Math.round(W * (b[3] - b[2]) / (b[1] - b[0]));
+    const t = paintMap(W, Hh, b[0], b[1], b[2], b[3], '#05231A');
+    const geo = new THREE.SphereGeometry(1.0008, 64, 64, (b[0] + 180) * Math.PI / 180, (b[1] - b[0]) * Math.PI / 180, (90 - b[3]) * Math.PI / 180, (b[3] - b[2]) * Math.PI / 180);
+    return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t }));
+  }
+  /* the satellite picture with soft edges, so it melts into the map round it */
+  function feather(img){
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d');
+    g.drawImage(img, 0, 0); g.globalCompositeOperation = 'destination-in';
+    const m = Math.min(c.width, c.height) * 0.12;
+    [[0, 0, m, 0], [c.width, 0, c.width - m, 0], [0, 0, 0, m], [0, c.height, 0, c.height - m]].forEach(function(e){
+      const gr = g.createLinearGradient(e[0], e[1], e[2], e[3]); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,1)'); g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
+    });
+    return c;
   }
   function buildIntro(){
     const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 1, 0.001, 200);
     const globeMat = new THREE.MeshBasicMaterial({ color: '#06281C' });
     sc.add(new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), globeMat));
-    if (world) paintWorld(globeMat);
+    if (world){ paintWorld(globeMat); sc.add(phPatch()); }
     /* the grid: a line every 15° of latitude and longitude */
     const pts = [];
     for (let lat = -75; lat <= 75; lat += 15) for (let lon = -180; lon < 180; lon += 3){ pts.push(lonLatDir(lon, lat).multiplyScalar(1.002), lonLatDir(lon + 3, lat).multiplyScalar(1.002)); }
@@ -453,10 +486,10 @@ function create(el, opts){
     sc.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#5BD077', transparent: true, opacity: 0.22 })));
     /* the province's satellite picture, on its own spot of the globe */
     if (sat){
-      const t = new THREE.Texture(sat); t.needsUpdate = true; t.colorSpace = THREE.SRGBColorSpace;
+      const t = new THREE.Texture(world ? feather(sat) : sat); t.needsUpdate = true; t.colorSpace = THREE.SRGBColorSpace;
       const lon0 = 121.92303, lon1 = 123.47007, lat0 = 13.59564, lat1 = 14.73597;
       const patchGeo = new THREE.SphereGeometry(1.0015, 48, 48, (lon0 + 180) * Math.PI / 180, (lon1 - lon0) * Math.PI / 180, (90 - lat1) * Math.PI / 180, (lat1 - lat0) * Math.PI / 180);
-      sc.add(new THREE.Mesh(patchGeo, new THREE.MeshBasicMaterial({ map: t })));
+      sc.add(new THREE.Mesh(patchGeo, new THREE.MeshBasicMaterial({ map: t, transparent: !!world, depthWrite: false })));
     }
     /* a soft green glow round the globe, and stars */
     const gc = document.createElement('canvas'); gc.width = gc.height = 256; const gg = gc.getContext('2d'), gr = gg.createRadialGradient(128, 128, 60, 128, 128, 128);
@@ -575,7 +608,7 @@ function create(el, opts){
   }
 
   /* ---------- start ---------- */
-  if (opts.intro && !lessMotion()){ labels.style.opacity = '0'; Promise.all([loadImage('data/satellite.jpg?v=' + APP_VER), fetch('data/world.json?v=' + APP_VER).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; })]).then(function(got){ sat = sat || got[0]; world = got[1] && got[1].countries; intro = buildIntro(); kick(); }, function(){}); }
+  if (opts.intro && !lessMotion()){ labels.style.opacity = '0'; Promise.all([loadImage('data/satellite.jpg?v=' + APP_VER), fetch('data/world.json?v=' + APP_VER).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; })]).then(function(got){ sat = sat || got[0]; world = unpackWorld(got[1]); intro = buildIntro(); kick(); }, function(){}); }
   const ready = Promise.all([loadHeights(), loadImage('data/satellite.jpg?v=' + APP_VER).catch(function(){ return null; })]).then(function(r){
     H = r[0]; sat = r[1];
     buildGround(); buildLights(); buildLabels(); paintGround(); paintLabels();

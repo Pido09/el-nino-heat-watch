@@ -3,8 +3,9 @@
 
      node tools/make-world.js path/to/countries-50m.json
 
-   Output: { countries: [ { n: name, p: [ ring, ring, ... ] } ] } where a ring is [[lon, lat], ...],
-   rounded to 0.01° (about 1 km), which is finer than the globe ever shows. */
+   Output: { q: 20, countries: [ { n: name, p: [ ring, ring, ... ] } ] }. Each ring is one flat list of whole numbers:
+   the first point (lon, lat) times q, then each next point as the step from the one before. q = 20 means 0.05°
+   (about 5 km), finer than the globe ever shows; it keeps the file small (the stream page draws it in a moment). */
 const fs = require('fs'), path = require('path');
 const src = process.argv[2];
 if (!src) { console.error('Usage: node tools/make-world.js countries-50m.json'); process.exit(1); }
@@ -29,11 +30,14 @@ function ring(ids){
   });
   return out;
 }
-const r2 = function(v){ return Math.round(v * 100) / 100; };
+const Q = 20, r2 = function(v){ return Math.round(v * Q); };
 function tidy(rg){
   const out = [];
   rg.forEach(function(p){ const q = [r2(p[0]), r2(p[1])], l = out[out.length - 1]; if (!l || l[0] !== q[0] || l[1] !== q[1]) out.push(q); });
-  return out.length >= 4 ? out : null;
+  if (out.length < 4) return null;
+  const flat = [out[0][0], out[0][1]];
+  for (let i = 1; i < out.length; i++) flat.push(out[i][0] - out[i - 1][0], out[i][1] - out[i - 1][1]);
+  return flat;
 }
 const countries = [];
 obj.geometries.forEach(function(g){
@@ -44,5 +48,5 @@ obj.geometries.forEach(function(g){
   if (rings.length) countries.push({ n: name, p: rings });
 });
 const out = path.join(__dirname, '..', 'site', 'data', 'world.json');
-fs.writeFileSync(out, JSON.stringify({ source: 'Natural Earth (public domain), via world-atlas', countries: countries }));
+fs.writeFileSync(out, JSON.stringify({ source: 'Natural Earth (public domain), via world-atlas', q: Q, countries: countries }));
 console.log(countries.length + ' countries → ' + out + ' (' + Math.round(fs.statSync(out).size / 1024) + ' KB)');
