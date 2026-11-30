@@ -99,8 +99,8 @@ svg.ic{width:1em;height:1em;flex:none;stroke:currentColor;fill:none;stroke-width
 .t3-intro-label small{display:block;font-size:20px;letter-spacing:.3em;text-transform:uppercase;color:var(--mint);font-weight:700}
 .t3-intro-label b{display:block;font-size:56px;font-weight:800;letter-spacing:-.01em}
 .t3-landing .t3-veil{transition:opacity 1.1s var(--ease-out)}
-.t3-snap{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;-webkit-mask-image:radial-gradient(ellipse 60% 62% at 50% 50%,#000 45%,transparent 100%);mask-image:radial-gradient(ellipse 60% 62% at 50% 50%,#000 45%,transparent 100%);transform-origin:50% 50%;animation:t3Snap 1.6s cubic-bezier(.33,0,.2,1) forwards}
-@keyframes t3Snap{0%{opacity:1;transform:scale(1);filter:blur(0)}60%{opacity:.35;filter:blur(2px)}100%{opacity:0;transform:scale(1.6);filter:blur(6px)}}
+.t3-snap{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;-webkit-mask-image:radial-gradient(ellipse 60% 62% at 50% 50%,#000 45%,transparent 100%);mask-image:radial-gradient(ellipse 60% 62% at 50% 50%,#000 45%,transparent 100%);transform-origin:50% 50%;animation:t3Snap .9s cubic-bezier(.2,0,.2,1) forwards;will-change:opacity,transform}
+@keyframes t3Snap{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.3)}}
 .t3-veil{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(120% 90% at 50% 50%,rgba(240,246,243,.95),rgba(220,232,228,.75));border-radius:inherit}
 /* going between the province and a town page, the map moves and resizes into its new place instead of the page
    blinking: it is the same live 3D map throughout, still gliding */
@@ -180,9 +180,11 @@ body.is-live{background:#000;overflow:hidden;height:100vh}
 .map-panel .attrib{z-index:2}
 /* extreme heat: slow warm bands rising over the map (turned off with Reduce motion) */
 .haze{position:absolute;inset:0;pointer-events:none;opacity:0;mix-blend-mode:screen;transition-property:opacity;transition-duration:1.5s;
-  background:radial-gradient(60% 18% at 50% 50%,color-mix(in srgb,var(--heat) 14%,transparent),transparent 70%);background-size:100% 340px}
-.scene-extreme-heat .haze{opacity:.55;animation:haze 9s linear infinite}
-@keyframes haze{from{background-position:0 0}to{background-position:0 -340px}}
+  overflow:hidden}
+.haze::before{content:"";position:absolute;left:0;right:0;top:0;height:calc(100% + 340px);background:radial-gradient(60% 18% at 50% 50%,color-mix(in srgb,var(--heat) 14%,transparent),transparent 70%);background-size:100% 340px}
+.scene-extreme-heat .haze{opacity:.55}
+.scene-extreme-heat .haze::before{animation:haze 9s linear infinite;will-change:transform}
+@keyframes haze{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,-340px,0)}}
 
 .stage .card{padding:22px 24px}
 .stage .card .tag{font-size:15px;margin-top:14px}
@@ -558,8 +560,8 @@ html.scene-night body.is-public{background-color:#030806}
 .stage .aurora{position:absolute;inset:-25%;opacity:1;
   background:radial-gradient(40% 50% at 25% 30%,rgba(47,163,78,.36),transparent 70%),radial-gradient(36% 46% at 78% 70%,rgba(24,140,98,.30),transparent 70%),radial-gradient(30% 40% at 60% 15%,rgba(91,208,119,.16),transparent 70%);
   animation:drift 26s var(--ease-in-out) infinite alternate}
-.stage .aurora::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 32%,rgba(91,208,119,.09) 44%,rgba(47,163,78,.15) 50%,rgba(91,208,119,.09) 56%,transparent 68%);background-size:260% 260%;animation:sweep 22s linear infinite}
-@keyframes sweep{from{background-position:110% 0}to{background-position:-160% 0}}
+.stage .aurora::after{content:"";position:absolute;top:0;bottom:0;left:-100%;width:300%;background:linear-gradient(115deg,transparent 40%,rgba(91,208,119,.09) 46%,rgba(47,163,78,.15) 50%,rgba(91,208,119,.09) 54%,transparent 60%);animation:sweep 22s linear infinite;will-change:transform}
+@keyframes sweep{from{transform:translate3d(-35%,0,0)}to{transform:translate3d(35%,0,0)}}
 .stage > :not(.aurora):not(.scene-tint):not(.breaking){position:relative;z-index:1}
 /* header, map area, then the banner and ticker rows (banner above by default; "below" swaps them) */
 .stage > .st-head{grid-area:head}.stage > .st-main{grid-area:main}

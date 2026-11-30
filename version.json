@@ -1,6 +1,6 @@
 {
-  "ver": "v23",
+  "ver": "v24",
   "notes": [
-    "Heat index menu item removed: the heat index is entered at the top of On air (old Heat index links open On air)"
+    "One continuous camera move from space to the province (same curve on the globe and the map, through a cloud deck, tilting at the end); clouds no longer flicker and fade gradually as the camera passes through them; faster stream (hidden clouds not drawn, town names only updated when they move, the light sweep and heat shimmer move without repainting)"
   ]
 }

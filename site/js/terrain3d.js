@@ -222,7 +222,7 @@ function create(el, opts){
         const sp = new THREE.Sprite(m);
         sp.scale.set(size * 1.7, size * 0.95, 1);
         sp.position.set(u * 150 * w, (1 - edge) * 34 * w + rnd() * 10, (rnd() - 0.5) * 110 * w);
-        sp.userData.shade = 0.82 + (1 - edge) * 0.18;   // the low side puffs a touch greyer
+        sp.userData.shade = 1;   // one tint for all (the picture itself is greyer underneath): no flicker from draw order
         bank.add(sp);
       }
       clouds.add(bank);
@@ -231,26 +231,31 @@ function create(el, opts){
   const tmpColor = new THREE.Color(), tmpV = new THREE.Vector3(), tmpP = new THREE.Vector3();
   const skyNow = { op: 0, color: new THREE.Color('#ffffff') };
   function skyLook(){ return SKY[state.scene] || SKY['clear-hot']; }
+  let cloudFly = 0;   // 0 resting … 1 flying, eased
   function tickClouds(dt){
     const look = skyLook(), still = lessMotion(), k = Math.min(1, dt * 1.5);
+    cloudFly += ((fly ? 1 : 0) - cloudFly) * Math.min(1, dt * 0.7);
     skyNow.op += (look.op - skyNow.op) * k;
     skyNow.color.lerp(tmpColor.set(look.color), k);
     clouds.children.forEach(function(bank, i){
       if (!still){ bank.position.x += look.wind * dt; if (bank.position.x > 820) bank.position.x = -820; }
       const v = bank.userData.v = (bank.userData.v || 0) + ((i < look.n ? 1 : 0) - (bank.userData.v || 0)) * Math.min(1, dt * 0.8);
-      const d = tmpV.copy(bank.position).distanceTo(camera.position);
-      const near = Math.min(1, Math.max(0, (d - 60) / 260));     // a cloud thins out as the camera gets inside it
-      let op;
-      if (fly) op = Math.max(near, 0.35);
-      else {
-        /* resting: clouds near the middle of the picture almost vanish; towards the edges they can show */
-        tmpP.copy(bank.position).project(camera);
-        const off = Math.max(Math.abs(tmpP.x), Math.abs(tmpP.y));
-        op = near * (0.06 + Math.min(1, Math.max(0, (off - 0.45) / 0.5)) * 0.5);
-      }
+      /* resting: clouds near the middle of the picture almost vanish; towards the edges they can show.
+         Flying: they all show, so the camera visibly passes through them. Blended, never switched. */
+      tmpP.copy(bank.position).project(camera);
+      const off = Math.max(Math.abs(tmpP.x), Math.abs(tmpP.y));
+      const rest = 0.06 + Math.min(1, Math.max(0, (off - 0.45) / 0.5)) * 0.5;
+      const op = rest + (0.6 - rest) * cloudFly;
       const target = skyNow.op * v * op;
-      bank.userData.op = (bank.userData.op == null ? target : bank.userData.op + (target - bank.userData.op) * Math.min(1, dt * 2.5));   // eased, so nothing pops
-      bank.children.forEach(function(sp){ sp.material.opacity = bank.userData.op; sp.material.color.copy(skyNow.color).multiplyScalar(sp.userData.shade); });
+      bank.userData.op = (bank.userData.op == null ? target : bank.userData.op + (target - bank.userData.op) * Math.min(1, dt * 2));   // eased, so nothing pops
+      /* hidden clouds are not drawn at all (they used to be drawn at zero opacity) */
+      bank.visible = bank.userData.op > 0.004;
+      if (!bank.visible) return;
+      bank.children.forEach(function(sp){
+        const d = tmpV.copy(sp.position).add(bank.position).distanceTo(camera.position), s = sp.scale.x;
+        sp.material.opacity = bank.userData.op * Math.min(1, Math.max(0, (d - s * 0.25) / (s * 0.6)));   // each puff thins as the camera goes into it
+        sp.material.color.copy(skyNow.color);
+      });
     });
   }
 
@@ -363,16 +368,21 @@ function create(el, opts){
       labels.appendChild(e); labelEls[s.id] = e;
     });
   }
+  const labelAt = {}, labelWas = {}, pv = new THREE.Vector3();
+  let boxW = 0, boxH = 0;
   function placeLabels(){
-    const w = el.clientWidth, h = el.clientHeight, v = new THREE.Vector3();
+    const w = boxW || el.clientWidth, h = boxH || el.clientHeight;
     shapes.forEach(function(s){
       const e = labelEls[s.id]; if (!e) return;
-      v.copy(W(s.anchor[0], s.anchor[1])); v.y = H ? lift(metresAt(H, s.anchor[0], s.anchor[1])) + 2 : 2;
-      v.project(camera);
-      const vis = v.z < 1 && v.x > -1.1 && v.x < 1.1 && v.y > -1.1 && v.y < 1.1;
-      e.style.visibility = vis ? 'visible' : 'hidden';
-      e.style.transform = 'translate(' + ((v.x + 1) / 2 * w).toFixed(1) + 'px,' + ((1 - v.y) / 2 * h).toFixed(1) + 'px) translate(-50%,-50%)';
-      e.classList.toggle('spot', s.id === state.spotlight);
+      let at = labelAt[s.id];
+      if (!at || (H && !at.h)){ at = labelAt[s.id] = W(s.anchor[0], s.anchor[1]); at.y = H ? lift(metresAt(H, s.anchor[0], s.anchor[1])) + 2 : 2; at.h = !!H; }
+      pv.copy(at).project(camera);
+      const vis = pv.z < 1 && pv.x > -1.1 && pv.x < 1.1 && pv.y > -1.1 && pv.y < 1.1;
+      const tr = 'translate(' + ((pv.x + 1) / 2 * w).toFixed(1) + 'px,' + ((1 - pv.y) / 2 * h).toFixed(1) + 'px) translate(-50%,-50%)';
+      const was = labelWas[s.id] || (labelWas[s.id] = {});
+      if (was.vis !== vis){ was.vis = vis; e.style.visibility = vis ? 'visible' : 'hidden'; }
+      if (vis && was.tr !== tr){ was.tr = tr; e.style.transform = tr; }
+      const spot = s.id === state.spotlight; if (was.spot !== spot){ was.spot = spot; e.classList.toggle('spot', spot); }
     });
   }
   function paintLabels(){
@@ -422,7 +432,13 @@ function create(el, opts){
      A dark-green globe with a glowing grid and stars; the province's own satellite picture sits on its spot,
      with a pulsing pin. The camera spins in from space, dives through a soft flash, and lands on the map.
      About 6 seconds, once, when the stream page opens (never with Reduce motion, never in the panel's preview). */
-  const PIN = { lon: 122.75, lat: 14.15 }, INTRO_MS = 4300;
+  const SATB = { lon0: 121.92303, lon1: 123.47007, lat0: 13.59564, lat1: 14.73597 };   // the satellite picture = BOX
+  const KM_PER_UNIT = (SATB.lon1 - SATB.lon0) * 111.32 * Math.cos((SATB.lat0 + SATB.lat1) / 2 * Math.PI / 180) / BOX.w;
+  const EARTH_KM = 6371, INTRO_MS = 6200, START_KM = 6.2 * EARTH_KM;
+  /* the province's middle, in longitude and latitude, so the globe aims exactly where the map will be */
+  let PIN = { lon: 122.75, lat: 14.15 };
+  function aimPin(){ const hm = home(); PIN = { lon: SATB.lon0 + (hm.cx - BOX.x) / BOX.w * (SATB.lon1 - SATB.lon0), lat: SATB.lat1 - (hm.cy - BOX.y) / BOX.h * (SATB.lat1 - SATB.lat0) }; }
+  function introCurve(k, endKm){ return Math.exp(Math.log(START_KM) + (Math.log(endKm) - Math.log(START_KM)) * ease(Math.min(1, Math.max(0, k)))); }   // km above the ground
   let intro = null;
   function lonLatDir(lon, lat){ const phi = (lon + 180) * Math.PI / 180, th = (90 - lat) * Math.PI / 180; return new THREE.Vector3(-Math.cos(phi) * Math.sin(th), Math.cos(th), Math.sin(phi) * Math.sin(th)); }
   /* the countries of the world, painted onto the globe: land in PIO green with lighter borders, the sea dark.
@@ -475,6 +491,7 @@ function create(el, opts){
     return c;
   }
   function buildIntro(){
+    aimPin();
     const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 1, 0.001, 200);
     const globeMat = new THREE.MeshBasicMaterial({ color: '#06281C' });
     sc.add(new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), globeMat));
@@ -510,31 +527,66 @@ function create(el, opts){
     const w = el.clientWidth || 1, h = el.clientHeight || 1; I.cam.aspect = w / h;
     if (insetL || insetR) I.cam.setViewOffset(w, h, (insetR - insetL) / 2, 0, w, h); else I.cam.clearViewOffset();
     I.cam.updateProjectionMatrix();
-    const k = Math.min(1, (t - I.t0) / INTRO_MS), e = ease(k), target = lonLatDir(PIN.lon, PIN.lat);
-    /* from far out, turned away to the west, spinning round and in until the province fills the view */
-    const dir = lonLatDir(PIN.lon - 75 * (1 - e), PIN.lat * e + 5 * (1 - e)).normalize();
-    const dist = 7.2 - (7.2 - 1.06) * Math.pow(e, 1.6);
-    I.cam.position.copy(dir.multiplyScalar(dist));
-    I.cam.up.set(0, 1, 0); I.cam.lookAt(new THREE.Vector3().lerpVectors(new THREE.Vector3(), target, Math.min(1, e * 1.15)));
-    const pulse = 0.04 + Math.sin(t / 220) * 0.012; I.pin.scale.set(pulse * (1 + e * 0.2), pulse * (1 + e * 0.2), 1);
-    I.label.style.opacity = String(Math.max(0, Math.min(1, (k - 0.35) / 0.2)) * (k > 0.85 ? Math.max(0, (1 - k) / 0.15) : 1));
+    /* the map has to be ready before the hand-over: until then the curve waits just above it */
+    if (!I.endKm) I.endKm = goal(state.flyTarget || null).dist * KM_PER_UNIT;
+    let k = (t - I.t0) / INTRO_MS;
+    const switchKm = I.endKm * 1.5;
+    if (!H && introCurve(k, I.endKm) <= switchKm){ I.t0 += t - (I.lastT || t); k = (t - I.t0) / INTRO_MS; }
+    I.lastT = t;
+    const km = introCurve(k, I.endKm), turn = ease(Math.min(1, k / 0.62)), target = lonLatDir(PIN.lon, PIN.lat);
+    /* turned away to the west at first, spinning round while it comes in; straight down by the end */
+    const dir = lonLatDir(PIN.lon - 75 * (1 - turn), PIN.lat * turn + 5 * (1 - turn)).normalize();
+    I.cam.position.copy(dir.multiplyScalar(1 + km / EARTH_KM));
+    I.cam.up.set(0, 1, 0); I.cam.lookAt(new THREE.Vector3().lerpVectors(new THREE.Vector3(), target, Math.min(1, turn * 1.1)));
+    const pulse = 0.04 + Math.sin(t / 220) * 0.012; I.pin.scale.set(pulse * (1 + turn * 0.2), pulse * (1 + turn * 0.2), 1);
+    I.label.style.opacity = String(Math.max(0, Math.min(1, (k - 0.3) / 0.15)) * (k > 0.62 ? Math.max(0, (0.74 - k) / 0.12) : 1));
     veil.style.opacity = '0';
     renderer.render(I.scene, I.cam);
-    if (k >= 1 && H){   // arrived, and the map is ready: keep this last picture to dissolve from
+    if (km <= switchKm && H){   // low enough, and the map is ready: keep this last picture to dissolve from
       const snap = document.createElement('canvas'); snap.width = canvas.width; snap.height = canvas.height; snap.className = 't3-snap';
       try { snap.getContext('2d').drawImage(canvas, 0, 0); el.appendChild(snap); setTimeout(function(){ snap.remove(); }, 1700); } catch (e) {}
       return true;
     }
     return false;
   }
+  /* the map half of the same curve: straight down at first, through a cloud deck, tilting into the usual view */
+  let landing = null;
   function endIntro(){
-    intro.label.remove(); intro = null; labels.style.opacity = '';
-    /* land on the map: start high above, straight down, then glide to the usual view; the flash fades out */
+    const I = intro; I.label.remove(); intro = null;
     const g = goal(state.flyTarget || null);
-    view.target.copy(g.target); view.dist = g.dist * 2.1; view.polar = 0;
-    fly = { from: { target: view.target.clone(), dist: view.dist, polar: 0 }, to: g, hop: 0, t0: performance.now(), ms: 3000 };
-    el.classList.add('t3-landing'); setTimeout(function(){ el.classList.remove('t3-landing'); }, 1200);
+    landing = { t0: I.t0, endKm: I.endKm, g: g, deck: buildDeck(g) };
+    view.target.copy(g.target); view.polar = 0; view.dist = introCurve((performance.now() - I.t0) / INTRO_MS, I.endKm) / KM_PER_UNIT;
+    el.classList.add('t3-landing');
+    setTimeout(function(){ labels.style.opacity = ''; }, 900);   // the town names come in below the clouds
   }
+  function tickLanding(t){
+    const L = landing, k = (t - L.t0) / INTRO_MS;
+    view.target.copy(L.g.target);
+    view.dist = introCurve(k, L.endKm) / KM_PER_UNIT;
+    const tilt = Math.min(1, Math.max(0, (k - 0.78) / 0.22));
+    view.polar = L.g.polar * tilt * tilt * (3 - 2 * tilt);
+    tickDeck(L.deck);
+    if (k >= 1){ view.dist = L.g.dist; view.polar = L.g.polar; dropDeck(L.deck); landing = null; el.classList.remove('t3-landing'); }
+  }
+  /* a layer of cloud between the hand-over height and the usual view: the camera dives through it */
+  function buildDeck(g){
+    const deck = new THREE.Group(), rnd = seeded(91), y = g.dist * 1.22, R = g.dist * 0.9;
+    for (let i = 0; i < 30; i++){
+      const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * R, size = g.dist * (0.45 + rnd() * 0.35);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false, opacity: 0, fog: false, color: '#EEF3F0' }));
+      sp.scale.set(size * 1.7, size * 0.95, 1);
+      sp.position.set(g.target.x + Math.cos(a) * r, y + (rnd() - 0.5) * g.dist * 0.12, g.target.z + Math.sin(a) * r);
+      deck.add(sp);
+    }
+    scene.add(deck); return deck;
+  }
+  function tickDeck(deck){
+    deck.children.forEach(function(sp){
+      const d = sp.position.distanceTo(camera.position), s = sp.scale.x, below = camera.position.y < sp.position.y;
+      sp.material.opacity = below ? 0 : 0.85 * Math.min(1, Math.max(0, (d - s * 0.22) / (s * 0.5)));   // thins as the camera passes through
+    });
+  }
+  function dropDeck(deck){ scene.remove(deck); deck.children.forEach(function(sp){ sp.material.dispose(); }); }
 
   let lastDraw = 0;
   function frame(t){
@@ -545,6 +597,7 @@ function create(el, opts){
     const dt = Math.min(0.05, (t - (last || t)) / 1000); last = t;
     if (intro){ if (tickIntro(t)) endIntro(); else { kick(); return; } }
     let moving = false;
+    if (landing){ tickLanding(t); moving = true; }
     if (fly){
       const k = Math.min(1, (t - fly.t0) / fly.ms), e = ease(k);
       view.target.lerpVectors(fly.from.target, fly.to.target, e);
@@ -554,7 +607,7 @@ function create(el, opts){
     }
     /* the stream: a slow half orbit. The camera swings from the west, past the south, round to the east and back
        (180° in all), about 2 minutes each way, slowing gently at each end. It keeps going through the glides. */
-    if (opts.orbit && !lessMotion() && !document.hidden){ orbitT += dt; view.azim = Math.sin(orbitT / ORBIT_S * Math.PI * 2) * ORBIT_HALF; moving = true; }
+    if (opts.orbit && !landing && !lessMotion() && !document.hidden){ orbitT += dt; view.azim = Math.sin(orbitT / ORBIT_S * Math.PI * 2) * ORBIT_HALF; moving = true; }
     applyView();
     const sky = !lessMotion() && !document.hidden && visible;
     if (sky){ tickClouds(dt); tickBirds(t, dt); moving = true; }
@@ -562,8 +615,8 @@ function create(el, opts){
     if (tickLights(lessMotion() ? 1 : dt)) moving = true;
     /* the white-out: strongest when the gliding camera is in the middle of the cloud layer */
     const camY = camera.position.y, mid = (CLOUD_LOW + CLOUD_HIGH) / 2, half = (CLOUD_HIGH - CLOUD_LOW) / 2 + 60;
-    if (!el.classList.contains('t3-landing')) veil.style.opacity = fly ? (Math.max(0, 1 - Math.abs(camY - mid) / half) * skyNow.op * 0.85).toFixed(3) : '0';
-    else veil.style.opacity = '0';
+    const vo = el.classList.contains('t3-landing') ? 0 : Math.max(0, 1 - Math.abs(camY - mid) / half) * skyNow.op * 0.55 * cloudFly;
+    if (Math.abs(vo - (veil._o || 0)) > 0.002){ veil._o = vo; veil.style.opacity = vo.toFixed(3); }
     renderer.render(scene, camera); placeLabels();
     if (moving && visible) kick();
   }
@@ -579,6 +632,7 @@ function create(el, opts){
   }
   function resize(){
     const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return;
+    boxW = w; boxH = h;
     renderer.setSize(w, h, false); camera.aspect = w / h; applyOffset();
     if (!fly){ const g = goal(state.flyTarget || null); view.target.copy(g.target); view.dist = g.dist; view.polar = lessMotion() ? 0 : g.polar; }
     kick();
