@@ -824,11 +824,25 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
   .pnl-main .pn{padding:20px 16px}
 }
 /* announcement type rows: the same columns on every row (so names, colours and buttons line up); the name gets the room */
-.kind-row,.kind-row.add{grid-template-columns:40px minmax(120px,1fr) 48px 112px 168px;gap:8px}
+.kind-row,.kind-row.add{grid-template-columns:44px minmax(140px,1fr) 48px 168px;gap:8px;position:relative}
+.icon-btn{width:44px;height:44px;border:0;cursor:pointer;position:relative;transition:transform .15s var(--ease-out),box-shadow .15s}
+.icon-btn::after{content:"";position:absolute;right:-3px;bottom:-3px;width:14px;height:14px;border-radius:50%;background:var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23E9F2EC' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") center/10px no-repeat;box-shadow:0 0 0 1px var(--line)}
+.icon-btn:hover{transform:scale(1.06);box-shadow:0 0 0 2px rgba(255,255,255,.35)}
+.icon-btn:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.icon-btn[aria-expanded="true"]{box-shadow:0 0 0 2px var(--mint)}
+.icon-pop{position:absolute;z-index:20;left:0;top:calc(100% + 8px);display:grid;grid-template-columns:repeat(6,64px);gap:6px;padding:10px;border-radius:14px;background:#0B1F15;border:1px solid var(--line);box-shadow:0 20px 50px rgba(0,0,0,.55);animation:popIn .16s var(--ease-out)}
+@keyframes popIn{from{opacity:0;transform:translateY(-4px) scale(.98)}}
+.ip-opt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:64px;height:60px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--ink);cursor:pointer;font:inherit;font-size:11px}
+.ip-opt .ic{width:22px;height:22px}
+.ip-opt span{color:var(--ink-2);white-space:nowrap}
+.ip-opt:hover,.ip-opt:focus-visible{background:rgba(255,255,255,.07);outline:none;border-color:var(--line)}
+.ip-opt[aria-selected="true"]{background:rgba(91,208,119,.16);border-color:var(--mint)}
+.ip-opt[aria-selected="true"] span{color:var(--ink)}
 .kind-row input[type=color]{width:48px}
 .kind-row .k-acts{display:flex;gap:8px;justify-content:flex-start}
 .kind-row .k-acts .btn{min-width:0;padding:0 12px}
-.kind-row.add > .btn{grid-column:5;justify-self:stretch}
+.kind-row.add > .btn{grid-column:4;justify-self:stretch}
+.kind-row.add > .btn .ic{width:18px;height:18px;margin-right:6px}
 .kind-list{gap:8px;margin-bottom:16px}
 .kind-row.add{padding-top:16px}
 @media (max-width:720px){
@@ -840,10 +854,10 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 .pnl-main .lb + .hint,.pnl-main .lb + p.hint{margin:-8px 0 16px;line-height:1.5}
 /* phones: each type on two lines (icon, name, colour / icon choice, buttons), with a line between types */
 @media (max-width:720px){
-  .kind-row,.kind-row.add{grid-template-columns:40px minmax(0,1fr) minmax(0,1.3fr) 48px;grid-template-areas:"chip name name color" "icon icon acts acts";padding-bottom:12px;border-bottom:1px solid var(--line)}
+  .kind-row,.kind-row.add{grid-template-columns:44px minmax(0,1fr) 48px;grid-template-areas:"chip name color" "acts acts acts";padding-bottom:12px;border-bottom:1px solid var(--line)}
   .kind-list{gap:12px}
   .kind-row > .kchip{grid-area:chip}.kind-row > input[name=label]{grid-area:name}.kind-row > input[type=color]{grid-area:color}
-  .kind-row > select,.kind-row select{grid-area:icon}
+  .icon-pop{grid-template-columns:repeat(4,64px)}
   .kind-row .k-acts,.kind-row.add > .btn{grid-area:acts;justify-content:flex-end}
   .kind-row.add{border-bottom:0}
 }

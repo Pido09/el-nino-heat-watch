@@ -418,12 +418,44 @@ function viewSettings(s){
     kindsSection(s) + templatesSection(s) + viewPeople(s);
 }
 var ICON_CHOICES = ['general', 'school', 'work', 'water', 'power', 'cooling', 'health', 'program', 'fuel', 'typhoon', 'users', 'pin', 'clock', 'sun', 'shirt', 'radio', 'check'];
+var ICON_NAMES = { general: 'Megaphone', school: 'School', work: 'Office', water: 'Water', power: 'Power', cooling: 'Cooling', health: 'Health', program: 'Programme', fuel: 'Fuel', typhoon: 'Storm', users: 'People', pin: 'Place', clock: 'Time', sun: 'Sun', shirt: 'Clothing', radio: 'Broadcast', check: 'Check' };
+/* the type's icon on its colour, as a button: pressing it opens a grid of icons to pick from */
+function iconButton(name, color){
+  return '<button type="button" class="kchip icon-btn" data-act="iconPick" style="background:' + esc(color) + '" aria-haspopup="true" aria-expanded="false" aria-label="Icon: ' + esc(ICON_NAMES[name] || name) + '. Press to change it" title="Change the icon">' + ic(name) + '</button>' +
+    '<input type="hidden" name="icon" value="' + esc(name) + '">';
+}
+function closeIconPick(back){
+  var p = document.getElementById('icon-pop'); if (!p) return;
+  var btn = p.parentNode.querySelector('.icon-btn'); if (btn){ btn.setAttribute('aria-expanded', 'false'); if (back) btn.focus(); }
+  p.remove();
+}
+function openIconPick(btn){
+  var open = document.getElementById('icon-pop'), same = open && open.parentNode === btn.parentNode; closeIconPick(); if (same) return;
+  var cur = btn.parentNode.querySelector('[name="icon"]').value, pop = document.createElement('div');
+  pop.id = 'icon-pop'; pop.className = 'icon-pop'; pop.setAttribute('role', 'listbox'); pop.setAttribute('aria-label', 'Pick an icon');
+  pop.innerHTML = ICON_CHOICES.map(function(n){ return '<button type="button" role="option" class="ip-opt" data-act="iconChoose" data-icon="' + n + '" aria-selected="' + (n === cur) + '" title="' + esc(ICON_NAMES[n]) + '">' + ic(n) + '<span>' + esc(ICON_NAMES[n]) + '</span></button>'; }).join('');
+  btn.parentNode.appendChild(pop); btn.setAttribute('aria-expanded', 'true');
+  var sel = pop.querySelector('[aria-selected="true"]') || pop.firstChild; sel.focus();
+}
+function chooseIcon(opt){
+  var form = opt.closest('form'), n = opt.getAttribute('data-icon'), btn = form.querySelector('.icon-btn');
+  form.querySelector('[name="icon"]').value = n; btn.innerHTML = ic(n); btn.setAttribute('aria-label', 'Icon: ' + (ICON_NAMES[n] || n) + '. Press to change it');
+  form.classList.add('dirty'); closeIconPick(true);
+}
+/* arrow keys move round the grid; Esc or a click elsewhere closes it */
+document.addEventListener('keydown', function(ev){
+  var pop = document.getElementById('icon-pop'); if (!pop) return;
+  if (ev.key === 'Escape'){ ev.stopPropagation(); closeIconPick(true); return; }
+  var opts = Array.prototype.slice.call(pop.querySelectorAll('.ip-opt')), i = opts.indexOf(document.activeElement); if (i < 0) return;
+  var cols = Math.max(1, Math.round(pop.clientWidth / opts[0].offsetWidth)), step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[ev.key];
+  if (step){ ev.preventDefault(); var j = Math.max(0, Math.min(opts.length - 1, i + step)); opts[j].focus(); }
+}, true);
+document.addEventListener('mousedown', function(ev){ if (!ev.target.closest('#icon-pop') && !ev.target.closest('.icon-btn')) closeIconPick(); });
 function kindsSection(s){
   var K = s.settings.kinds || {};
   var row = function(id){ var own = !!(K[id] && K[id].custom), changed = !!K[id] && !own;
-    return '<form novalidate class="kind-row" data-form="kind" data-id="' + esc(id) + '"><span class="kchip k-' + esc(id) + '" title="How it looks on the stream">' + ic(KIND_ICON[id] || 'general') + '</span>' +
+    return '<form novalidate class="kind-row" data-form="kind" data-id="' + esc(id) + '">' + iconButton(KIND_ICON[id] || 'general', KIND_COLOR[id] || '#4A5D6B') +
       '<input name="label" maxlength="32" value="' + esc(KIND_LABEL[id]) + '" aria-label="Name"><input name="color" type="color" value="' + esc(KIND_COLOR[id] || '#4A5D6B') + '" aria-label="Colour">' +
-      '<select name="icon" aria-label="Icon">' + options(ICON_CHOICES.map(function(n){ return [n, n]; }), KIND_ICON[id] || 'general') + '</select>' +
       '<span class="k-acts"><button class="btn k-save" type="submit">Save</button>' +
       (changed ? '<button class="btn ghost" type="button" data-act="kindReset" data-id="' + esc(id) + '" data-own="0" title="Back to its own name, colour and icon">Reset</button>' : '') +
       '<button class="btn danger" type="button" data-act="' + (own ? 'kindReset' : 'kindHide') + '" data-id="' + esc(id) + '" data-own="1">Remove</button></span></form>'; };
@@ -431,7 +463,7 @@ function kindsSection(s){
   return '<section class="pn"><div class="lb">Announcement types</div><p class="hint">Each type has its own colour on the stream: on the card, the map marker and the map key. Change a name, colour or icon and press Save. Remove the ones you don’t use; built-in ones can be brought back.</p>' +
     '<div class="kind-list">' + Object.keys(KIND_LABEL).filter(function(k){ return !KIND_HIDDEN[k]; }).map(row).join('') + '</div>' +
     (hidden.length ? '<div class="kind-gone"><span class="hint">Removed:</span>' + hidden.map(function(k){ return '<button type="button" class="chip" data-act="kindShow" data-id="' + esc(k) + '" title="Put it back on the lists">' + ic(KIND_ICON[k] || 'general') + esc(KIND_LABEL[k]) + '<b>Bring back</b></button>'; }).join('') + '</div>' : '') +
-    '<form novalidate class="kind-row add" data-form="kind"><span class="kchip" style="background:#4A5D6B">' + ic('plus') + '</span><input name="label" maxlength="32" placeholder="New type, like Road closure" aria-label="Name of the new type"><input name="color" type="color" value="#2F6F8F" aria-label="Colour"><select name="icon" aria-label="Icon">' + options(ICON_CHOICES.map(function(n){ return [n, n]; }), 'general') + '</select><button class="btn primary" type="submit">Add type</button></form></section>';
+    '<form novalidate class="kind-row add" data-form="kind">' + iconButton('general', '#2F6F8F') + '<input name="label" maxlength="32" placeholder="New type, like Road closure" aria-label="Name of the new type"><input name="color" type="color" value="#2F6F8F" aria-label="Colour"><button class="btn primary" type="submit">' + ic('plus') + 'Add type</button></form></section>';
 }
 function templatesSection(s){
   var T = s.settings.templates || [];
@@ -614,6 +646,7 @@ function draftToEditing(f){ var a = formToAction('announce', f); var o = { id: f
 
 function onInput(ev){
   var t = ev.target;
+  if (t.type === 'color' && t.closest('.kind-row')){ var kb = t.closest('.kind-row').querySelector('.icon-btn'); if (kb) kb.style.background = t.value; }
   if (t.id === 'f-declaredBy'){ t.dataset.touched = '1'; t.classList.remove('auto-filled'); } if (t.closest('form')) t.closest('form').classList.add('dirty');
   if (t.closest('[data-form="announce"]')) formChanged(t.closest('form'));
   if (t.id === 'f-value'){ var n = Number(t.value), L = heatLevel(n); $('#lvl-out').textContent = t.value === '' ? '' : !(n >= 15 && n <= 70) || n % 1 ? 'Check the number: PAGASA heat index is a whole number from 15 to 70' : (L.level ? L.level + ' · ' : '') + L.name; }
@@ -670,6 +703,8 @@ function onClick(ev){
   if (act === 'saveTpl'){ var tf = b.closest('form'), ta = formToAction('announce', readForm(tf)); if (!ta.title){ toast('Give it a title first: the quick start is named after it.'); return; }
     send({ type: 'template.save', label: ta.title, fields: ta }).then(function(r){ if (r.ok) toast('Saved as a quick start: ' + ta.title); }); return; }
   if (act === 'tplDel'){ var tid = b.getAttribute('data-id'); askInPage('Remove this quick start?', 'Remove', 'Keep it').then(function(ok){ if (ok) send({ type: 'template.delete', id: tid }); }); return; }
+  if (act === 'iconPick'){ openIconPick(b); return; }
+  if (act === 'iconChoose'){ chooseIcon(b); return; }
   if (act === 'kindHide'){ var hid = b.getAttribute('data-id'); askInPage('Remove “' + (KIND_LABEL[hid] || hid) + '” from the lists? You can bring it back here any time.', 'Remove', 'Keep it').then(function(ok){ if (ok) send({ type: 'kind.hide', id: hid, hidden: true }).then(function(r){ if (r.ok) toast('Removed. Bring it back from “Removed” any time.'); else if (r.error) toast(r.error); }); }); return; }
   if (act === 'kindShow'){ send({ type: 'kind.hide', id: b.getAttribute('data-id'), hidden: false }); return; }
   if (act === 'kindReset'){ var kid = b.getAttribute('data-id'), own = b.getAttribute('data-own') === '1'; askInPage(own ? 'Remove this type?' : 'Put this type back to its own name and colour?', own ? 'Remove' : 'Reset', 'Cancel').then(function(ok){ if (ok) send({ type: 'kind.delete', id: kid }).then(function(r){ if (!r.ok && r.error) toast(r.error); }); }); return; }
