@@ -886,12 +886,12 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 }
 
 /* ---------- the temperature on the stream ----------
-   One clean number in the level's colour, lightly lit from above (a soft gradient, no blur or hard shadow),
+   One clean number in the level's solid colour (no gradient, blur or hard shadow), with a faint glow of the same colour,
    with tabular figures so it doesn't jump when it counts. °C sits small and quiet at the top, like a weather app.
    It is no longer dimmed while waiting for PAGASA: the "Waiting for…" line under it already says so. */
 .stage .heat-card .big{display:flex;align-items:flex-start;gap:8px;font-size:160px;font-weight:700;line-height:.78;letter-spacing:-.05em;font-variant-numeric:tabular-nums lining-nums;margin-top:24px;
   color:var(--heat-text);text-shadow:none;
-  background:linear-gradient(180deg,color-mix(in srgb,var(--heat-text) 60%,#fff) 0%,var(--heat-text) 42%,color-mix(in srgb,var(--heat-text) 84%,#000) 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  -webkit-text-fill-color:var(--heat-text);
   filter:drop-shadow(0 8px 24px color-mix(in srgb,var(--heat) 28%,transparent))}
 .stage .heat-card .big small{-webkit-text-fill-color:var(--ink-2);color:var(--ink-2);opacity:1;font-size:40px;font-weight:600;letter-spacing:0;line-height:1;margin-top:6px}
 .stage .heat-card .big.stale{opacity:1}
