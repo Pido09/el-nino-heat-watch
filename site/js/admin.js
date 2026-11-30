@@ -1,5 +1,6 @@
 /* Bantayog Watch · admin.js · the control panel (/admin), for PIO staff signed in through Cloudflare Access.
-   Four tabs, each with its own link: #onair, #heat, #announcements, #settings.
+   Four tabs, each with its own link: #onair, #announcements, #fuel, #settings.
+   The heat index is entered at the top of On air (old #heat links open On air).
    Switches on the On air tab save at once. Forms save with their button; a refused save shows the reason
    under the field. Deleting gives 6 seconds to Undo instead of an "Are you sure?". */
 
@@ -561,7 +562,7 @@ function loadPeople(){ return fetch('/api/auth/profiles').then(function(r){ retu
 /* ---------- drawing ---------- */
 var TABS = { onair: viewOnAir, heat: viewHeat, announcements: viewAnnouncements, fuel: viewFuel, people: viewPeople, settings: viewSettings };
 var TAB_TITLE = { onair: 'On air', heat: 'Heat index', announcements: 'Announcements', fuel: 'Fuel prices', people: 'People', settings: 'Settings' };   // People is part of Settings now
-function tab(){ var t = location.hash.slice(1); if (t === 'people') return 'settings'; return TABS[t] ? t : 'onair'; }
+function tab(){ var t = location.hash.slice(1); if (t === 'people') return 'settings'; if (t === 'heat') return 'onair'; return TABS[t] ? t : 'onair'; }
 /* Redraws the current tab when new data arrives, but never under someone who is typing in a form there.
    On the On air tab only the switches are updated, so the preview keeps playing. */
 function render(force){
