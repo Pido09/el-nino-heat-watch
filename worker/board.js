@@ -89,7 +89,7 @@ export class Board {
     if (what === 'session'){
       const ss = await this.sessions(), s = ss[await tokenKey(body.token)]; if (!s) return {};
       const a = accounts.find(function(x){ return x.id === s.id; }); if (!a) return {};
-      return { id: a.id, name: a.name, admin: !!a.admin, initials: a.initials, color: a.color };
+      return { id: a.id, name: a.name, admin: !!a.admin, initials: a.initials, color: a.color, photo: a.photo || null };
     }
     if (what === 'logout'){ const ss = await this.sessions(); delete ss[await tokenKey(body.token)]; await this.ctx.storage.put('sessions', ss); return { ok: true }; }
     return { ok: false, error: 'Unknown' };

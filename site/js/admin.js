@@ -122,18 +122,18 @@ function drawSignIn(){
     return;
   }
   var intro = SIGN.intro ? ' pfx-intro' : ''; SIGN.intro = false;
-  var face = function(p, extra, vt){ return '<span class="pfx-av avatar' + (extra || '') + '" style="--c:' + esc(p.color) + (vt ? ';view-transition-name:pf-user' : '') + '">' + esc(p.initials) + '</span>'; };
+  var tileFace = function(p, extra, vt){ return '<span class="pfx-av avatar' + (extra || '') + '" style="--c:' + esc(p.color) + (vt ? ';view-transition-name:pf-user' : '') + '">' + face(p) + '</span>'; };
   if (!SIGN.pick){
     box.innerHTML = '<div class="pfx' + intro + '"><img class="pfx-logo" src="assets/pio-logo.webp" alt="Provincial Information Office seal" width="56" height="56"><h1 class="pfx-h">Who’s editing?</h1><div class="pfx-row">' +
       SIGN.profiles.map(function(p){ return '<button type="button" class="pfx-tile" data-act="pickProfile" data-id="' + esc(p.id) + '"' + (p.locked ? ' aria-disabled="true"' : '') + '>' +
-        face(p, '', p.id === SIGN.last) + '<span class="pfx-n">' + esc(p.name) + '</span>' + (p.locked ? '<small class="pfx-s">' + ic('lock') + 'Locked for now</small>' : '') + '</button>'; }).join('') +
+        tileFace(p, '', p.id === SIGN.last) + '<span class="pfx-n">' + esc(p.name) + '</span>' + (p.locked ? '<small class="pfx-s">' + ic('lock') + 'Locked for now</small>' : '') + '</button>'; }).join('') +
       '</div></div>';
     var t = box.querySelector('.pfx-tile:not([aria-disabled])'); if (t && innerWidth > 860) try { t.focus({ preventScroll: true }); } catch (e) {}
     return;
   }
   var p = SIGN.profiles.filter(function(x){ return x.id === SIGN.pick; })[0];
   box.innerHTML = '<form class="pfx pfx-pin" data-form="login" novalidate autocomplete="on"><button type="button" class="pfx-back" data-act="unpick">' + ic('back') + 'Not you?</button>' +
-    face(p, ' pfx-me', true) + '<b class="pfx-name">' + esc(p.name) + '</b><p class="pfx-ask">Enter your PIN</p>' +
+    tileFace(p, ' pfx-me', true) + '<b class="pfx-name">' + esc(p.name) + '</b><p class="pfx-ask">Enter your PIN</p>' +
     '<input type="text" name="username" autocomplete="username" value="' + esc(p.name) + '" readonly hidden>' +
     '<div class="pfx-boxes"><input id="lp" name="pin" type="password" autocomplete="current-password" inputmode="numeric" pattern="[0-9]*" maxlength="6" required aria-label="6-digit PIN" aria-describedby="sign-err">' +
       [0, 1, 2, 3, 4, 5].map(function(){ return '<i class="pfx-box" aria-hidden="true"></i>'; }).join('') + '</div>' +
@@ -148,7 +148,7 @@ function welcome(p){
   if (!p || lessMotion()) return;
   var first = String(p.name || '').trim().split(/\s+/)[0] || 'there', el = document.createElement('div');
   el.className = 'wel'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
-  el.innerHTML = '<span class="wel-av avatar" style="--c:' + esc(p.color || '#2FA34E') + '">' + esc(p.initials || '') + '</span><small>Welcome back to Bantayog Watch,</small><b class="wel-n">' + esc(first) + '</b>';
+  el.innerHTML = '<span class="wel-av avatar" style="--c:' + esc(p.color || '#2FA34E') + '">' + face(p) + '</span><small>Welcome back to Bantayog Watch,</small><b class="wel-n">' + esc(first) + '</b>';
   document.body.appendChild(el);
   setTimeout(function(){ el.classList.add('out'); }, 1700);
   setTimeout(function(){ el.remove(); }, 2300);
@@ -206,11 +206,13 @@ var WIDGET_LABEL = [['heat', 'Heat index'], ['next', 'Next PAGASA update'], ['cl
 /* the part of On air that stays put: the LIVE switch and the stream preview */
 function previewSection(s){
   return '<section class="pn" id="pv-keep"><div class="lb">On air</div>' + toggle('onAir', 'Show the LIVE sign on the stream', s.live.onAir, 'data-live="onAir"') +
-    '<div class="preview"><iframe src="/live?preview=1" title="Preview of the stream" tabindex="-1"></iframe></div></section>';
+    '<div class="preview">' + (smallDevice() ? '<button type="button" class="pv-load" data-act="loadPreview">' + ic('radio') + '<b>Show the stream preview</b><small>Off on phones to save data and battery</small></button>' : previewFrame()) + '</div></section>';
 }
+function previewFrame(){ return '<iframe src="/live?preview=1" title="Preview of the stream" tabindex="-1"></iframe>'; }
+function smallDevice(){ return innerWidth < 760 || (window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 760); }
 function viewOnAir(s){
   var L = s.live;
-  return '' +
+  return viewHeat(s) +   // the heat index is the thing changed most, so it is right here too
     '<section class="pn"><div class="lb">On screen</div><div class="switches">' + WIDGET_LABEL.map(function(w){ return toggle('w-' + w[0], w[1], L.widgets[w[0]], 'data-widget="' + w[0] + '"'); }).join('') + '</div>' +
     '<div class="row2">' + field('scene', 'Weather scene', '<select id="f-scene" data-live="scene">' + options(Object.keys(SCENE_NAMES).map(function(k){ return [k, k === 'auto' ? 'Auto (time, weather and heat level)' : SCENE_NAMES[k]]; }), L.scene) + '</select>', 'Auto is showing: ' + esc(SCENE_NAMES[sceneFor(Object.assign({}, s, { live: Object.assign({}, L, { scene: 'auto' }) }), heatStatus(s, serverNow()).level.level, serverNow())]) + (s.weather ? ' (weather read at ' + esc(fmtTime(s.weather.at)) + ')' : ' (no weather reading yet)')) +
     field('spotlight', 'Spotlight', '<select id="f-spotlight" data-live="spotlight">' + options([['tour', 'Town tour (towns with announcements)'], ['none', 'Off (whole province)']].concat(TOWNS.map(function(t){ return [t.id, 'Pin: ' + t.name]; })), L.spotlight || 'tour') + '</select>', 'The tour visits each town with an announcement, about 15 s each.') + '</div>' +
@@ -224,7 +226,7 @@ function viewOnAir(s){
     '<div class="chips sug" role="group" aria-label="Suggestions"><span class="hint">Suggestions:</span>' + suggestions(s, serverNow()).ticker.map(function(t){ return '<button type="button" class="chip" data-act="sugTicker" data-t="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '</div>' +
     '<button class="btn primary" type="submit">Save ticker</button></form>' +
     '<form novalidate class="pn" data-form="breaking"><div class="lb">Breaking banner</div>' + field('breaking', 'Banner text', '<input id="f-breaking" name="text" maxlength="120" value="' + esc(L.breaking.text) + '">') +
-    field('kind', 'Type of message', '<select id="f-kind" name="kind">' + options(Object.keys(KIND_LABEL).filter(function(k){ return k !== 'general'; }).map(function(k){ return [k, KIND_LABEL[k]]; }).concat([['typhoon', 'Typhoon'], ['general', KIND_LABEL.general]]), L.breaking.kind || 'general') + '</select>') +
+    field('kind', 'Type of message', '<select id="f-kind" name="kind">' + options(kindChoices(L.breaking.kind).filter(function(k){ return k !== 'general'; }).map(function(k){ return [k, KIND_LABEL[k]]; }).concat([['typhoon', 'Typhoon'], ['general', KIND_LABEL.general]]), L.breaking.kind || 'general') + '</select>') +
     (function(){ var b = suggestions(s, serverNow()).banner; return b.length ? '<div class="chips sug" role="group" aria-label="Suggestions"><span class="hint">Suggestions:</span>' + b.map(function(x){ return '<button type="button" class="chip" data-act="sugBanner" data-k="' + esc(x.kind) + '" data-t="' + esc(x.text) + '">' + ic(x.kind === 'typhoon' ? 'typhoon' : KIND_ICON[x.kind]) + esc(x.text) + '</button>'; }).join('') + '</div>' : ''; })() +
     field('bannerPos', 'Where it shows', '<div class="seg" role="radiogroup">' + [['above', 'Above the ticker'], ['below', 'Below the ticker']].map(function(o){ return '<label><input type="radio" name="bannerPos" value="' + o[0] + '" data-live="bannerPos"' + ((L.bannerPos || 'above') === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>') +
     '<div class="btns"><button class="btn primary" type="submit">Show banner</button><button class="btn" type="button" data-act="clearBanner">Clear banner</button></div></form>';
@@ -236,6 +238,7 @@ function syncOnAir(){
   ['scene', 'spotlight'].forEach(function(k){ var e = document.querySelector('[data-live="' + k + '"]'); if (e && document.activeElement !== e) e.value = L[k]; });
   document.querySelectorAll('[data-live="signal"]').forEach(function(r){ r.checked = Number(r.value) === (L.signal || 0); });
   document.querySelectorAll('[data-live="mapStyle"]').forEach(function(r){ r.checked = r.value === (L.mapStyle || 'simple'); });
+  var hn = document.getElementById('heat-now'); if (hn) hn.outerHTML = heatNow(ADM.state);
 }
 /* the mini map and the live preview of the announcement form */
 function afterDraw(){
@@ -296,7 +299,18 @@ function liveView(open){
 /* the Back button fades back after 2.5 s without the mouse moving, so the view stays clean */
 function nudgeIdle(){ var box = document.getElementById('liveview'); box.classList.remove('idle'); clearTimeout(LV_IDLE); LV_IDLE = setTimeout(function(){ box.classList.add('idle'); }, 2500); }
 
-function fitPreview(){ var p = $('.preview'); if (p) p.style.setProperty('--s', p.clientWidth / 1920); }
+/* the stream is drawn at its real 1920 × 1080 and scaled to fit the box. The scale follows the box on every frame
+   while it changes size (the menu folding, the window resizing), so the picture glides instead of jumping. */
+var previewRO = null;
+function fitPreview(){
+  var p = $('.preview'); if (!p) return;
+  p.style.setProperty('--s', p.clientWidth / 1920);
+  if (window.ResizeObserver && p !== fitPreview.watched){
+    if (previewRO) previewRO.disconnect();
+    previewRO = new ResizeObserver(function(en){ en.forEach(function(e){ e.target.style.setProperty('--s', e.contentRect.width / 1920); }); });
+    previewRO.observe(p); fitPreview.watched = p;
+  }
+}
 
 /* ---------- Heat index ---------- */
 function viewHeat(s){
@@ -372,7 +386,7 @@ function annForm(a){
   return '<div class="ann-edit"><form novalidate class="pn ann-form" data-form="announce"' + (a.id ? ' data-id="' + esc(a.id) + '"' : '') + ' data-kind="' + esc(a.kind) + '"><div class="lb">' + (a.id ? 'Edit announcement' : 'New announcement') + '</div>' +
     (a.id ? '' : '<div class="chips tpl" role="group" aria-label="Start from"><span class="hint">Start from:</span>' + allTemplates().map(function(t){ return '<button type="button" class="chip' + (t.own ? ' own' : '') + '" data-act="tpl" data-tpl="' + t.id + '">' + ic(KIND_ICON[t.fields.kind]) + esc(t.label) + '</button>'; }).join('') + '</div>') +
     (ADM.restored ? '<p class="restored">Your unsaved draft was brought back. <button type="button" class="linkish" data-act="discardDraft">Start over</button></p>' : '') +
-    field('kind', 'Type', '<select id="f-kind" name="kind">' + options(Object.keys(KIND_LABEL).map(function(k){ return [k, KIND_LABEL[k]]; }), a.kind) + '</select>') +
+    field('kind', 'Type', '<select id="f-kind" name="kind">' + options(kindChoices(a.kind).map(function(k){ return [k, KIND_LABEL[k]]; }), a.kind) + '</select>') +
     field('title', 'Title', '<input id="f-title" name="title" maxlength="90" value="' + esc(a.title || '') + '">', 'In plain words, like “No face-to-face classes this afternoon”.') +
     field('towns', 'Towns', '<div class="town-pick"><div class="pick-map map-box" id="pick-map" aria-hidden="true"></div><div>' + toggle('allTowns', 'All towns', a.towns === 'all') + '<button type="button" class="chip" data-act="clearTowns">Clear</button>' + checks('towns', TOWNS.map(function(t){ return [t.id, t.name]; }), towns) + '</div></div>', 'Tap towns on the map or in the list.') +
     field('barangays', 'Barangays (optional)', '<input id="f-barangays" name="barangays" value="' + esc(a.barangays || '') + '">') +
@@ -406,13 +420,17 @@ function viewSettings(s){
 var ICON_CHOICES = ['general', 'school', 'work', 'water', 'power', 'cooling', 'health', 'program', 'fuel', 'typhoon', 'users', 'pin', 'clock', 'sun', 'shirt', 'radio', 'check'];
 function kindsSection(s){
   var K = s.settings.kinds || {};
-  var row = function(id){ var own = !!(K[id] && K[id].custom), changed = !!K[id];
-    return '<form novalidate class="kind-row" data-form="kind" data-id="' + esc(id) + '"><span class="kchip k-' + esc(id) + '">' + ic(KIND_ICON[id] || 'general') + '</span>' +
+  var row = function(id){ var own = !!(K[id] && K[id].custom), changed = !!K[id] && !own;
+    return '<form novalidate class="kind-row" data-form="kind" data-id="' + esc(id) + '"><span class="kchip k-' + esc(id) + '" title="How it looks on the stream">' + ic(KIND_ICON[id] || 'general') + '</span>' +
       '<input name="label" maxlength="32" value="' + esc(KIND_LABEL[id]) + '" aria-label="Name"><input name="color" type="color" value="' + esc(KIND_COLOR[id] || '#4A5D6B') + '" aria-label="Colour">' +
       '<select name="icon" aria-label="Icon">' + options(ICON_CHOICES.map(function(n){ return [n, n]; }), KIND_ICON[id] || 'general') + '</select>' +
-      '<button class="btn" type="submit">Save</button>' + (changed ? '<button class="btn ' + (own ? 'danger' : 'ghost') + '" type="button" data-act="kindReset" data-id="' + esc(id) + '" data-own="' + (own ? 1 : 0) + '">' + (own ? 'Remove' : 'Reset') + '</button>' : '') + '</form>'; };
-  return '<section class="pn"><div class="lb">Announcement types</div><p class="hint">Each type has its own colour on the stream: on the card, the map marker and the map key. Rename or recolour them, or add your own.</p>' +
-    '<div class="kind-list">' + Object.keys(KIND_LABEL).map(row).join('') + '</div>' +
+      '<span class="k-acts"><button class="btn k-save" type="submit">Save</button>' +
+      (changed ? '<button class="btn ghost" type="button" data-act="kindReset" data-id="' + esc(id) + '" data-own="0" title="Back to its own name, colour and icon">Reset</button>' : '') +
+      (id === 'general' ? '' : '<button class="btn danger" type="button" data-act="' + (own ? 'kindReset' : 'kindHide') + '" data-id="' + esc(id) + '" data-own="1">Remove</button>') + '</span></form>'; };
+  var hidden = Object.keys(KIND_LABEL).filter(function(k){ return KIND_HIDDEN[k]; });
+  return '<section class="pn"><div class="lb">Announcement types</div><p class="hint">Each type has its own colour on the stream: on the card, the map marker and the map key. Change a name, colour or icon and press Save. Remove the ones you don’t use; built-in ones can be brought back.</p>' +
+    '<div class="kind-list">' + Object.keys(KIND_LABEL).filter(function(k){ return !KIND_HIDDEN[k]; }).map(row).join('') + '</div>' +
+    (hidden.length ? '<div class="kind-gone"><span class="hint">Removed:</span>' + hidden.map(function(k){ return '<button type="button" class="chip" data-act="kindShow" data-id="' + esc(k) + '" title="Put it back on the lists">' + ic(KIND_ICON[k] || 'general') + esc(KIND_LABEL[k]) + '<b>Bring back</b></button>'; }).join('') + '</div>' : '') +
     '<form novalidate class="kind-row add" data-form="kind"><span class="kchip" style="background:#4A5D6B">' + ic('plus') + '</span><input name="label" maxlength="32" placeholder="New type, like Road closure" aria-label="Name of the new type"><input name="color" type="color" value="#2F6F8F" aria-label="Colour"><select name="icon" aria-label="Icon">' + options(ICON_CHOICES.map(function(n){ return [n, n]; }), 'general') + '</select><button class="btn primary" type="submit">Add type</button></form></section>';
 }
 function templatesSection(s){
@@ -456,6 +474,30 @@ function viewFuel(s){
   return html;
 }
 /* a picked logo is drawn onto a 96×96 square (kept whole, centred) and saved as a small WebP (PNG where WebP isn't available) */
+/* a person's face: their picture if they added one, otherwise their initials on their colour */
+function face(p){ return p && p.photo ? '<img src="' + esc(p.photo) + '" alt="" decoding="async">' : esc((p && p.initials) || ''); }
+function drawWho(){ var w = ADM.me; if (!w) return; $('#who').innerHTML = '<span class="avatar" style="--c:' + esc(w.color || '#2FA34E') + '">' + (w.photo ? face(w) : esc(w.initials || 'ME')) + '</span><span>' + esc(w.name) + '</span>'; }
+/* a profile picture: cropped to a square from the middle and made small (160 × 160) before it is sent */
+function readPhoto(input){
+  var file = input.files && input.files[0], id = input.getAttribute('data-photo'); if (!file) return;
+  var img = new Image(), url = URL.createObjectURL(file);
+  img.onload = function(){
+    var S = 160, c = document.createElement('canvas'); c.width = c.height = S; var g = c.getContext('2d'), side = Math.min(img.width, img.height);
+    g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, S, S); URL.revokeObjectURL(url);
+    var data = c.toDataURL('image/webp', 0.82); if (data.indexOf('data:image/webp') !== 0) data = c.toDataURL('image/jpeg', 0.82);
+    setPhoto(id, data);
+  };
+  img.onerror = function(){ URL.revokeObjectURL(url); toast('That file isn’t a picture we can read. Try a JPG or PNG.'); };
+  img.src = url;
+}
+function setPhoto(id, data){
+  send({ type: 'people.photo', id: id, photo: data }).then(function(r){
+    if (!r.ok){ if (r.error) toast(r.error); return; }
+    ADM.people = r.people;
+    if (ADM.me && ADM.me.id === id){ ADM.me.photo = data; drawWho(); }
+    toast(data ? 'Picture saved.' : 'Picture removed.'); render(true);
+  });
+}
 function readLogo(input){
   var file = input.files && input.files[0]; if (!file) return;
   input.closest('form').classList.add('dirty');   // mark it now, so a redraw while the picture loads keeps this form
@@ -476,7 +518,8 @@ function readLogo(input){
 function viewPeople(s){
   var me = ADM.me || {}, list = ADM.people || [];
   return '<section class="pn"><div class="lb">People</div><ul class="people">' + list.map(function(p){
-      return '<li><span class="avatar" style="--c:' + esc(p.color) + '">' + esc(p.initials) + '</span><span class="pname">' + esc(p.name) + (p.id === me.id ? ' <span class="hint">(you)</span>' : '') + (p.locked ? ' <span class="hint">· locked for now</span>' : '') + '</span>' +
+      return '<li><span class="avatar" style="--c:' + esc(p.color) + '">' + face(p) + '</span><span class="pname">' + esc(p.name) + (p.id === me.id ? ' <span class="hint">(you)</span>' : '') + (p.locked ? ' <span class="hint">· locked for now</span>' : '') + '</span>' +
+        ((me.admin || p.id === me.id || ADM.me && ADM.me.dev) ? '<span class="btns"><label class="btn"><input type="file" accept="image/png,image/jpeg,image/webp" hidden data-photo="' + esc(p.id) + '">' + (p.photo ? 'Change picture' : 'Add picture') + '</label>' + (p.photo ? '<button type="button" class="btn ghost" data-act="photoClear" data-id="' + esc(p.id) + '">Remove picture</button>' : '') + '</span>' : '') +
         (me.admin ? '<span class="btns"><button type="button" class="btn" data-act="resetPin" data-id="' + esc(p.id) + '">Reset PIN</button>' + (p.id !== me.id ? '<button type="button" class="btn danger" data-act="removePerson" data-id="' + esc(p.id) + '">Remove</button>' : '') + '</span>' : '') + '</li>';
     }).join('') + '</ul>' + (me.admin ? '' : '<p class="hint">Only ' + esc((list[0] || {}).name || 'the first account') + ' can add people or reset PINs.</p>') + '</section>' +
     (me.admin && list.length < 3 ? '<form novalidate class="pn" data-form="person"><div class="lb">Add a person</div><div class="row2">' + field('name', 'Name', '<input id="f-name" name="name" maxlength="40">') + field('pin', 'Their 6-digit PIN', '<input id="f-pin" name="pin" inputmode="numeric" maxlength="6" autocomplete="new-password">', 'Tell them in person; they can’t see it here again.') + '</div><button class="btn primary" type="submit">Add</button></form>' : '');
@@ -540,6 +583,7 @@ function onChange(ev){
   var t = ev.target;
   if (t.hasAttribute('data-fuel-week')){ ADM.fuelWeek = t.value; render(true); return; }
   if (t.id === 'f-logo'){ readLogo(t); return; }
+  if (t.hasAttribute('data-photo')){ readPhoto(t); t.value = ''; return; }
   if (t.hasAttribute('data-tauto')){ var ta = {}; ta[t.getAttribute('data-tauto')] = t.checked; send({ type: 'live.set', tickerAuto: ta }); return; }
   if (t.hasAttribute('data-widget')){ var w = {}; w[t.getAttribute('data-widget')] = t.checked; send({ type: 'live.set', widgets: w }); return; }
   var k = t.getAttribute('data-live');
@@ -626,7 +670,9 @@ function onClick(ev){
   if (act === 'saveTpl'){ var tf = b.closest('form'), ta = formToAction('announce', readForm(tf)); if (!ta.title){ toast('Give it a title first: the quick start is named after it.'); return; }
     send({ type: 'template.save', label: ta.title, fields: ta }).then(function(r){ if (r.ok) toast('Saved as a quick start: ' + ta.title); }); return; }
   if (act === 'tplDel'){ var tid = b.getAttribute('data-id'); askInPage('Remove this quick start?', 'Remove', 'Keep it').then(function(ok){ if (ok) send({ type: 'template.delete', id: tid }); }); return; }
-  if (act === 'kindReset'){ var kid = b.getAttribute('data-id'), own = b.getAttribute('data-own') === '1'; askInPage(own ? 'Remove this type?' : 'Put this type back to its own name and colour?', own ? 'Remove' : 'Reset', 'Cancel').then(function(ok){ if (ok) send({ type: 'kind.delete', id: kid }); }); return; }
+  if (act === 'kindHide'){ var hid = b.getAttribute('data-id'); askInPage('Remove “' + (KIND_LABEL[hid] || hid) + '” from the lists? You can bring it back here any time.', 'Remove', 'Keep it').then(function(ok){ if (ok) send({ type: 'kind.hide', id: hid, hidden: true }).then(function(r){ if (r.ok) toast('Removed. Bring it back from “Removed” any time.'); else if (r.error) toast(r.error); }); }); return; }
+  if (act === 'kindShow'){ send({ type: 'kind.hide', id: b.getAttribute('data-id'), hidden: false }); return; }
+  if (act === 'kindReset'){ var kid = b.getAttribute('data-id'), own = b.getAttribute('data-own') === '1'; askInPage(own ? 'Remove this type?' : 'Put this type back to its own name and colour?', own ? 'Remove' : 'Reset', 'Cancel').then(function(ok){ if (ok) send({ type: 'kind.delete', id: kid }).then(function(r){ if (!r.ok && r.error) toast(r.error); }); }); return; }
   if (act === 'tpl'){ var t = findTemplate(b.getAttribute('data-tpl')); if (t) applyTemplate(b.closest('form'), t); }
   if (act === 'discardDraft'){ var fd = b.closest('form'), did = fd && fd.getAttribute('data-id'); clearDraft(draftKey(did)); ADM.editing = did || 'new'; render(true); }
   if (act === 'dupAnn'){ var src = ADM.state.announcements.filter(function(x){ return x.id === id; })[0]; if (src){ var copy = JSON.parse(JSON.stringify(src)); delete copy.id; delete copy.lifted; delete copy.liftedAt; copy.start = serverNow(); copy.end = null; ADM.editing = copy; render(true); } }
@@ -645,6 +691,8 @@ function onClick(ev){
   if (act === 'unpick') goSign(function(){ SIGN.pick = null; }, true);
   if (act === 'signOut') fetch('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(function(){ location.hash = ''; location.reload(); });
   if (act === 'resetPin'){ var np = prompt('New 6-digit PIN for this person:'); if (np !== null) send({ type: 'people.reset', id: id, pin: np.trim() }).then(function(r){ if (r.ok){ ADM.people = r.people; toast('PIN reset. Their other sessions were signed out.'); render(true); } }); }
+  if (act === 'loadPreview'){ b.parentNode.innerHTML = previewFrame(); fitPreview(); return; }
+  if (act === 'photoClear'){ setPhoto(id, null); return; }
   if (act === 'removePerson') askInPage('Remove this person? They will be signed out everywhere.', 'Remove', 'Keep them').then(function(ok){ if (ok) send({ type: 'people.remove', id: id }).then(function(r){ if (r.ok){ ADM.people = r.people; render(true); } }); });
   if (act === 'delAnn'){
     flushDelete();
@@ -657,7 +705,7 @@ function onClick(ev){
 function start(){
   fetch('/api/admin/whoami').then(function(r){ return r.status === 403 ? null : r.json(); }).then(function(w){
     if (!w){ signInNeeded(); return; }
-    ADM.me = w; $('#who').innerHTML = '<span class="avatar" style="--c:' + esc(w.color || '#2FA34E') + '">' + esc(w.initials || 'ME') + '</span><span>' + esc(w.name) + '</span>';
+    ADM.me = w; drawWho();
     loadPeople().then(function(){ if (ADM.started) return; ADM.started = true; connect({ live: true, onState: function(s){ ADM.state = s; render(); } }); });
   }, function(){ toast('Couldn’t reach the server.'); });
 }

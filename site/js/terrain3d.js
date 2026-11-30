@@ -36,6 +36,12 @@ function metresAt(H, x, y){
   return m[y0 * H.w + x0] * (1 - tx) * (1 - ty) + m[y0 * H.w + x1] * tx * (1 - ty) + m[y1 * H.w + x0] * (1 - tx) * ty + m[y1 * H.w + x1] * tx * ty;
 }
 
+/* a phone, a tablet, or a computer with little memory or few cores */
+function lowEndDevice(){
+  const n = navigator, mem = n.deviceMemory || 8, cores = n.hardwareConcurrency || 8;
+  const touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+  return mem <= 4 || cores <= 4 || (touch && Math.min(screen.width, screen.height) < 900) || /Android|iPhone|iPad|Mobile/i.test(n.userAgent || '');
+}
 function create(el, opts){
   const towns = opts.towns, pt = mapProjector(towns);
   /* metres per map unit, from the projection (0.1° of latitude ≈ 11.1 km) */
@@ -55,9 +61,14 @@ function create(el, opts){
   const townAt = function(x, y){ const s = shapes.find(function(sh){ return sh.polys.some(function(p){ return inPoly([x, y], p[0]); }); }); return s ? s.id : null; };
 
   /* ---------- scene ---------- */
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: !!opts.seeThrough, powerPreference: 'high-performance' });
+  /* lighter on phones, tablets and modest computers (and in the panel's small preview): fewer pixels,
+     a coarser ground, fewer clouds, about 30 frames a second. The stream computer keeps the full picture. */
+  const LITE = opts.lite != null ? !!opts.lite : lowEndDevice();
+  const FPS = opts.preview ? 24 : LITE ? 30 : 0;
+  const renderer = new THREE.WebGLRenderer({ antialias: !LITE && !opts.preview, alpha: !!opts.seeThrough, powerPreference: LITE ? 'default' : 'high-performance' });
   if (opts.seeThrough) renderer.setClearColor(0x000000, 0);   // the stream: the page's moving green shows round the map
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  /* the preview is shown at about a third of its size, so it is drawn with fewer pixels too */
+  renderer.setPixelRatio(opts.preview ? 0.5 : Math.min(LITE ? 1.25 : 2, window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const canvas = renderer.domElement; canvas.className = 't3-canvas';
   const labels = document.createElement('div'); labels.className = 't3-labels';
@@ -160,7 +171,7 @@ function create(el, opts){
   }
 
   function buildGround(){
-    const segX = 399, segY = Math.round(segX * BOX.h / BOX.w);
+    const segX = LITE || opts.preview ? 239 : 399, segY = Math.round(segX * BOX.h / BOX.w);
     const geo = new THREE.PlaneGeometry(BOX.w, BOX.h, segX, segY); geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++){ const mx = pos.getX(i) + 500, my = pos.getZ(i) + 380; const m = metresAt(H, mx, my) * (opts.seeThrough ? edgeFade(mx, my) : 1); pos.setY(i, m > 0.5 ? lift(m) + 0.12 : 0); }   // land sits just above the water
@@ -200,7 +211,7 @@ function create(el, opts){
   };
   (function(){
     const rnd = seeded(42), span = { x0: -760, x1: 760, z0: -560, z1: 560 };
-    for (let i = 0; i < 32; i++){
+    for (let i = 0; i < (LITE || opts.preview ? 14 : 32); i++){
       const bank = new THREE.Group(), y = CLOUD_LOW + rnd() * (CLOUD_HIGH - CLOUD_LOW), w = 0.7 + rnd() * 0.8;
       bank.position.set(span.x0 + rnd() * (span.x1 - span.x0), y, span.z0 + rnd() * (span.z1 - span.z0));
       const parts = 7 + Math.floor(rnd() * 5);
@@ -414,9 +425,27 @@ function create(el, opts){
   const PIN = { lon: 122.75, lat: 14.15 }, INTRO_MS = 4300;
   let intro = null;
   function lonLatDir(lon, lat){ const phi = (lon + 180) * Math.PI / 180, th = (90 - lat) * Math.PI / 180; return new THREE.Vector3(-Math.cos(phi) * Math.sin(th), Math.cos(th), Math.sin(phi) * Math.sin(th)); }
+  /* the countries of the world, painted onto the globe: land in PIO green with lighter borders, the sea dark.
+     The picture is "equirectangular": x is longitude, y is latitude, which is how the sphere is wrapped. */
+  let world = null;
+  function paintWorld(mat){
+    const W = LITE ? 2048 : 4096, Hh = W / 2, c = document.createElement('canvas'); c.width = W; c.height = Hh;
+    const g = c.getContext('2d'), X = function(lon){ return (lon + 180) / 360 * W; }, Y = function(lat){ return (90 - lat) / 180 * Hh; };
+    g.fillStyle = '#05231A'; g.fillRect(0, 0, W, Hh);
+    const trace = function(){ g.beginPath(); world.forEach(function(cn){ cn.p.forEach(function(ring){ ring.forEach(function(pt, i){ i ? g.lineTo(X(pt[0]), Y(pt[1])) : g.moveTo(X(pt[0]), Y(pt[1])); }); g.closePath(); }); }); };
+    trace(); g.fillStyle = '#1C5A37'; g.fill('evenodd');
+    g.lineJoin = 'round'; g.strokeStyle = 'rgba(160,230,180,.55)'; g.lineWidth = W / 2048; trace(); g.stroke();
+    /* the Philippines a little brighter, so the eye finds it on the way in */
+    const ph = world.filter(function(cn){ return cn.n === 'Philippines'; });
+    if (ph.length){ g.beginPath(); ph[0].p.forEach(function(ring){ ring.forEach(function(pt, i){ i ? g.lineTo(X(pt[0]), Y(pt[1])) : g.moveTo(X(pt[0]), Y(pt[1])); }); g.closePath(); }); g.fillStyle = '#2FA34E'; g.fill('evenodd'); g.strokeStyle = 'rgba(210,255,220,.9)'; g.lineWidth = W / 1400; g.stroke(); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    mat.map = t; mat.color.set('#FFFFFF'); mat.needsUpdate = true;
+  }
   function buildIntro(){
     const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 1, 0.001, 200);
-    sc.add(new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), new THREE.MeshBasicMaterial({ color: '#06281C' })));
+    const globeMat = new THREE.MeshBasicMaterial({ color: '#06281C' });
+    sc.add(new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), globeMat));
+    if (world) paintWorld(globeMat);
     /* the grid: a line every 15° of latitude and longitude */
     const pts = [];
     for (let lat = -75; lat <= 75; lat += 15) for (let lon = -180; lon < 180; lon += 3){ pts.push(lonLatDir(lon, lat).multiplyScalar(1.002), lonLatDir(lon + 3, lat).multiplyScalar(1.002)); }
@@ -456,22 +485,30 @@ function create(el, opts){
     I.cam.up.set(0, 1, 0); I.cam.lookAt(new THREE.Vector3().lerpVectors(new THREE.Vector3(), target, Math.min(1, e * 1.15)));
     const pulse = 0.04 + Math.sin(t / 220) * 0.012; I.pin.scale.set(pulse * (1 + e * 0.2), pulse * (1 + e * 0.2), 1);
     I.label.style.opacity = String(Math.max(0, Math.min(1, (k - 0.35) / 0.2)) * (k > 0.85 ? Math.max(0, (1 - k) / 0.15) : 1));
-    veil.style.opacity = k > 0.82 ? String(Math.min(1, (k - 0.82) / 0.18) * 0.95) : '0';
+    veil.style.opacity = '0';
     renderer.render(I.scene, I.cam);
-    return k >= 1 && !!H;   // done once the camera has arrived and the map is ready
+    if (k >= 1 && H){   // arrived, and the map is ready: keep this last picture to dissolve from
+      const snap = document.createElement('canvas'); snap.width = canvas.width; snap.height = canvas.height; snap.className = 't3-snap';
+      try { snap.getContext('2d').drawImage(canvas, 0, 0); el.appendChild(snap); setTimeout(function(){ snap.remove(); }, 1700); } catch (e) {}
+      return true;
+    }
+    return false;
   }
   function endIntro(){
     intro.label.remove(); intro = null; labels.style.opacity = '';
     /* land on the map: start high above, straight down, then glide to the usual view; the flash fades out */
     const g = goal(state.flyTarget || null);
-    view.target.copy(g.target); view.dist = g.dist * 3.2; view.polar = 0;
-    fly = { from: { target: view.target.clone(), dist: view.dist, polar: 0 }, to: g, hop: 0, t0: performance.now(), ms: 2600 };
+    view.target.copy(g.target); view.dist = g.dist * 2.1; view.polar = 0;
+    fly = { from: { target: view.target.clone(), dist: view.dist, polar: 0 }, to: g, hop: 0, t0: performance.now(), ms: 3000 };
     el.classList.add('t3-landing'); setTimeout(function(){ el.classList.remove('t3-landing'); }, 1200);
   }
 
+  let lastDraw = 0;
   function frame(t){
     raf = 0;
     if (!el.isConnected) return;   // moved off the page for a moment (the page redraws round it); it is put back straight away
+    if (FPS && t - lastDraw < 1000 / FPS - 2){ kick(); return; }   // a lighter frame rate on modest devices
+    lastDraw = t;
     const dt = Math.min(0.05, (t - (last || t)) / 1000); last = t;
     if (intro){ if (tickIntro(t)) endIntro(); else { kick(); return; } }
     let moving = false;
@@ -538,7 +575,7 @@ function create(el, opts){
   }
 
   /* ---------- start ---------- */
-  if (opts.intro && !lessMotion()){ labels.style.opacity = '0'; loadImage('data/satellite.jpg?v=' + APP_VER).then(function(img){ sat = sat || img; intro = buildIntro(); kick(); }, function(){}); }
+  if (opts.intro && !lessMotion()){ labels.style.opacity = '0'; Promise.all([loadImage('data/satellite.jpg?v=' + APP_VER), fetch('data/world.json?v=' + APP_VER).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; })]).then(function(got){ sat = sat || got[0]; world = got[1] && got[1].countries; intro = buildIntro(); kick(); }, function(){}); }
   const ready = Promise.all([loadHeights(), loadImage('data/satellite.jpg?v=' + APP_VER).catch(function(){ return null; })]).then(function(r){
     H = r[0]; sat = r[1];
     buildGround(); buildLights(); buildLabels(); paintGround(); paintLabels();

@@ -83,7 +83,7 @@ export default {
 
     const who = await isAdmin(request, env);
     if (!who) return json({ error: 'Please sign in.' }, 403);
-    if (route === 'whoami') return json({ id: who.id, name: who.name, admin: !!who.admin, initials: who.initials, color: who.color });
+    if (route === 'whoami') return json({ id: who.id, name: who.name, admin: !!who.admin, initials: who.initials, color: who.color, photo: who.photo || null });
     let action; try { action = await request.json(); } catch (e) { return json({ ok: false, error: 'Bad request' }, 400); }
     const out = await ask(env, '/action', { action: action, who: who });
     if (out.ok) ctx.waitUntil(caches.default.delete(STATE_CACHE));

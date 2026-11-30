@@ -53,6 +53,8 @@ function renderLive(){
   var now = serverNow(), hs = heatStatus(s, now), L = hs.level, W = s.live.widgets, stage = document.getElementById('stage');
   ANN_PAGE_MS = TOUR_SLOT_MS = (s.live.pageSeconds || 15) * 1000;   // how long each page stays (On air > Page time)
   stage.style.setProperty('--heat', L.level ? L.fill : '#8FA699');
+  /* the big number: a brighter tone of the level's colour, so deep red and orange read on the dark-green screen */
+  stage.style.setProperty('--heat-text', ({ 1: '#FFF04D', 2: '#FFB733', 3: '#FF7433', 4: '#FF4040' })[L.level] || '#B8CCBF');
   stage.style.setProperty('--heat-ink', L.ink);
   var scene = sceneFor(s, L.level, now);
   if (scene !== LIVE.scene){ LIVE.scene = scene; applyScene(stage, scene); if (WX) WX.kick(); }   // wakes the weather layer (and redraws its still frame)
@@ -83,7 +85,7 @@ function renderLive(){
     var sat = s.live.mapStyle === 'satellite';
     if (use3D()){
       /* the 3D terrain: built once, then only told what changed; it glides to the tour's town by itself */
-      if (!LIVE.t3){ var box = document.getElementById('map'); box.innerHTML = ''; LIVE.mapSvg = null; LIVE.t3 = Terrain3D.create(box, { towns: LIVE.geo.towns, orbit: true, seeThrough: true, intro: location.search.indexOf('preview') < 0 }); if (LIVE.insets) LIVE.t3.inset(LIVE.insets[0], LIVE.insets[1]); }
+      if (!LIVE.t3){ var box = document.getElementById('map'); box.innerHTML = ''; LIVE.mapSvg = null; LIVE.t3 = Terrain3D.create(box, { towns: LIVE.geo.towns, orbit: true, seeThrough: true, intro: location.search.indexOf('preview') < 0, preview: location.search.indexOf('preview') >= 0, lite: /[?&]lite=1/.test(location.search) ? true : /[?&]lite=0/.test(location.search) ? false : undefined }); if (LIVE.insets) LIVE.t3.inset(LIVE.insets[0], LIVE.insets[1]); }
       LIVE.t3.set({ scene: LIVE.scene, night: isNight(now), spotlight: target, marked: marked, satellite: sat, signal: s.live.signal || 0, heat: L.fill });
       LIVE.t3.fly(target);
     } else drawMap(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: target, lift: target, marked: marked, labels: 'full', satellite: sat }));

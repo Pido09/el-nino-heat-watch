@@ -36,7 +36,7 @@ export async function verifyPin(pin, rec){
 
 /* what the "Who's editing?" screen may see */
 export function profiles(accounts, now){
-  return accounts.map(function(a){ return { id: a.id, name: a.name, initials: a.initials, color: a.color, locked: (a.lockedUntil || 0) > now }; });
+  return accounts.map(function(a){ return { id: a.id, name: a.name, initials: a.initials, color: a.color, photo: a.photo || null, locked: (a.lockedUntil || 0) > now }; });
 }
 
 export function newSession(id, now){ return { token: randomHex(32), id: id, exp: now + SESSION_MS }; }
@@ -82,8 +82,20 @@ export async function makeAccount(name, pin, isAdmin, index){
 }
 
 /* People: only the first (admin) account may add, reset or remove */
+/* a profile picture: a small webp or jpeg (the panel shrinks it to 160 px before sending) */
+export const MAX_PHOTO = 60000;
+export function validPhoto(p){ return p === null || (typeof p === 'string' && p.length <= MAX_PHOTO && /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+\/=]+$/.test(p)); }
 export async function peopleAction(accounts, act, whoId){
   const me = accounts.find(function(a){ return a.id === whoId; });
+  /* anyone may change their own picture; the first account may change anyone's */
+  if (act.type === 'people.photo'){
+    const j = accounts.findIndex(function(a){ return a.id === (act.id || whoId); });
+    if (!me || j < 0) return { ok: false, field: 'photo', error: 'That person no longer exists.' };
+    if (accounts[j].id !== me.id && !me.admin) return { ok: false, field: 'photo', error: 'You can only change your own picture.' };
+    if (!validPhoto(act.photo)) return { ok: false, field: 'photo', error: 'That picture can’t be used. Try a smaller JPG or PNG.' };
+    const list = accounts.slice(); list[j] = Object.assign({}, list[j], { photo: act.photo || null });
+    return { ok: true, accounts: list };
+  }
   if (!me || !me.admin) return { ok: false, field: 'people', error: 'Only the first account can manage people.' };
   if (act.type === 'people.add'){
     if (accounts.length >= MAX_ACCOUNTS) return { ok: false, field: 'name', error: 'There can be up to 3 people.' };

@@ -85,6 +85,7 @@ const ACTIONS = {
   },
   'announce.save': function(s, a, who, now){
     if (KINDS.indexOf(a.kind) < 0 && customKinds(s).indexOf(a.kind) < 0) return no('kind', 'Pick the type of announcement.');
+    if ((s.settings.hiddenKinds || []).indexOf(a.kind) >= 0 && !s.announcements.some(function(x){ return x.id === a.id && x.kind === a.kind; })) return no('kind', 'That type was removed in Settings. Pick another, or bring it back there.');
     const title = text(a.title);
     if (!title || title.length > 90) return no('title', 'Write a title of up to 90 characters.');
     let towns = a.towns;
@@ -205,6 +206,17 @@ const ACTIONS = {
     if (!K[a.id]) return no('id', 'Nothing to reset.');
     if (K[a.id].custom && s.announcements.some(function(x){ return x.kind === a.id && announcementStatus(x, now) !== 'ended'; })) return no('id', 'Some announcements still use this type. Change or delete them first.');
     delete K[a.id];
+  },
+  /* a built-in type taken off the lists (or brought back). Announcements already using it keep it. */
+  'kind.hide': function(s, a, who, now){
+    if (KINDS.indexOf(a.id) < 0) return no('id', 'That type no longer exists.');
+    if (a.id === 'general') return no('id', 'Announcement is the type everything else falls back to, so it stays. You can rename it.');
+    const H = (s.settings.hiddenKinds || []).filter(function(k){ return k !== a.id; });
+    if (a.hidden){
+      if (s.announcements.some(function(x){ return x.kind === a.id && announcementStatus(x, now) !== 'ended'; })) return no('id', 'Some announcements still use this type. Change or end them first.');
+      H.push(a.id);
+    }
+    s.settings.hiddenKinds = H;
   },
   /* a quick start saved from the announcement form */
   'template.save': function(s, a, who, now){

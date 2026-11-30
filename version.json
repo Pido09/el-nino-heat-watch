@@ -1,8 +1,6 @@
 {
-  "ver": "v20",
+  "ver": "v21",
   "notes": [
-    "Stream: Earth-to-Camarines Norte opening, tips with icons, temperature in its heat colour, time on the ticker, banner above or below the ticker, cards update in place with NEW / UPDATED",
-    "Panel: no more leave-without-saving, enlarged editing, welcome after sign-in, collapsible menu, People in Settings",
-    "Announcements: a colour per type, your own types and quick starts, Governor or Mayor filled in"
+    "Profile pictures for people; any announcement type can be edited or removed (built-in ones brought back); heat index on On air; brighter temperature with glow; Earth intro dissolves into the map, ready for country outlines (tools/make-world.js); preview scales smoothly when the menu folds; lighter 3D, preview on demand and lighter panel on phones and modest computers"
   ]
 }

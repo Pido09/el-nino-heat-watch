@@ -1,7 +1,7 @@
 /* Bantayog Watch · core.js · shared by every page (loaded first).
    Towns, heat levels, Philippine time, the "next PAGASA update" countdown, announcement status,
    and the live link to the server. Plain functions only up top, so tests/run.js can check them. */
-var APP_VER = 'v20';
+var APP_VER = 'v21';
 
 /* ---------- towns ---------- */
 /* The 12 towns, A to Z. psgc is the PSA code used in site/data/towns.geojson. */
@@ -190,14 +190,17 @@ var KIND_ICON = { 'class': 'school', work: 'work', water: 'water', power: 'power
 /* each type has its own colour (never yellow, orange or red: those mean heat). Staff can rename and recolour
    them, and add types of their own, in Settings; applyKinds() puts those in place on every page. */
 var KIND_COLOR = { 'class': '#1E63C6', work: '#3F46B8', water: '#0A88A8', power: '#7B3FC4', health: '#B4236A', program: '#4D7C1F', cooling: '#0F8577', general: '#4A5D6B' };
-var KIND_DEFAULT = null;
+var KIND_DEFAULT = null, KIND_HIDDEN = {};
+/* the types to offer in a form: every type except those taken off the list (the one already chosen always stays) */
+function kindChoices(cur){ return Object.keys(KIND_LABEL).filter(function(k){ return !KIND_HIDDEN[k] || k === cur; }); }
 function applyKinds(state){
   if (!KIND_DEFAULT) KIND_DEFAULT = { label: Object.assign({}, KIND_LABEL), icon: Object.assign({}, KIND_ICON), color: Object.assign({}, KIND_COLOR) };
-  var K = (state && state.settings && state.settings.kinds) || {}, sig = JSON.stringify(K);
+  var K = (state && state.settings && state.settings.kinds) || {}, Hd = (state && state.settings && state.settings.hiddenKinds) || [], sig = JSON.stringify([K, Hd]);
   if (sig === applyKinds.sig) return; applyKinds.sig = sig;
   /* start from the built-in names, then apply staff's own */
   Object.keys(KIND_LABEL).forEach(function(k){ if (!KIND_DEFAULT.label[k]) { delete KIND_LABEL[k]; delete KIND_ICON[k]; delete KIND_COLOR[k]; } });
   Object.assign(KIND_LABEL, KIND_DEFAULT.label); Object.assign(KIND_ICON, KIND_DEFAULT.icon); Object.assign(KIND_COLOR, KIND_DEFAULT.color);
+  KIND_HIDDEN = {}; Hd.forEach(function(k){ KIND_HIDDEN[k] = true; });
   Object.keys(K).forEach(function(k){ KIND_LABEL[k] = K[k].label; KIND_ICON[k] = ICONS[K[k].icon] ? K[k].icon : 'general'; KIND_COLOR[k] = K[k].color; if (KIND_RANK[k] == null) KIND_RANK[k] = 8; });
   if (typeof document === 'undefined') return;
   var st = document.getElementById('kind-colors'); if (!st){ st = document.createElement('style'); st.id = 'kind-colors'; document.head.appendChild(st); }

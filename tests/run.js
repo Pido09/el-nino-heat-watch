@@ -544,6 +544,8 @@ const liveChecks = (async function(){
     const kid = k1.ok && Object.keys(k1.state.settings.kinds)[0];
     check('a type of your own can be added, with a colour and icon', k1.ok && k1.state.settings.kinds[kid].custom === true && k1.state.settings.kinds[kid].color === '#2F6F8F');
     check('announcements can use a type of your own', W.applyAction(k1.state, { type: 'announce.save', kind: kid, title: 'Road closed', towns: ['daet'], start: new Date(now).toISOString(), end: '', reason: 'other' }, 'x', now).ok);
+    check('a built-in type can be removed from the lists and brought back', (function(){ const r = W.applyAction(s0, { type: 'kind.hide', id: 'cooling', hidden: true }, 'x', now); if (!r.ok || r.state.settings.hiddenKinds.indexOf('cooling') < 0) return false; const back = W.applyAction(r.state, { type: 'kind.hide', id: 'cooling', hidden: false }, 'x', now); return back.ok && back.state.settings.hiddenKinds.length === 0; })());
+    check('Announcement (the fallback type) cannot be removed', !W.applyAction(s0, { type: 'kind.hide', id: 'general', hidden: true }, 'x', now).ok);
     check('a built-in type can be renamed and reset', (function(){ const r = W.applyAction(s0, { type: 'kind.save', id: 'water', label: 'Water service', color: '#0A88A8' }, 'x', now); return r.ok && r.state.settings.kinds.water.label === 'Water service' && !r.state.settings.kinds.water.custom && W.applyAction(r.state, { type: 'kind.delete', id: 'water' }, 'x', now).ok; })());
     check('a type needs a name and a real colour', !W.applyAction(s0, { type: 'kind.save', label: '', color: '#000000' }, 'x', now).ok && !W.applyAction(s0, { type: 'kind.save', label: 'X', color: 'red' }, 'x', now).ok);
     const tp = W.applyAction(s0, { type: 'template.save', label: 'Water off in Daet', fields: { kind: 'water', title: 'Water off', towns: ['daet'], declaredBy: 'DWD', evil: 'x' } }, 'x', now);
@@ -634,6 +636,12 @@ const liveChecks = (async function(){
     let full = add.accounts; full = (await AU.peopleAction(full, { type: 'people.add', name: 'Cy', pin: '246802' }, 'p1')).accounts;
     check('no more than 3 accounts', !(await AU.peopleAction(full, { type: 'people.add', name: 'Dee', pin: '111222' }, 'p1')).ok);
     check('only the first account can manage people', !(await AU.peopleAction(full, { type: 'people.add', name: 'X', pin: '111222' }, full[1].id)).ok);
+    { const pic = 'data:image/webp;base64,UklGRg==';
+      const own = await AU.peopleAction(full, { type: 'people.photo', id: full[1].id, photo: pic }, full[1].id);
+      check('anyone can set their own picture', own.ok && own.accounts[1].photo === pic && AU.profiles(own.accounts, 0)[1].photo === pic);
+      check('not someone else’s picture, unless first account', !(await AU.peopleAction(full, { type: 'people.photo', id: full[2].id, photo: pic }, full[1].id)).ok && (await AU.peopleAction(full, { type: 'people.photo', id: full[2].id, photo: pic }, 'p1')).ok);
+      check('picture must be a small image data URL', !(await AU.peopleAction(full, { type: 'people.photo', id: 'p1', photo: 'https://x/y.png' }, 'p1')).ok && !(await AU.peopleAction(full, { type: 'people.photo', id: 'p1', photo: 'data:image/webp;base64,' + 'A'.repeat(70000) }, 'p1')).ok);
+      check('a picture can be removed', (await AU.peopleAction(own.accounts, { type: 'people.photo', id: full[1].id, photo: null }, full[1].id)).accounts[1].photo === null); }
     const reset = await AU.peopleAction(full, { type: 'people.reset', id: full[1].id, pin: '999000' }, 'p1');
     check('resetting a PIN works and unlocks the profile', reset.ok && await AU.verifyPin('999000', reset.accounts[1]) && reset.accounts[1].fails === 0);
     check('a bad new PIN is refused', !(await AU.peopleAction(full, { type: 'people.reset', id: full[1].id, pin: '12' }, 'p1')).ok);
