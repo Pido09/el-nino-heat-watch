@@ -226,7 +226,7 @@ function viewOnAir(s){
     '<div class="chips sug" role="group" aria-label="Suggestions"><span class="hint">Suggestions:</span>' + suggestions(s, serverNow()).ticker.map(function(t){ return '<button type="button" class="chip" data-act="sugTicker" data-t="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '</div>' +
     '<button class="btn primary" type="submit">Save ticker</button></form>' +
     '<form novalidate class="pn" data-form="breaking"><div class="lb">Breaking banner</div>' + field('breaking', 'Banner text', '<input id="f-breaking" name="text" maxlength="120" value="' + esc(L.breaking.text) + '">') +
-    field('kind', 'Type of message', '<select id="f-kind" name="kind">' + options(kindChoices(L.breaking.kind).filter(function(k){ return k !== 'general'; }).map(function(k){ return [k, KIND_LABEL[k]]; }).concat([['typhoon', 'Typhoon'], ['general', KIND_LABEL.general]]), L.breaking.kind || 'general') + '</select>') +
+    field('kind', 'Type of message', '<select id="f-kind" name="kind">' + options(kindChoices(L.breaking.kind).filter(function(k){ return k !== 'general'; }).map(function(k){ return [k, KIND_LABEL[k]]; }).concat([['typhoon', 'Typhoon']]).concat(!KIND_HIDDEN.general || L.breaking.kind === 'general' ? [['general', KIND_LABEL.general]] : []), L.breaking.kind || 'general') + '</select>') +
     (function(){ var b = suggestions(s, serverNow()).banner; return b.length ? '<div class="chips sug" role="group" aria-label="Suggestions"><span class="hint">Suggestions:</span>' + b.map(function(x){ return '<button type="button" class="chip" data-act="sugBanner" data-k="' + esc(x.kind) + '" data-t="' + esc(x.text) + '">' + ic(x.kind === 'typhoon' ? 'typhoon' : KIND_ICON[x.kind]) + esc(x.text) + '</button>'; }).join('') + '</div>' : ''; })() +
     field('bannerPos', 'Where it shows', '<div class="seg" role="radiogroup">' + [['above', 'Above the ticker'], ['below', 'Below the ticker']].map(function(o){ return '<label><input type="radio" name="bannerPos" value="' + o[0] + '" data-live="bannerPos"' + ((L.bannerPos || 'above') === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>') +
     '<div class="btns"><button class="btn primary" type="submit">Show banner</button><button class="btn" type="button" data-act="clearBanner">Clear banner</button></div></form>';
@@ -379,7 +379,7 @@ function viewAnnouncements(s){
 }
 function annForm(a){
   var st = partsOf(a && a.start ? a.start : serverNow()), en = a && a.end ? partsOf(a.end) : { date: '', time: '' };
-  a = a || { kind: 'class', towns: [], part: 'whole', reason: 'heat', levels: [], schools: 'both' };
+  a = a || { kind: kindChoices()[0] || 'general', towns: [], part: 'whole', reason: 'heat', levels: [], schools: 'both' };
   var towns = a.towns === 'all' ? [] : a.towns;
   var checks = function(name, list, chosen){ return '<div class="checks">' + list.map(function(o){ return '<label><input type="checkbox" name="' + name + '" value="' + o[0] + '"' + (chosen.indexOf(o[0]) >= 0 ? ' checked' : '') + '><span>' + esc(o[1]) + '</span></label>'; }).join('') + '</div>'; };
   var chips = function(target){ return '<div class="chips" role="group" aria-label="Quick times">' + [['now', 'Now'], ['noon', 'This afternoon'], ['tomorrow', 'Tomorrow'], ['5pm', 'Until 5 PM'], ['eod', 'End of day'], ['lifted', 'Until lifted']].filter(function(c){ return target === 'start' ? ['5pm', 'eod', 'lifted'].indexOf(c[0]) < 0 : ['now', 'noon'].indexOf(c[0]) < 0; }).map(function(c){ return '<button type="button" class="chip" data-act="when" data-t="' + target + '" data-w="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>'; };
@@ -426,7 +426,7 @@ function kindsSection(s){
       '<select name="icon" aria-label="Icon">' + options(ICON_CHOICES.map(function(n){ return [n, n]; }), KIND_ICON[id] || 'general') + '</select>' +
       '<span class="k-acts"><button class="btn k-save" type="submit">Save</button>' +
       (changed ? '<button class="btn ghost" type="button" data-act="kindReset" data-id="' + esc(id) + '" data-own="0" title="Back to its own name, colour and icon">Reset</button>' : '') +
-      (id === 'general' ? '' : '<button class="btn danger" type="button" data-act="' + (own ? 'kindReset' : 'kindHide') + '" data-id="' + esc(id) + '" data-own="1">Remove</button>') + '</span></form>'; };
+      '<button class="btn danger" type="button" data-act="' + (own ? 'kindReset' : 'kindHide') + '" data-id="' + esc(id) + '" data-own="1">Remove</button></span></form>'; };
   var hidden = Object.keys(KIND_LABEL).filter(function(k){ return KIND_HIDDEN[k]; });
   return '<section class="pn"><div class="lb">Announcement types</div><p class="hint">Each type has its own colour on the stream: on the card, the map marker and the map key. Change a name, colour or icon and press Save. Remove the ones you don’t use; built-in ones can be brought back.</p>' +
     '<div class="kind-list">' + Object.keys(KIND_LABEL).filter(function(k){ return !KIND_HIDDEN[k]; }).map(row).join('') + '</div>' +

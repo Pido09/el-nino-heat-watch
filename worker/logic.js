@@ -210,9 +210,10 @@ const ACTIONS = {
   /* a built-in type taken off the lists (or brought back). Announcements already using it keep it. */
   'kind.hide': function(s, a, who, now){
     if (KINDS.indexOf(a.id) < 0) return no('id', 'That type no longer exists.');
-    if (a.id === 'general') return no('id', 'Announcement is the type everything else falls back to, so it stays. You can rename it.');
     const H = (s.settings.hiddenKinds || []).filter(function(k){ return k !== a.id; });
     if (a.hidden){
+      const left = KINDS.concat(customKinds(s)).filter(function(k){ return k !== a.id && H.indexOf(k) < 0; });
+      if (!left.length) return no('id', 'Keep at least one type, so announcements can still be made.');
       if (s.announcements.some(function(x){ return x.kind === a.id && announcementStatus(x, now) !== 'ended'; })) return no('id', 'Some announcements still use this type. Change or end them first.');
       H.push(a.id);
     }
