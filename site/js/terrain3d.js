@@ -393,6 +393,99 @@ function create(el, opts){
     });
   }
 
+  /* ---------- roads and barangays (data/places.json, made by tools/make-places.js) ----------
+     Main roads are thin pale lines laid on the ground, always there but quiet; at night they glow warm, like the
+     house lights. Barangay borders and names only come in when the camera is down at a town, so the province view
+     stays clean. They are real lines (not painted into the ground picture), so they stay sharp up close. */
+  const places = { roads: null, bgy: null, names: [], town: null, near: 0 };
+  function groundY(mx, my){ if (!H) return 0; const m = metresAt(H, mx, my) * (opts.seeThrough ? edgeFade(mx, my) : 1); return m > 0.5 ? lift(m) + 0.12 : 0; }
+  /* a line of points (map units) laid on the ground: long steps are split so the line follows the hills */
+  /* inside the province or not, from a small picture of the towns (quicker than testing each point against each town) */
+  let inMask = null;
+  function inside(x, y){
+    if (!inMask){
+      const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.beginPath(); shapes.forEach(function(sh){ sh.polys.forEach(function(p){ p.forEach(function(r){ r.forEach(function(q, i){ const X = (q[0] - BOX.x) / BOX.w * S, Y = (q[1] - BOX.y) / BOX.h * S; if (i) g.lineTo(X, Y); else g.moveTo(X, Y); }); g.closePath(); }); }); }); g.fill('evenodd');
+      const d = g.getImageData(0, 0, S, S).data; inMask = { S: S, d: d };
+    }
+    const X = Math.floor((x - BOX.x) / BOX.w * inMask.S), Y = Math.floor((y - BOX.y) / BOX.h * inMask.S);
+    return X >= 0 && Y >= 0 && X < inMask.S && Y < inMask.S && inMask.d[(Y * inMask.S + X) * 4] > 128;
+  }
+  function drape(points, alpha, pos, col, dimOutside){
+    for (let i = 1; i < points.length; i++){
+      const a = points[i - 1], b = points[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3));
+      for (let j = 0; j < n; j++){
+        const t0 = j / n, t1 = (j + 1) / n;
+        [t0, t1].forEach(function(t){
+          const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, w = W(x, y);
+          pos.push(w.x, groundY(x, y) + 0.7, w.z); col.push(1, 1, 1, alpha * (opts.seeThrough ? edgeFade(x, y) : 1) * (dimOutside && !inside(x, y) ? 0.22 : 1));
+        });
+      }
+    }
+  }
+  function lineMesh(pos, col, mat){
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+    const m = new THREE.LineSegments(g, mat); m.renderOrder = 1; scene.add(m); return m;
+  }
+  function buildPlaces(data){
+    const q = data.q || 1, unpack = function(f){ const out = []; let x = 0, y = 0; for (let i = 0; i < f.length; i += 2){ x += f[i]; y += f[i + 1]; out.push(pt([x / q, y / q])); } return out; };
+    /* roads: main ones a little stronger than the smaller ones */
+    const rp = [], rc = [];
+    (data.roads || []).forEach(function(r){ drape(unpack(r.p), r.c === 0 ? 1 : r.c === 1 ? 0.7 : 0.45, rp, rc, true); });   // neighbouring provinces' roads stay faint
+    places.roadMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, opacity: 0.5, color: '#F4E8C8', fog: true });
+    places.roads = lineMesh(rp, rc, places.roadMat);
+    /* barangay borders: drawn once where two barangays meet (the second copy fails the depth test) */
+    const bp = [], bc = [], byTown = {}, idOf = {};
+    TOWNS.forEach(function(t){ idOf[t.psgc] = t.id; });
+    (data.bgy || []).forEach(function(b){
+      let big = null, bigA = 0;
+      b.p.forEach(function(f){ const ring = unpack(f); drape(ring, 1, bp, bc); const a = mapArea(ring); if (a > bigA){ bigA = a; big = ring; } });
+      const id = idOf[b.m]; if (!id || !big) return;
+      const c = mapCentroid(big);
+      (byTown[id] = byTown[id] || []).push({ name: b.n, at: W(c[0], c[1]).setY(groundY(c[0], c[1]) + 2), area: bigA });
+    });
+    places.bgyMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: true, depthFunc: THREE.LessDepth, opacity: 0, color: '#E9F2EC', fog: true });
+    places.bgy = lineMesh(bp, bc, places.bgyMat);
+    places.byTown = byTown;
+    paintPlaces(); kick();
+  }
+  /* day: pale roads; night: warm glow */
+  function paintPlaces(){
+    if (!places.roads) return;
+    const night = state.night || state.scene === 'night';
+    places.roadMat.color.set(night ? '#FFC870' : '#F4E8C8');
+    places.roadMat.opacity = night ? 0.6 : 0.42;
+  }
+  /* the names of the barangays of the town the camera is at, with names that would overlap left out */
+  const bgyBox = document.createElement('div'); bgyBox.className = 't3-bgys'; labels.appendChild(bgyBox);
+  function tickPlaces(){
+    if (!places.bgy) return;
+    const near = Math.min(1, Math.max(0, (1000 - view.dist) / 450)), town = near > 0 ? state.flyTarget : null;
+    places.near = near;
+    places.bgyMat.opacity = near * 0.5; places.bgy.visible = near > 0.01;
+    if (town !== places.town){
+      places.town = town; bgyBox.innerHTML = '';
+      places.names = (town && places.byTown[town] || []).slice().sort(function(a, b){ return b.area - a.area; }).map(function(b){
+        const e = document.createElement('span'); e.className = 't3-bgy'; e.textContent = b.name; bgyBox.appendChild(e);
+        return { el: e, at: b.at, w: b.name.length * 7.4 + 10, tr: '', vis: null };
+      });
+    }
+    const op = near > 0.6 ? String(Math.min(1, (near - 0.6) / 0.3)) : '0';
+    if (bgyBox.style.opacity !== op) bgyBox.style.opacity = op;
+    if (op === '0') return;
+    const w = boxW || el.clientWidth, h = boxH || el.clientHeight, taken = [];
+    places.names.forEach(function(b){
+      pv.copy(b.at).project(camera);
+      const x = (pv.x + 1) / 2 * w, y = (1 - pv.y) / 2 * h;
+      let vis = pv.z < 1 && pv.x > -1 && pv.x < 1 && pv.y > -1 && pv.y < 1;
+      if (vis){ const r = [x - b.w / 2, y - 9, x + b.w / 2, y + 9]; vis = !taken.some(function(o){ return r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1]; }); if (vis) taken.push(r); }
+      if (b.vis !== vis){ b.vis = vis; b.el.style.visibility = vis ? 'visible' : 'hidden'; }
+      const tr = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-50%)';
+      if (vis && b.tr !== tr){ b.tr = tr; b.el.style.transform = tr; }
+    });
+  }
+
   /* ---------- camera: province view and town views, with gliding between them ---------- */
   const view = { target: new THREE.Vector3(), dist: 1500, polar: 0.62, azim: 0 };   // polar = tilt from straight down (radians)
   function home(){
@@ -617,6 +710,7 @@ function create(el, opts){
     const camY = camera.position.y, mid = (CLOUD_LOW + CLOUD_HIGH) / 2, half = (CLOUD_HIGH - CLOUD_LOW) / 2 + 60;
     const vo = el.classList.contains('t3-landing') ? 0 : Math.max(0, 1 - Math.abs(camY - mid) / half) * skyNow.op * 0.55 * cloudFly;
     if (Math.abs(vo - (veil._o || 0)) > 0.002){ veil._o = vo; veil.style.opacity = vo.toFixed(3); }
+    tickPlaces();
     renderer.render(scene, camera); placeLabels();
     if (moving && visible) kick();
   }
@@ -666,6 +760,7 @@ function create(el, opts){
   const ready = Promise.all([loadHeights(), loadImage('data/satellite.jpg?v=' + APP_VER).catch(function(){ return null; })]).then(function(r){
     H = r[0]; sat = r[1];
     buildGround(); buildLights(); buildLabels(); paintGround(); paintLabels();
+    fetch('data/places.json?v=' + APP_VER).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (d) buildPlaces(d); }).catch(function(){});
     resize(); flyTo(state.flyTarget || null, { instant: true });
     if (intro) kick();
   });
@@ -678,6 +773,7 @@ function create(el, opts){
       if (!H) return;
       if (was.satellite !== state.satellite || was.spotlight !== state.spotlight) paintGround();
       if (JSON.stringify(was.marked) !== JSON.stringify(state.marked) || was.heat !== state.heat) paintLabels();
+      if (was.night !== state.night || was.scene !== state.scene) paintPlaces();
       kick();
     },
     /* glide to a town (or null: the whole province). Asking again for the town it is already going to does nothing. */

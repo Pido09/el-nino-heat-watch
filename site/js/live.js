@@ -94,7 +94,8 @@ function renderLive(){
     document.querySelector('.map-panel').classList.toggle('sat-on', sat);
     var kinds = {}; Object.keys(marked).forEach(function(id){ kinds[marked[id]] = 1; });
     setRegion('legend', Object.keys(kinds).sort(function(a, b){ return (KIND_RANK[a] || 9) - (KIND_RANK[b] || 9); }).map(function(k){ return '<span><i class="lg-ann k-' + k + '"></i>' + esc(KIND_LABEL[k] || 'Announcement') + '</span>'; }).join(''));
-    setRegion('attrib', sat ? 'Satellite: Sentinel-2 cloudless by EOX' : '');   // other credits are in the README; the satellite licence asks for this one
+    /* the satellite and OpenStreetMap licences ask for these credits (the rest are in the README) */
+    setRegion('attrib', (sat ? 'Satellite: Sentinel-2 cloudless by EOX · ' : '') + 'Roads © OpenStreetMap contributors');
     if (!LIVE.t3 && target !== LIVE.camTarget){ LIVE.camTarget = target; aimCamera(target); }
     LIVE.lights = LIVE.t3 ? [] : mapLights('#map');   // the 3D map draws its own lights on the ground   // measured once a second, not every frame
   }

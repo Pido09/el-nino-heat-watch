@@ -1,6 +1,6 @@
 {
   "ver": "v24",
   "notes": [
-    "One continuous camera move from space to the province (same curve on the globe and the map, through a cloud deck, tilting at the end); clouds no longer flicker and fade gradually as the camera passes through them; faster stream (hidden clouds not drawn, town names only updated when they move, the light sweep and heat shimmer move without repainting)"
+    "One continuous camera move from space to the province (same curve on the globe and the map, through a cloud deck, tilting at the end); clouds no longer flicker and fade gradually as the camera passes through them; faster stream; main roads on the map (pale by day, glowing at night, neighbouring provinces faint); barangay borders and names when the camera is at a town"
   ]
 }
