@@ -3,7 +3,9 @@
    or its connection state: if the link drops it keeps the last good data and catches up quietly. */
 
 /* how long a page of announcements stays up (long enough to read) */
-var ANN_PAGE_MS = 14000, TOUR_SLOT_MS = 15000;
+var ANN_PAGE_MS = 14000, TOUR_SLOT_MS = 15000, CLEAR_ON_MAP_MS = 2 * 3600000;
+/* the map key's name for a type ('clear' is the green check left after a lift) */
+function keyLabel(k){ return k === 'clear' ? 'All clear' : KIND_LABEL[k] || 'Announcement'; }
 /* The town tour: each town with an announcement in effect (A to Z) for 15 s, then the whole province for 15 s,
    and around again. Spotlight "none" never picks a town; a pinned town is always that town. */
 /* the tour's visits: each town stays 15 s, or longer when it has more cards (14 s a page), then the province */
@@ -28,6 +30,26 @@ function tourPage(state, now){
   return { town: null, page: null };
 }
 function tourTown(state, now){ return tourPage(state, now).town; }
+/* where the tour is, for the little line under the map's title: which stop, how many, how long it stays */
+function tourNow(state, now){
+  if (((state.live && state.live.spotlight) || 'tour') !== 'tour') return null;
+  var plan = tourPlan(state, now); if (!plan.cycle) return null;
+  var t = now % plan.cycle, at = now - t, towns = plan.slots.length - 1;
+  for (var i = 0; i < plan.slots.length; i++){
+    var sl = plan.slots[i];
+    if (t < sl.ms) return { town: sl.town, i: i, towns: towns, ms: sl.ms, into: t, key: at + ':' + i, next: plan.slots[(i + 1) % plan.slots.length].town };
+    t -= sl.ms; at += sl.ms;
+  }
+  return null;
+}
+function setTourNow(tn){
+  var box = document.getElementById('tournow'); if (!box) return;
+  var key = tn ? tn.key : ''; if (box._key === key) return; box._key = key;
+  if (!tn){ box.innerHTML = ''; return; }
+  box.innerHTML = (tn.town ? '<b>' + esc(townById(tn.town).name) + '</b><span>Town ' + (tn.i + 1) + ' of ' + tn.towns + '</span>'
+    : '<b>Whole province</b><span>Next: ' + esc(townById(tn.next).name) + '</span>') +
+    '<i class="tn-bar"><i style="animation-duration:' + tn.ms + 'ms;animation-delay:-' + tn.into + 'ms"></i></i>';
+}
 
 /* which announcements are on screen now: 2 at a time, turning every 8 s */
 function pageAnnouncements(list, now, perPage, everyMs){
@@ -70,7 +92,13 @@ function renderLive(){
 
   var active = activeAnnouncements(s, now), marked = {};
   active.forEach(function(a){ if (announcementStatus(a, now) === 'in-effect') (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns).forEach(function(id){ marked[id] = pickKind(marked[id], a.kind); }); });
+  /* all clear: for 2 hours after an announcement is lifted, its towns show a green check (unless something else is on there) */
+  (s.announcements || []).forEach(function(a){
+    if (announcementStatus(a, now) !== 'all-clear' || now - a.liftedAt > CLEAR_ON_MAP_MS) return;
+    (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns || []).forEach(function(id){ if (!marked[id]) marked[id] = 'clear'; });
+  });
   var tp = LIVE.geo ? tourPage(s, now) : { town: null, page: null }, target = tp.town;
+  setTourNow(LIVE.geo ? tourNow(s, now) : null);
   var byFresh = function(list){ return list.slice().sort(function(a, b){ return (freshness(b, now) ? 1 : 0) - (freshness(a, now) ? 1 : 0); }); };
   var pool = byFresh(target ? activeAnnouncements(s, now, target) : active);
   var shown = tp.page !== null ? pool.slice(tp.page * 2, tp.page * 2 + 2) : pageAnnouncements(pool, now, 2, ANN_PAGE_MS);
@@ -174,7 +202,7 @@ function setAnn(html){
    and the rest slide over to make room (measured before and after, then moved with transform: no jumping) */
 function setLegend(keys){
   var box = document.getElementById('legend'); if (!box) return;
-  var sig = keys.map(function(k){ return k + ':' + (KIND_LABEL[k] || ''); }).join('|'); if (box._sig === sig) return;
+  var sig = keys.map(function(k){ return k + ':' + keyLabel(k); }).join('|'); if (box._sig === sig) return;
   var animate = box._sig !== undefined && !lessMotion(); box._sig = sig;
   var have = {}, before = {}, base = box.getBoundingClientRect();
   Array.prototype.forEach.call(box.children, function(c){ if (c.classList.contains('lg-out')) return; have[c.dataset.k] = c; var r = c.getBoundingClientRect(); before[c.dataset.k] = [r.left, r.top]; });
@@ -190,7 +218,7 @@ function setLegend(keys){
   keys.forEach(function(k){
     var c = have[k];
     if (!c){ c = document.createElement('span'); c.dataset.k = k; c.innerHTML = '<i class="lg-ann k-' + k + '"></i><b></b>'; if (animate) c.classList.add('lg-in'); }
-    c.querySelector('b').textContent = KIND_LABEL[k] || 'Announcement';
+    c.querySelector('b').textContent = keyLabel(k);
     box.appendChild(c);
   });
   if (!animate) return;

@@ -1,7 +1,7 @@
 /* Bantayog Watch · core.js · shared by every page (loaded first).
    Towns, heat levels, Philippine time, the "next PAGASA update" countdown, announcement status,
    and the live link to the server. Plain functions only up top, so tests/run.js can check them. */
-var APP_VER = 'v27';
+var APP_VER = 'v28';
 
 /* ---------- towns ---------- */
 /* The 12 towns, A to Z. psgc is the PSA code used in site/data/towns.geojson. */
@@ -114,7 +114,7 @@ function activeAnnouncements(state, now, townId){
 var skew = 0;   // server clock minus this device's clock, from the last data received
 function serverNow(){ return Date.now() + skew; }
 function connect(opts){
-  var onState = opts.onState, pollMs = opts.pollMs || (opts.live ? 5000 : 60000), tries = 0, pollTimer = null, pingTimer = null;
+  var onLink = opts.onLink || function(){}, onState = opts.onState, pollMs = opts.pollMs || (opts.live ? 5000 : 60000), tries = 0, pollTimer = null, pingTimer = null;
   function got(s){ if (!s || typeof s !== 'object') return; if (typeof s.now === 'number') skew = s.now - Date.now(); try { onState(s); } catch (e) { console.error(e); } }
   function poll(){
     try {
@@ -135,7 +135,7 @@ function connect(opts){
     var answered = true, watch = null;
     /* a connection can go quiet without closing (Wi-Fi drop, router timeout): if no answer comes 10 s after a ping, start over */
     function giveUp(){ clearInterval(pingTimer); clearTimeout(watch); ws.onclose = ws.onmessage = null; try { ws.close(); } catch (e) {} retry(); }
-    ws.onopen = function(){ tries = 0; stopPolling(); pingTimer = setInterval(function(){ answered = false; try { ws.send('ping'); } catch (e) {} clearTimeout(watch); watch = setTimeout(function(){ if (!answered) giveUp(); }, 10000); }, 30000); };
+    ws.onopen = function(){ tries = 0; stopPolling(); onLink('live'); pingTimer = setInterval(function(){ answered = false; try { ws.send('ping'); } catch (e) {} clearTimeout(watch); watch = setTimeout(function(){ if (!answered) giveUp(); }, 10000); }, 30000); };
     ws.onmessage = function(e){
       answered = true;
       if (e.data === 'pong') return;
@@ -146,6 +146,7 @@ function connect(opts){
     ws.onerror = function(){};
   }
   function retry(){
+    onLink('retrying');
     startPolling();
     var wait = Math.min(30000, 1000 * Math.pow(2, tries++));
     setTimeout(open, wait);
@@ -156,6 +157,9 @@ function connect(opts){
 /* ---------- icons (Lucide shapes, ISC license), drawn inline with currentColor ---------- */
 var ICONS = {
   check: '<path d="M20 6 9 17l-5-5"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+  more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
   pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
   school: '<path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>',

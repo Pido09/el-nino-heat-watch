@@ -264,9 +264,11 @@ function drawPreview(form){
   var box = document.getElementById('ann-preview'); if (!box) return;
   var a = formToAction('announce', readForm(form)), now = serverNow();
   var start = Date.parse(a.start), end = a.end && a.end !== 'invalid' ? Date.parse(a.end) : null;
-  if (!a.title || isNaN(start)){ box.innerHTML = '<p class="hint">Fill in a title and a start time to see the card.</p>'; return; }
+  var sample = !a.title || isNaN(start);
+  if (sample){ a.title = a.title || 'Your title shows here'; if (isNaN(start)) start = now; }
   var p = { id: 'preview', kind: a.kind, title: a.title, towns: a.towns === 'all' || a.towns.length ? a.towns : [], barangays: a.barangays, start: start, end: end, part: a.part, declaredBy: a.declaredBy, reason: a.reason, levels: a.levels, schools: a.schools, shiftModular: a.shiftModular, help: a.help };
-  box.innerHTML = '<div class="is-preview">' + announcementCard(p, now, { level: heatStatus(ADM.state, now).level }) + '</div>';
+  box.innerHTML = '<div class="is-preview' + (sample ? ' is-sample' : '') + '">' + announcementCard(p, now, { level: heatStatus(ADM.state, now).level }) + '</div>' +
+    (sample ? '<p class="hint">A sample: it fills in as you type the title and start time.</p>' : '');
 }
 /* fills an announcement form from a template, keeping what's not in the template */
 function applyTemplate(form, t){
@@ -371,9 +373,9 @@ function viewAnnouncements(s){
     html += '<section class="pn"><div class="lb">' + STATUS_TITLE[k] + '</div><ul class="ann-list">' + groups[k].sort(function(a, b){ return b.start - a.start; }).map(function(a){
       return '<li><div><b title="' + esc(a.title) + '"><span class="kic k-' + esc(a.kind) + '">' + ic(KIND_ICON[a.kind]) + '</span>' + esc(a.title) + '</b><span>' + esc(kindLabel(a)) + ' · ' + esc(townsText(a.towns)) + ' · ' + esc(whenText(a)) + '</span></div><div class="btns">' +
         (k !== 'ended' ? '<button class="btn" type="button" data-act="editAnn" data-id="' + esc(a.id) + '">Edit</button>' : '') +
-        '<button class="btn" type="button" data-act="dupAnn" data-id="' + esc(a.id) + '">Duplicate</button>' +
+        (k === 'ended' ? '<button class="btn" type="button" data-act="dupAnn" data-id="' + esc(a.id) + '">Use again</button>' : '') +
         (!a.lifted && k !== 'ended' ? '<button class="btn" type="button" data-act="liftAnn" data-id="' + esc(a.id) + '">Lift</button>' : '') +
-        '<button class="btn danger" type="button" data-act="delAnn" data-id="' + esc(a.id) + '">Delete</button></div></li>';
+        '<span class="more"><button class="btn more-btn" type="button" data-act="rowMore" data-id="' + esc(a.id) + '" data-ended="' + (k === 'ended' ? 1 : 0) + '" aria-haspopup="menu" aria-expanded="false" aria-label="More for ' + esc(a.title) + '">' + ic('more') + '</button></span></div></li>';
     }).join('') + '</ul></section>';
   });
   return html;
@@ -420,6 +422,23 @@ function viewSettings(s){
 }
 var ICON_CHOICES = ['general', 'school', 'work', 'water', 'power', 'cooling', 'health', 'program', 'fuel', 'typhoon', 'users', 'pin', 'clock', 'sun', 'shirt', 'radio', 'check'];
 var ICON_NAMES = { general: 'Megaphone', school: 'School', work: 'Office', water: 'Water', power: 'Power', cooling: 'Cooling', health: 'Health', program: 'Programme', fuel: 'Fuel', typhoon: 'Storm', users: 'People', pin: 'Place', clock: 'Time', sun: 'Sun', shirt: 'Clothing', radio: 'Broadcast', check: 'Check' };
+/* the "More" menu of an announcement row: Duplicate (unless it is already shown) and Delete, kept apart from Lift */
+function closeRowMenu(back){
+  var m = document.getElementById('row-menu'); if (!m) return;
+  var btn = m.parentNode.querySelector('.more-btn'); if (btn){ btn.setAttribute('aria-expanded', 'false'); if (back) btn.focus(); }
+  m.remove();
+}
+function openRowMenu(btn){
+  var open = document.getElementById('row-menu'), same = open && open.parentNode === btn.parentNode; closeRowMenu(); if (same) return;
+  var id = btn.getAttribute('data-id'), m = document.createElement('div');
+  m.id = 'row-menu'; m.className = 'row-menu'; m.setAttribute('role', 'menu');
+  m.innerHTML = (btn.getAttribute('data-ended') === '1' ? '' : '<button type="button" role="menuitem" data-act="dupAnn" data-id="' + esc(id) + '">' + ic('copy') + 'Duplicate</button>') +
+    '<button type="button" role="menuitem" class="danger" data-act="delAnn" data-id="' + esc(id) + '">' + ic('trash') + 'Delete</button>';
+  btn.parentNode.appendChild(m); btn.setAttribute('aria-expanded', 'true'); m.querySelector('button').focus();
+}
+document.addEventListener('click', function(ev){ if (document.getElementById('row-menu') && !ev.target.closest('.more')) closeRowMenu(); }, true);
+document.addEventListener('click', function(ev){ var it = ev.target.closest('#row-menu [data-act]'); if (it) setTimeout(function(){ closeRowMenu(); }, 0); });
+document.addEventListener('keydown', function(ev){ if (ev.key === 'Escape' && document.getElementById('row-menu')){ ev.stopPropagation(); closeRowMenu(true); } }, true);
 /* the type's icon on its colour, as a button: pressing it opens a grid of icons to pick from */
 function iconButton(name, color){
   return '<button type="button" class="kchip icon-btn" data-act="iconPick" style="background:' + esc(color) + '" aria-haspopup="true" aria-expanded="false" aria-label="Icon: ' + esc(ICON_NAMES[name] || name) + '. Press to change it" title="Change the icon">' + ic(name) + '</button>' +
@@ -704,6 +723,7 @@ function onClick(ev){
   if (act === 'saveTpl'){ var tf = b.closest('form'), ta = formToAction('announce', readForm(tf)); if (!ta.title){ toast('Give it a title first: the quick start is named after it.'); return; }
     send({ type: 'template.save', label: ta.title, fields: ta }).then(function(r){ if (r.ok) toast('Saved as a quick start: ' + ta.title); }); return; }
   if (act === 'tplDel'){ var tid = b.getAttribute('data-id'); askInPage('Remove this quick start?', 'Remove', 'Keep it').then(function(ok){ if (ok) send({ type: 'template.delete', id: tid }); }); return; }
+  if (act === 'rowMore'){ openRowMenu(b); return; }
   if (act === 'iconPick'){ openIconPick(b); return; }
   if (act === 'iconChoose'){ chooseIcon(b); return; }
   if (act === 'kindHide'){ var hid = b.getAttribute('data-id'); askInPage('Remove “' + (KIND_LABEL[hid] || hid) + '” from the lists? You can bring it back here any time.', 'Remove', 'Keep it').then(function(ok){ if (ok) send({ type: 'kind.hide', id: hid, hidden: true }).then(function(r){ if (r.ok) toast('Removed. Bring it back from “Removed” any time.'); else if (r.error) toast(r.error); }); }); return; }
@@ -737,12 +757,22 @@ function onClick(ev){
   }
   if (act === 'undo' && ADM.pending){ clearTimeout(ADM.pending.timer); ADM.pending = null; $('#toast').hidden = true; render(true); }
 }
+/* the live link: quiet while it works (a small green "Live"), clear when it doesn't, so nobody saves into a dead link */
+function setLink(st){
+  var el = document.getElementById('link'); if (!el) return;
+  if (!navigator.onLine) st = 'offline';
+  el.hidden = false; el.className = 'link-pill ' + st;
+  el.innerHTML = '<i aria-hidden="true"></i>' + (st === 'live' ? 'Live' : st === 'offline' ? 'No internet: changes won\u2019t save' : 'Reconnecting\u2026');
+  el.title = st === 'live' ? 'Connected: changes go on air at once' : 'Changes may not go on air until the link is back';
+}
+addEventListener('offline', function(){ setLink('offline'); });
+addEventListener('online', function(){ setLink('retrying'); });
 /* signed in? then load people and follow the live link; otherwise show "Who's editing?" */
 function start(){
   fetch('/api/admin/whoami').then(function(r){ return r.status === 403 ? null : r.json(); }).then(function(w){
     if (!w){ signInNeeded(); return; }
     ADM.me = w; drawWho();
-    loadPeople().then(function(){ if (ADM.started) return; ADM.started = true; connect({ live: true, onState: function(s){ ADM.state = s; render(); } }); });
+    loadPeople().then(function(){ if (ADM.started) return; ADM.started = true; connect({ live: true, onLink: setLink, onState: function(s){ ADM.state = s; render(); } }); });
   }, function(){ toast('Couldn’t reach the server.'); });
 }
 

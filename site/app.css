@@ -908,3 +908,34 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 /* the temperature: a condensed broadcast face with sturdy, even figures (Barlow Semi Condensed) */
 .stage .heat-card .big{font-family:'Barlow Semi Condensed',var(--font);font-weight:700;font-size:172px;letter-spacing:-.01em;line-height:.8}
 .stage .heat-card .big small{font-family:'Barlow Semi Condensed',var(--font);font-weight:600;font-size:46px;margin-top:8px}
+
+/* all clear: the green check left on a town for 2 hours after an announcement is lifted */
+.t3-ann.k-clear,.lg-ann.k-clear{background:#2E8B47}
+/* the tour line under the map's title */
+.st-main > .map-panel .tour-now{position:absolute;z-index:3;top:91px;left:calc(72px + var(--lw,460px) + var(--gl,32px));display:flex;align-items:baseline;gap:12px;font-size:20px;color:var(--ink-2);text-shadow:0 1px 6px var(--map-halo);transition:left .6s var(--ease-in-out)}
+.tour-now:empty{display:none}
+.tour-now b{color:#fff;font-size:24px;font-weight:800;letter-spacing:-.01em}
+.tour-now .tn-bar{position:absolute;left:0;top:calc(100% + 8px);width:200px;height:3px;border-radius:2px;background:rgba(233,242,236,.18);overflow:hidden}
+.tour-now .tn-bar i{display:block;height:100%;background:var(--mint);transform-origin:0 50%;animation:tnFill linear both}
+@keyframes tnFill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+/* announcement rows: the More menu */
+.ann-list .more{position:relative;display:inline-flex}
+.more-btn{width:40px;padding:0 !important;justify-content:center}.more-btn .ic{width:18px;height:18px}
+.row-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:flex;flex-direction:column;min-width:170px;padding:6px;border-radius:12px;background:#0B1F15;border:1px solid var(--line);box-shadow:0 16px 40px rgba(0,0,0,.55);animation:popIn .14s var(--ease-out)}
+.row-menu button{display:flex;align-items:center;gap:10px;min-height:42px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-weight:600;cursor:pointer;text-align:left}
+.row-menu button .ic{width:16px;height:16px;opacity:.8}
+.row-menu button:hover,.row-menu button:focus-visible{background:rgba(255,255,255,.07);outline:none}
+.row-menu .danger{color:#FF8A80}
+/* the sample card in the editor preview */
+.is-sample{opacity:.55;filter:saturate(.7)}
+/* the live link, top right of the panel */
+.link-pill{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:700;color:var(--ink-2);border:1px solid var(--line)}
+.link-pill i{width:8px;height:8px;border-radius:50%;background:#5BD077}
+.link-pill.live{border-color:transparent}
+.link-pill.retrying{color:#FFD27A;border-color:rgba(255,210,122,.4);background:rgba(255,210,122,.08)}.link-pill.retrying i{background:#FFD27A;animation:pfxPulse 1.1s ease-in-out infinite}
+.link-pill.offline{color:#FF8A80;border-color:rgba(255,138,128,.45);background:rgba(255,138,128,.08)}.link-pill.offline i{background:#FF8A80}
+.pnl-links{display:flex;align-items:center;gap:12px}
+@media (max-width:600px){.link-pill.live{padding:0 6px;font-size:0;gap:0}.link-pill.live i{width:10px;height:10px}}
+/* the tour line sits on a dark pill, so town names on the map behind it never run into it */
+.st-main > .map-panel .tour-now{top:88px;margin-left:-14px;padding:10px 14px 16px;border-radius:12px;background:rgba(6,18,12,.72);border:1px solid rgba(233,242,236,.12);text-shadow:none}
+.tour-now .tn-bar{left:14px;right:14px;width:auto;top:auto;bottom:7px}

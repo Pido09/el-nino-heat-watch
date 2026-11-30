@@ -1,6 +1,6 @@
 {
-  "ver": "v27",
+  "ver": "v28",
   "notes": [
-    "Faster, smoother start: shorter opening (4.8 s), globe pictures prepared before the first frame and a quarter the size, roads and barangays built in small steps between frames, map drawing prepared in the background (no pause at the hand-over); browsers keep the app's files instead of re-checking them every visit"
+    "Quick wins: all-clear green check on the map for 2 hours after a lift (and in the map key); the tour says where it is (town 2 of 4) with a line filling until the next stop; announcement rows keep Edit and Lift in view with Duplicate and Delete under a More menu; the editor preview shows a sample card until the title is in; the panel shows whether its live link is up"
   ]
 }

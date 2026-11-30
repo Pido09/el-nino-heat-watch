@@ -402,7 +402,7 @@ function create(el, opts){
       const motion = !animate ? '' : !was ? ' pop' : was !== kind ? ' swap' : (a.className.match(/ (pop|swap)/) || [''])[0];
       a.hidden = false;
       a.className = 't3-ann' + (typeof kind === 'string' ? ' k-' + kind : '') + motion;
-      a.innerHTML = ic(typeof kind === 'string' ? KIND_ICON[kind] || 'general' : 'general');
+      a.innerHTML = ic(kind === 'clear' ? 'check' : typeof kind === 'string' ? KIND_ICON[kind] || 'general' : 'general');
       if (motion === ' pop' || motion === ' swap'){ void a.offsetWidth; setTimeout(function(){ a.classList.remove('pop', 'swap'); }, 3400); }
     });
     markedOnce = true;
