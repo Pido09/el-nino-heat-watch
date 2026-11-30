@@ -443,27 +443,40 @@ function create(el, opts){
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
     const m = new THREE.LineSegments(g, mat); m.renderOrder = 1; scene.add(m); return m;
   }
+  const later = window.requestIdleCallback ? function(fn){ requestIdleCallback(fn, { timeout: 120 }); } : function(fn){ setTimeout(fn, 16); };
   function buildPlaces(data){
     const q = data.q || 1, unpack = function(f){ const out = []; let x = 0, y = 0; for (let i = 0; i < f.length; i += 2){ x += f[i]; y += f[i + 1]; out.push(pt([x / q, y / q])); } return out; };
-    /* roads: main ones a little stronger than the smaller ones */
-    const rp = [], rc = [];
-    (data.roads || []).forEach(function(r){ drape(unpack(r.p), r.c === 0 ? 1 : r.c === 1 ? 0.7 : 0.45, rp, rc, true); });   // neighbouring provinces' roads stay faint
-    places.roadMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, opacity: 0.5, color: '#F4E8C8', fog: true });
-    places.roads = lineMesh(rp, rc, places.roadMat);
-    /* barangay borders: drawn once where two barangays meet (the second copy fails the depth test) */
-    const bp = [], bc = [], byTown = {}, idOf = {};
+    const rp = [], rc = [], bp = [], bc = [], byTown = {}, idOf = {}, jobs = [];
     TOWNS.forEach(function(t){ idOf[t.psgc] = t.id; });
-    (data.bgy || []).forEach(function(b){
+    /* roads: main ones a little stronger than the smaller ones; neighbouring provinces' roads stay faint */
+    (data.roads || []).forEach(function(r){ jobs.push(function(){ drape(unpack(r.p), r.c === 0 ? 1 : r.c === 1 ? 0.7 : 0.45, rp, rc, true); }); });
+    (data.bgy || []).forEach(function(b){ jobs.push(function(){
       let big = null, bigA = 0;
       b.p.forEach(function(f){ const ring = unpack(f); drape(ring, 1, bp, bc); const a = mapArea(ring); if (a > bigA){ bigA = a; big = ring; } });
       const id = idOf[b.m]; if (!id || !big) return;
       const c = mapCentroid(big);
       (byTown[id] = byTown[id] || []).push({ name: b.n, at: W(c[0], c[1]).setY(groundY(c[0], c[1]) + 2), area: bigA });
-    });
-    places.bgyMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: true, depthFunc: THREE.LessDepth, opacity: 0, color: '#E9F2EC', fog: true });
-    places.bgy = lineMesh(bp, bc, places.bgyMat);
-    places.byTown = byTown;
-    paintPlaces(); kick();
+    }); });
+    let i = 0;
+    (function work(){
+      const end = performance.now() + 6;
+      while (i < jobs.length && performance.now() < end) jobs[i++]();
+      if (i < jobs.length){ later(work); return; }
+      places.roadMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, opacity: 0.5, color: '#F4E8C8', fog: true });
+      places.roads = lineMesh(rp, rc, places.roadMat);
+      /* barangay borders: drawn once where two barangays meet (the second copy fails the depth test) */
+      places.bgyMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: true, depthFunc: THREE.LessDepth, opacity: 0, color: '#E9F2EC', fog: true });
+      places.bgy = lineMesh(bp, bc, places.bgyMat);
+      places.byTown = byTown;
+      paintPlaces(); prewarm(); kick();
+    })();
+  }
+  /* the map's drawing programs (ground, clouds, lines) and its ground picture are prepared in the background, so the
+     moment the globe hands over to the map, and the first time clouds show, there is no pause */
+  function prewarm(){
+    clouds.children.forEach(function(bk){ bk.visible = true; });   // hidden things are skipped; the clouds put themselves right on the next frame
+    try { renderer.initTexture(texture); } catch (e) {}
+    try { if (renderer.compileAsync) renderer.compileAsync(scene, camera).catch(function(){}); else renderer.compile(scene, camera); } catch (e) {}
   }
   /* day: pale roads; night: warm glow */
   function paintPlaces(){
@@ -542,7 +555,7 @@ function create(el, opts){
      About 6 seconds, once, when the stream page opens (never with Reduce motion, never in the panel's preview). */
   const SATB = { lon0: 121.92303, lon1: 123.47007, lat0: 13.59564, lat1: 14.73597 };   // the satellite picture = BOX
   const KM_PER_UNIT = (SATB.lon1 - SATB.lon0) * 111.32 * Math.cos((SATB.lat0 + SATB.lat1) / 2 * Math.PI / 180) / BOX.w;
-  const EARTH_KM = 6371, INTRO_MS = 6200, START_KM = 6.2 * EARTH_KM;
+  const EARTH_KM = 6371, INTRO_MS = 4800, START_KM = 6.2 * EARTH_KM;
   /* the province's middle, in longitude and latitude, so the globe aims exactly where the map will be */
   let PIN = { lon: 122.75, lat: 14.15 };
   function aimPin(){ const hm = home(); PIN = { lon: SATB.lon0 + (hm.cx - BOX.x) / BOX.w * (SATB.lon1 - SATB.lon0), lat: SATB.lat1 - (hm.cy - BOX.y) / BOX.h * (SATB.lat1 - SATB.lat0) }; }
@@ -577,13 +590,13 @@ function create(el, opts){
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
   }
   function paintWorld(mat){
-    const W = LITE ? 2048 : 4096;
+    const W = LITE ? 1024 : 2048;
     mat.map = paintMap(W, W / 2, -180, 180, -90, 90, '#05231A'); mat.color.set('#FFFFFF'); mat.needsUpdate = true;
   }
   /* a sharp close-up of the Philippines and its seas, laid just over the globe for the last part of the dive */
   const PH_BOX = [114, 130, 3, 22];
   function phPatch(){
-    const b = PH_BOX, W = LITE ? 1536 : 3072, Hh = Math.round(W * (b[3] - b[2]) / (b[1] - b[0]));
+    const b = PH_BOX, W = LITE ? 1024 : 2048, Hh = Math.round(W * (b[3] - b[2]) / (b[1] - b[0]));
     const t = paintMap(W, Hh, b[0], b[1], b[2], b[3], '#05231A');
     const geo = new THREE.SphereGeometry(1.0008, 64, 64, (b[0] + 180) * Math.PI / 180, (b[1] - b[0]) * Math.PI / 180, (90 - b[3]) * Math.PI / 180, (b[3] - b[2]) * Math.PI / 180);
     return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t }));
@@ -628,6 +641,8 @@ function create(el, opts){
     const pinAt = lonLatDir(PIN.lon, PIN.lat).multiplyScalar(1.004);
     const pin = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#5BD077', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); pin.position.copy(pinAt); sc.add(pin);
     const label = document.createElement('div'); label.className = 't3-intro-label'; label.innerHTML = '<small>Philippines</small><b>Camarines Norte</b>'; el.appendChild(label);
+    sc.traverse(function(o){ if (o.material && o.material.map) renderer.initTexture(o.material.map); });
+    renderer.compile(sc, cam);
     return { scene: sc, cam: cam, pin: pin, pinAt: pinAt, glow: glow, label: label, t0: 0 };
   }
   function tickIntro(t){
@@ -775,6 +790,7 @@ function create(el, opts){
   const ready = Promise.all([loadHeights(), loadImage('data/satellite.jpg?v=' + APP_VER).catch(function(){ return null; })]).then(function(r){
     H = r[0]; sat = r[1];
     buildGround(); buildLights(); buildLabels(); paintGround(); paintLabels();
+    prewarm();
     fetch('data/places.json?v=' + APP_VER).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (d) buildPlaces(d); }).catch(function(){});
     resize(); flyTo(state.flyTarget || null, { instant: true });
     if (intro) kick();

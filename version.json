@@ -1,6 +1,6 @@
 {
-  "ver": "v26",
+  "ver": "v27",
   "notes": [
-    "Every town name stays bright on the stream map (towns without announcements get a small white dot); San Lorenzo Ruiz shows as SLR on the map; temperature in a condensed broadcast font (Barlow Semi Condensed); new announcements animate onto the map and key"
+    "Faster, smoother start: shorter opening (4.8 s), globe pictures prepared before the first frame and a quarter the size, roads and barangays built in small steps between frames, map drawing prepared in the background (no pause at the hand-over); browsers keep the app's files instead of re-checking them every visit"
   ]
 }
