@@ -1,6 +1,6 @@
 {
-  "ver": "v29",
+  "ver": "v30",
   "notes": [
-    "\"Right now\" strip in the stream's header (every type in effect with its towns, the wind signal first); heat trend under the temperature (recent days and tomorrow); storm mode while a wind signal is up (signal card instead of heat tips, fuel prices pause, pages stay longer); Storm day section on On air (signal, suspend classes or work in all towns, lift all suspensions)"
+    "\"Right now\" moved from the header into the card under the heat index: it takes turns with the heat tips (or the wind signal in a storm), one page each, with a soft fade; the header is clear of the LIVE sign again"
   ]
 }

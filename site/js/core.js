@@ -1,7 +1,7 @@
 /* Bantayog Watch · core.js · shared by every page (loaded first).
    Towns, heat levels, Philippine time, the "next PAGASA update" countdown, announcement status,
    and the live link to the server. Plain functions only up top, so tests/run.js can check them. */
-var APP_VER = 'v29';
+var APP_VER = 'v30';
 
 /* ---------- towns ---------- */
 /* The 12 towns, A to Z. psgc is the PSA code used in site/data/towns.geojson. */
@@ -251,23 +251,22 @@ function heatCard(state, now, opts){
    One chip per type with how many towns it covers ("No classes · 3 towns"), the wind signal first when there is one.
    With nothing in effect it says so, which is news too. */
 var NOW_SHORT = { 'class': 'No classes', work: 'No work', water: 'Water interruption', power: 'Power interruption', cooling: 'Cooling stations', health: 'Health advisory', program: 'Programs', general: 'Announcements' };
-function nowStrip(state, now){
+function nowCard(state, now){
   var signal = (state.live && state.live.signal) || 0, by = {}, order = [];
   activeAnnouncements(state, now).forEach(function(a){
     if (announcementStatus(a, now) !== 'in-effect') return;
     var k = a.kind; if (!by[k]){ by[k] = { all: false, towns: {} }; order.push(k); }
     if (a.towns === 'all') by[k].all = true; else (a.towns || []).forEach(function(t){ by[k].towns[t] = 1; });
   });
+  if (!order.length && !signal) return '';   // nothing to sum up: the tips stay on their own
   order.sort(function(a, b){ return (KIND_RANK[a] == null ? 9 : KIND_RANK[a]) - (KIND_RANK[b] == null ? 9 : KIND_RANK[b]); });
-  var chips = order.map(function(k){
-    var n = Object.keys(by[k].towns).length, where = by[k].all ? 'All towns' : n === 1 ? townById(Object.keys(by[k].towns)[0]).name : n + ' towns';
-    return '<span class="ns"><i class="lg-ann k-' + esc(k) + '"></i><b>' + esc(NOW_SHORT[k] || KIND_LABEL[k] || 'Announcement') + '</b><em>' + esc(where) + '</em></span>';
+  var rows = order.map(function(k){
+    var t = Object.keys(by[k].towns), where = by[k].all ? 'All towns' : t.length <= 2 ? t.map(function(id){ return townById(id).name; }).join(', ') : t.length + ' towns';
+    return '<li><i class="lg-ann k-' + esc(k) + '"></i><b>' + esc(NOW_SHORT[k] || KIND_LABEL[k] || 'Announcement') + '</b><em>' + esc(where) + '</em></li>';
   });
-  /* it has to fit between the logo and the clock: three chips at most (the signal counts as one), then "+N more" */
-  var room = signal ? 2 : 3;
-  if (chips.length > room){ var more = chips.length - room + 1; chips = chips.slice(0, room - 1).concat(['<span class="ns more"><b>+' + more + ' more</b></span>']); }
-  if (signal) chips.unshift('<span class="ns sig"><b>Signal No. ' + signal + '</b><em>Province-wide</em></span>');
-  return chips.length ? '<span class="ns-lb">Right now</span>' + chips.join('') : '<span class="ns calm"><i></i><b>No advisories in effect</b></span>';
+  if (signal) rows.unshift('<li class="sig"><i></i><b>Signal No. ' + signal + '</b><em>Province-wide</em></li>');
+  if (rows.length > 4){ var more = rows.length - 3; rows = rows.slice(0, 3).concat(['<li class="more"><b>+' + more + ' more on the right</b></li>']); }
+  return '<div class="lb">Right now</div><ul class="now-list">' + rows.join('') + '</ul>';
 }
 /* the last few days of the heat index (one PAGASA value a day) and tomorrow's forecast, as small bars in each day's colour */
 function heatTrend(state, now){

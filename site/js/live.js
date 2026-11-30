@@ -67,6 +67,13 @@ function setRegion(id, html){
   LIVE.last[id] = html;
   var el = document.getElementById(id); if (el) el.innerHTML = html;
 }
+/* the left card: a soft fade when it changes to the other card (not on every redraw) */
+function setTips(html){
+  var el = document.getElementById('tips'); if (!el || LIVE.last.tips === html) return;
+  var swap = LIVE.last.tips !== undefined && !lessMotion(); LIVE.last.tips = html;
+  el.innerHTML = html;
+  if (swap){ el.classList.remove('turn'); void el.offsetWidth; el.classList.add('turn'); }
+}
 function show(id, on){ var el = document.getElementById(id); if (el) el.classList.toggle('off', !on); }
 
 function renderLive(){
@@ -89,11 +96,12 @@ function renderLive(){
   show('clock', W.clock); show('onair', !!s.live.onAir); show('logo', W.bug);
 
   setRegion('heat', heatCard(s, now, { next: W.next !== false }) + heatTrend(s, now)); show('heat', W.heat);
-  setRegion('nowstrip', nowStrip(s, now));
   countTo(hs.shown ? hs.shown.value : null);
-  var tipsHtml = severe ? signalCard(s.live.signal) : W.tips !== false ? tipsCard(s, now) : '';
-  setRegion('tips', tipsHtml); show('tips', !!tipsHtml);
-  document.getElementById('tips').classList.toggle('sig-card', severe);
+  /* the card under the heat index takes turns: the heat tips (or, in a storm, the wind signal) and "Right now" */
+  var first = severe ? signalCard(s.live.signal) : W.tips !== false ? tipsCard(s, now) : '', summary = nowCard(s, now);
+  var turns = [first, summary].filter(Boolean), pick = turns.length ? turns[Math.floor(now / ANN_PAGE_MS) % turns.length] : '';
+  setTips(pick); show('tips', !!pick);
+  document.getElementById('tips').classList.toggle('sig-card', severe && pick === first);
 
   var active = activeAnnouncements(s, now), marked = {};
   active.forEach(function(a){ if (announcementStatus(a, now) === 'in-effect') (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns).forEach(function(id){ marked[id] = pickKind(marked[id], a.kind); }); });
