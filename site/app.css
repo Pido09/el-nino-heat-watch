@@ -939,3 +939,44 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 /* the tour line sits on a dark pill, so town names on the map behind it never run into it */
 .st-main > .map-panel .tour-now{top:88px;margin-left:-14px;padding:10px 14px 16px;border-radius:12px;background:rgba(6,18,12,.72);border:1px solid rgba(233,242,236,.12);text-shadow:none}
 .tour-now .tn-bar{left:14px;right:14px;width:auto;top:auto;bottom:7px}
+
+/* ---------- "right now" strip in the stream's header ---------- */
+.now-strip{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 24px;overflow:hidden}
+.now-strip:empty{visibility:hidden}
+.ns-lb{font-size:14px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--mint);margin-right:4px;white-space:nowrap}
+.ns{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 14px;border-radius:999px;background:rgba(6,18,12,.6);border:1px solid rgba(233,242,236,.14);white-space:nowrap;animation:lgIn .5s cubic-bezier(.22,1,.36,1) both}
+.ns .lg-ann{width:12px;height:12px;border-radius:50%}
+.ns b{font-size:18px;font-weight:700;color:#fff}.ns em{font-style:normal;font-size:16px;color:var(--ink-2)}
+.ns.sig{background:#16375A;border-color:#4FA8FF}.ns.sig b{color:#fff}.ns.sig em{color:#BFE0FF}
+.ns.calm i{width:10px;height:10px;border-radius:50%;background:#5BD077}
+.ns.more b{color:var(--ink-2)}
+/* ---------- the heat trend under the temperature ---------- */
+.stage .trend{display:flex;align-items:flex-end;gap:10px;height:96px;margin-top:20px;padding-top:8px;border-top:1px solid var(--line)}
+.trend .tb{flex:1;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px}
+.trend .tb i{display:block;width:100%;max-width:34px;border-radius:5px 5px 2px 2px;opacity:.55}
+.trend .tb em{font-style:normal;font-size:14px;font-weight:700;color:var(--ink-2)}
+.trend .tb small{font-size:13px;color:var(--muted);font-weight:600}
+.trend .tb.now i{opacity:1;box-shadow:0 0 0 2px rgba(255,255,255,.85)}.trend .tb.now em,.trend .tb.now small{color:#fff}
+.trend .tb.next i{opacity:.35;background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.25) 0 4px,transparent 4px 8px) !important}
+/* ---------- storm mode: the signal card ---------- */
+.stage .sig-card{border-color:#4FA8FF;box-shadow:0 0 0 1px rgba(79,168,255,.35) inset,0 20px 40px rgba(0,0,0,.35)}
+.stage .sig-card .lb{color:#8CC8FF;margin-bottom:16px}
+.sig-row{display:flex;gap:18px;align-items:center}
+.sig-n{display:flex;flex-direction:column;align-items:center;justify-content:center;width:104px;height:104px;border-radius:18px;background:#16375A;border:2px solid #4FA8FF;flex:none}
+.sig-n small{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#BFE0FF}
+.sig-n b{font-family:'Barlow Semi Condensed',var(--font);font-size:64px;line-height:.9;font-weight:700;color:#fff}
+.sig-t{display:flex;flex-direction:column;gap:4px;min-width:0}.sig-t b{font-size:24px;font-weight:800;color:#fff}.sig-t span{font-size:16px;color:var(--ink-2);line-height:1.35}
+.stage .sig-tips{margin-top:18px}.sig-tips .ti{background:rgba(79,168,255,.16) !important;color:#8CC8FF !important}
+/* ---------- panel: storm day ---------- */
+.pn.storm.on{border-color:rgba(79,168,255,.6);box-shadow:0 0 0 1px rgba(79,168,255,.3) inset}
+.storm-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.storm-acts .btn .ic{width:18px;height:18px;margin-right:8px}
+
+/* fit: the strip never wider than the space between logo and clock; the trend compact, and put away in storm mode */
+.now-strip{justify-content:safe center;gap:8px;padding:0 16px}
+.ns{height:36px;padding:0 12px}.ns b{font-size:17px}.ns em{font-size:15px}
+.stage .trend{height:72px;margin-top:16px}
+.stage.severe .trend{display:none}
+.sig-n{width:92px;height:92px}.sig-n b{font-size:56px}
+/* the trend already shows tomorrow; in storm mode tomorrow's heat matters less: the Tomorrow line goes, so both cards fit */
+.stage .heat-card:has(.trend) .tmr,.stage.severe .heat-card .tmr{display:none}
+.stage .trend{height:62px;margin-top:14px}

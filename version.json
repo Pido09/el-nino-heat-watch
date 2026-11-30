@@ -1,6 +1,6 @@
 {
-  "ver": "v28",
+  "ver": "v29",
   "notes": [
-    "Quick wins: all-clear green check on the map for 2 hours after a lift (and in the map key); the tour says where it is (town 2 of 4) with a line filling until the next stop; announcement rows keep Edit and Lift in view with Duplicate and Delete under a More menu; the editor preview shows a sample card until the title is in; the panel shows whether its live link is up"
+    "\"Right now\" strip in the stream's header (every type in effect with its towns, the wind signal first); heat trend under the temperature (recent days and tomorrow); storm mode while a wind signal is up (signal card instead of heat tips, fuel prices pause, pages stay longer); Storm day section on On air (signal, suspend classes or work in all towns, lift all suspensions)"
   ]
 }

@@ -1,7 +1,7 @@
 /* Bantayog Watch · core.js · shared by every page (loaded first).
    Towns, heat levels, Philippine time, the "next PAGASA update" countdown, announcement status,
    and the live link to the server. Plain functions only up top, so tests/run.js can check them. */
-var APP_VER = 'v28';
+var APP_VER = 'v29';
 
 /* ---------- towns ---------- */
 /* The 12 towns, A to Z. psgc is the PSA code used in site/data/towns.geojson. */
@@ -247,6 +247,58 @@ function heatCard(state, now, opts){
     (opts.tips && tips.length ? '<ul class="tips">' + tips.map(function(t){ return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '');
 }
 
+/* ---------- "right now": everything in effect, in one line for the top of the stream ----------
+   One chip per type with how many towns it covers ("No classes · 3 towns"), the wind signal first when there is one.
+   With nothing in effect it says so, which is news too. */
+var NOW_SHORT = { 'class': 'No classes', work: 'No work', water: 'Water interruption', power: 'Power interruption', cooling: 'Cooling stations', health: 'Health advisory', program: 'Programs', general: 'Announcements' };
+function nowStrip(state, now){
+  var signal = (state.live && state.live.signal) || 0, by = {}, order = [];
+  activeAnnouncements(state, now).forEach(function(a){
+    if (announcementStatus(a, now) !== 'in-effect') return;
+    var k = a.kind; if (!by[k]){ by[k] = { all: false, towns: {} }; order.push(k); }
+    if (a.towns === 'all') by[k].all = true; else (a.towns || []).forEach(function(t){ by[k].towns[t] = 1; });
+  });
+  order.sort(function(a, b){ return (KIND_RANK[a] == null ? 9 : KIND_RANK[a]) - (KIND_RANK[b] == null ? 9 : KIND_RANK[b]); });
+  var chips = order.map(function(k){
+    var n = Object.keys(by[k].towns).length, where = by[k].all ? 'All towns' : n === 1 ? townById(Object.keys(by[k].towns)[0]).name : n + ' towns';
+    return '<span class="ns"><i class="lg-ann k-' + esc(k) + '"></i><b>' + esc(NOW_SHORT[k] || KIND_LABEL[k] || 'Announcement') + '</b><em>' + esc(where) + '</em></span>';
+  });
+  /* it has to fit between the logo and the clock: three chips at most (the signal counts as one), then "+N more" */
+  var room = signal ? 2 : 3;
+  if (chips.length > room){ var more = chips.length - room + 1; chips = chips.slice(0, room - 1).concat(['<span class="ns more"><b>+' + more + ' more</b></span>']); }
+  if (signal) chips.unshift('<span class="ns sig"><b>Signal No. ' + signal + '</b><em>Province-wide</em></span>');
+  return chips.length ? '<span class="ns-lb">Right now</span>' + chips.join('') : '<span class="ns calm"><i></i><b>No advisories in effect</b></span>';
+}
+/* the last few days of the heat index (one PAGASA value a day) and tomorrow's forecast, as small bars in each day's colour */
+function heatTrend(state, now){
+  var hist = (state.heat && state.heat.province && state.heat.province.history) || [], today = dateKey(now), byDay = {};
+  hist.forEach(function(h){ if (h.value != null) byDay[h.date] = h.value; });
+  var hs = heatStatus(state, now); if (hs.today) byDay[today] = hs.today.value; if (hs.tomorrow) byDay[dateKey(now + 86400000)] = hs.tomorrow.value;
+  var days = []; for (var i = -5; i <= 1; i++){ var k = dateKey(now + i * 86400000); if (byDay[k] != null) days.push({ k: k, v: byDay[k], i: i }); }
+  if (days.length < 3) return '';
+  var lo = 27, hi = 52;
+  return '<div class="trend" aria-label="Heat index, recent days">' + days.map(function(d){
+    var L = heatLevel(d.v), h = Math.max(12, Math.min(100, (d.v - lo) / (hi - lo) * 100));
+    var name = d.i === 0 ? 'Today' : d.i === 1 ? 'Tmrw' : new Date(Date.parse(d.k + 'T00:00:00Z')).toLocaleDateString('en-PH', { weekday: 'short', timeZone: 'UTC' });
+    return '<span class="tb' + (d.i === 0 ? ' now' : d.i === 1 ? ' next' : '') + '"><em class="num">' + d.v + '°</em><i style="height:' + h.toFixed(0) + '%;background:' + L.fill + '"></i><small>' + name + '</small></span>';
+  }).join('') + '</div>';
+}
+/* the wind signal card that replaces the heat tips while a signal is up (PAGASA's wind signal levels) */
+var SIGNALS = {
+  1: ['Strong winds', '39\u201361 km/h expected within 36 hours', 'Minimal to minor threat to life and property'],
+  2: ['Gale-force winds', '62\u201388 km/h expected within 24 hours', 'Minor to moderate threat to life and property'],
+  3: ['Storm-force winds', '89\u2013117 km/h expected within 18 hours', 'Moderate to significant threat to life and property'],
+  4: ['Typhoon-force winds', '118\u2013184 km/h expected within 12 hours', 'Significant to severe threat to life and property'],
+  5: ['Typhoon-force winds', '185 km/h or more expected within 12 hours', 'Extreme threat to life and property']
+};
+function signalCard(n){
+  var s = SIGNALS[n] || SIGNALS[1];
+  var tips = n >= 3 ? [['users', 'Follow evacuation orders from your barangay'], ['water', 'Stay away from the coast, rivers and slopes']]
+    : [['pin', 'Stay indoors when you can'], ['radio', 'Keep a radio and a charged phone close']];
+  return '<div class="lb">Wind signal</div><div class="sig-row"><div class="sig-n"><small>Signal No.</small><b class="num">' + n + '</b></div>' +
+    '<div class="sig-t"><b>' + s[0] + '</b><span>' + s[1] + '</span><span>' + s[2] + '</span></div></div>' +
+    '<ul class="tips-ic sig-tips">' + tips.map(function(t){ return '<li><span class="ti">' + ic(t[0]) + '</span><span>' + esc(t[1]) + '</span></li>'; }).join('') + '</ul>';
+}
 /* ---------- safety tips (from Settings, for the current heat level), each with an icon that fits ---------- */
 var TIP_ICONS = [[/water|drink|hydrat|thirst/i, 'water'], [/shade|indoor|cool|fan|air/i, 'cooling'], [/10 ?am|4 ?pm|noon|sun|outdoor/i, 'sun'],
   [/cloth|wear|hat|umbrella|loose/i, 'shirt'], [/older|elder|child|famil|neighbo|check on/i, 'users'], [/stroke|dizz|faint|doctor|health|hospital|sign/i, 'health']];

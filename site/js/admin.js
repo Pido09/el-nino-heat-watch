@@ -214,12 +214,12 @@ function smallDevice(){ return innerWidth < 760 || (window.matchMedia && matchMe
 function viewOnAir(s){
   var L = s.live;
   return viewHeat(s) +   // the heat index is the thing changed most, so it is right here too
+    stormSection(s) +
     '<section class="pn"><div class="lb">On screen</div><div class="switches">' + WIDGET_LABEL.map(function(w){ return toggle('w-' + w[0], w[1], L.widgets[w[0]], 'data-widget="' + w[0] + '"'); }).join('') + '</div>' +
     '<div class="row2">' + field('scene', 'Weather scene', '<select id="f-scene" data-live="scene">' + options(Object.keys(SCENE_NAMES).map(function(k){ return [k, k === 'auto' ? 'Auto (time, weather and heat level)' : SCENE_NAMES[k]]; }), L.scene) + '</select>', 'Auto is showing: ' + esc(SCENE_NAMES[sceneFor(Object.assign({}, s, { live: Object.assign({}, L, { scene: 'auto' }) }), heatStatus(s, serverNow()).level.level, serverNow())]) + (s.weather ? ' (weather read at ' + esc(fmtTime(s.weather.at)) + ')' : ' (no weather reading yet)')) +
     field('spotlight', 'Spotlight', '<select id="f-spotlight" data-live="spotlight">' + options([['tour', 'Town tour (towns with announcements)'], ['none', 'Off (whole province)']].concat(TOWNS.map(function(t){ return [t.id, 'Pin: ' + t.name]; })), L.spotlight || 'tour') + '</select>', 'The tour visits each town with an announcement, about 15 s each.') + '</div>' +
     '<div class="row2">' + field('pageSeconds', 'Each page stays on screen', '<select id="f-pageSeconds" data-live="pageSeconds">' + options([8, 10, 12, 15, 20, 30, 45, 60].map(function(n){ return [String(n), n + ' seconds']; }), String(L.pageSeconds || 15)) + '</select>', 'How long each page of announcements (and each town on the tour) stays before the next.') + '</div>' +
-    '<div class="row2">' + field('signal', 'PAGASA wind signal', '<div class="seg" role="radiogroup">' + [0, 1, 2, 3, 4, 5].map(function(n){ return '<label><input type="radio" name="signal" value="' + n + '" data-live="signal"' + ((L.signal || 0) === n ? ' checked' : '') + '><span>' + (n ? 'No. ' + n : 'None') + '</span></label>'; }).join('') + '</div>', 'Any signal shows the Typhoon scene; the waves grow with it.') +
-    field('mapStyle', 'Map', '<div class="seg" role="radiogroup">' + [['simple', 'Simple'], ['satellite', 'Satellite']].map(function(o){ return '<label><input type="radio" name="mapStyle" value="' + o[0] + '" data-live="mapStyle"' + ((L.mapStyle || 'simple') === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>') + '</div></section>' +
+    '<div class="row2">' + field('mapStyle', 'Map', '<div class="seg" role="radiogroup">' + [['simple', 'Simple'], ['satellite', 'Satellite']].map(function(o){ return '<label><input type="radio" name="mapStyle" value="' + o[0] + '" data-live="mapStyle"' + ((L.mapStyle || 'simple') === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>') + '</div></section>' +
     '<form novalidate class="pn" data-form="ticker"><div class="lb">Ticker</div><p class="hint">The ticker writes itself from what is on. Pick what it includes:</p>' +
     '<div class="switches">' + [['heat', 'Heat index'], ['next', 'Next PAGASA update'], ['announcements', 'Announcements'], ['fuel', 'Fuel prices']].map(function(o){ return toggle('ta-' + o[0], o[1], !L.tickerAuto || L.tickerAuto[o[0]] !== false, 'data-tauto="' + o[0] + '"'); }).join('') + '</div>' +
     '<div class="tick-now"><span class="hint">On the ticker now:</span>' + (tickerLines(s, serverNow()).slice(0, 8).map(function(l){ return '<span class="tl">' + esc(l) + '</span>'; }).join('') || '<span class="hint">Nothing yet.</span>') + '</div>' +
@@ -231,6 +231,22 @@ function viewOnAir(s){
     (function(){ var b = suggestions(s, serverNow()).banner; return b.length ? '<div class="chips sug" role="group" aria-label="Suggestions"><span class="hint">Suggestions:</span>' + b.map(function(x){ return '<button type="button" class="chip" data-act="sugBanner" data-k="' + esc(x.kind) + '" data-t="' + esc(x.text) + '">' + ic(x.kind === 'typhoon' ? 'typhoon' : KIND_ICON[x.kind]) + esc(x.text) + '</button>'; }).join('') + '</div>' : ''; })() +
     field('bannerPos', 'Where it shows', '<div class="seg" role="radiogroup">' + [['above', 'Above the ticker'], ['below', 'Below the ticker']].map(function(o){ return '<label><input type="radio" name="bannerPos" value="' + o[0] + '" data-live="bannerPos"' + ((L.bannerPos || 'above') === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>') +
     '<div class="btns"><button class="btn primary" type="submit">Show banner</button><button class="btn" type="button" data-act="clearBanner">Clear banner</button></div></form>';
+}
+/* Storm day: the wind signal and the actions a typhoon morning needs, in one place */
+function stormSection(s){
+  var L = s.live, sig = L.signal || 0, now = serverNow();
+  var susp = (s.announcements || []).filter(function(a){ return (a.kind === 'class' || a.kind === 'work') && announcementStatus(a, now) === 'in-effect'; }).length;
+  return '<section class="pn storm' + (sig ? ' on' : '') + '"><div class="lb">Storm day</div>' +
+    '<p class="hint">' + (sig ? 'Storm mode is on: the stream shows the signal card instead of the heat tips, fuel prices pause and each page stays longer.' : 'Raise a signal and the stream switches to storm mode by itself.') + '</p>' +
+    field('signal', 'PAGASA wind signal', '<div class="seg" role="radiogroup">' + [0, 1, 2, 3, 4, 5].map(function(n){ return '<label><input type="radio" name="signal" value="' + n + '" data-live="signal"' + ((L.signal || 0) === n ? ' checked' : '') + '><span>' + (n ? 'No. ' + n : 'None') + '</span></label>'; }).join('') + '</div>', 'Any signal shows the Typhoon scene; the waves grow with it.') +
+    '<div class="btns storm-acts"><button type="button" class="btn" data-act="stormClasses">' + ic('school') + 'Suspend classes in all towns</button>' +
+    '<button type="button" class="btn" data-act="stormWork">' + ic('work') + 'Suspend government work</button>' +
+    (susp ? '<button type="button" class="btn danger" data-act="stormLift">Lift all ' + susp + ' suspension' + (susp > 1 ? 's' : '') + '</button>' : '') + '</div></section>';
+}
+/* a ready-filled suspension for all towns, opened in the editor to check and save */
+function stormStart(fields){
+  location.hash = '#announcements';
+  setTimeout(function(){ ADM.editing = 'new'; render(true); var f = document.querySelector('form[data-form="announce"]'); if (f) applyTemplate(f, { fields: fields }); }, 60);
 }
 function syncOnAir(){
   var L = ADM.state.live;
@@ -723,6 +739,16 @@ function onClick(ev){
   if (act === 'saveTpl'){ var tf = b.closest('form'), ta = formToAction('announce', readForm(tf)); if (!ta.title){ toast('Give it a title first: the quick start is named after it.'); return; }
     send({ type: 'template.save', label: ta.title, fields: ta }).then(function(r){ if (r.ok) toast('Saved as a quick start: ' + ta.title); }); return; }
   if (act === 'tplDel'){ var tid = b.getAttribute('data-id'); askInPage('Remove this quick start?', 'Remove', 'Keep it').then(function(ok){ if (ok) send({ type: 'template.delete', id: tid }); }); return; }
+  if (act === 'stormClasses'){ stormStart({ kind: 'class', title: 'No face-to-face classes today', towns: 'all', part: 'whole', reason: 'typhoon', declaredBy: 'the Governor', levels: ['all'], schools: 'both', shiftModular: true }); return; }
+  if (act === 'stormWork'){ stormStart({ kind: 'work', title: 'Work in government offices is suspended', towns: 'all', reason: 'typhoon', declaredBy: 'the Governor' }); return; }
+  if (act === 'stormLift'){
+    var nowL = serverNow(), lift = ADM.state.announcements.filter(function(a){ return (a.kind === 'class' || a.kind === 'work') && announcementStatus(a, nowL) === 'in-effect'; });
+    askInPage('Lift all ' + lift.length + ' class and work suspension' + (lift.length > 1 ? 's' : '') + '? They show as all clear on the stream.', 'Lift them', 'Cancel').then(function(ok){
+      if (!ok) return;
+      lift.reduce(function(p, a){ return p.then(function(){ return send({ type: 'announce.lift', id: a.id }); }); }, Promise.resolve()).then(function(){ toast('Lifted: classes and work resume (shown as all clear)'); render(true); });
+    });
+    return;
+  }
   if (act === 'rowMore'){ openRowMenu(b); return; }
   if (act === 'iconPick'){ openIconPick(b); return; }
   if (act === 'iconChoose'){ chooseIcon(b); return; }

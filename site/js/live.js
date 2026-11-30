@@ -73,7 +73,10 @@ function renderLive(){
   var s = LIVE.state; if (!s) return;
   applyKinds(s);
   var now = serverNow(), hs = heatStatus(s, now), L = hs.level, W = s.live.widgets, stage = document.getElementById('stage');
-  ANN_PAGE_MS = TOUR_SLOT_MS = (s.live.pageSeconds || 15) * 1000;   // how long each page stays (On air > Page time)
+  /* storm mode: while a wind signal is up, pages stay 40% longer, the signal card replaces the heat tips and fuel prices pause */
+  var severe = (s.live.signal || 0) > 0;
+  stage.classList.toggle('severe', severe);
+  ANN_PAGE_MS = TOUR_SLOT_MS = Math.round((s.live.pageSeconds || 15) * 1000 * (severe ? 1.4 : 1));   // how long each page stays (On air > Page time)
   stage.style.setProperty('--heat', L.level ? L.fill : '#8FA699');
   /* the big number: a brighter tone of the level's colour, so deep red and orange read on the dark-green screen */
   stage.style.setProperty('--heat-text', ({ 1: '#FFF04D', 2: '#FFB733', 3: '#FF7433', 4: '#FF4040' })[L.level] || '#B8CCBF');
@@ -85,10 +88,12 @@ function renderLive(){
   setRegion('clock', esc(fmtDate(now)) + ' · ' + esc(fmtTimeSec(now)));
   show('clock', W.clock); show('onair', !!s.live.onAir); show('logo', W.bug);
 
-  setRegion('heat', heatCard(s, now, { next: W.next !== false })); show('heat', W.heat);
+  setRegion('heat', heatCard(s, now, { next: W.next !== false }) + heatTrend(s, now)); show('heat', W.heat);
+  setRegion('nowstrip', nowStrip(s, now));
   countTo(hs.shown ? hs.shown.value : null);
-  var tipsHtml = W.tips !== false ? tipsCard(s, now) : '';
+  var tipsHtml = severe ? signalCard(s.live.signal) : W.tips !== false ? tipsCard(s, now) : '';
   setRegion('tips', tipsHtml); show('tips', !!tipsHtml);
+  document.getElementById('tips').classList.toggle('sig-card', severe);
 
   var active = activeAnnouncements(s, now), marked = {};
   active.forEach(function(a){ if (announcementStatus(a, now) === 'in-effect') (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns).forEach(function(id){ marked[id] = pickKind(marked[id], a.kind); }); });
@@ -104,7 +109,7 @@ function renderLive(){
   var shown = tp.page !== null ? pool.slice(tp.page * 2, tp.page * 2 + 2) : pageAnnouncements(pool, now, 2, ANN_PAGE_MS);
   if (!shown.length) shown = pool.slice(0, 2);   /* keeps turning with Reduce motion too: it changes content, it is not decoration */
   /* fuel prices take turns in this column: one 15 s slot in four, or all the time when there are no announcements */
-  var fb = W.fuel !== false ? fuelBoard(s, now) : null, fuelTurn = !!fb && (!shown.length || !W.announcements || Math.floor(now / ANN_PAGE_MS) % 4 === 3);
+  var fb = W.fuel !== false ? fuelBoard(s, now) : null, fuelTurn = !!fb && !severe && (!shown.length || !W.announcements || Math.floor(now / ANN_PAGE_MS) % 4 === 3);
   if (fuelTurn) setAnn(fuelBoardHTML(fb)); else setAnn(shown.length ? (target ? '<div class="ann-town">' + ic('pin') + esc(townById(target).name) + '</div>' : '') + shown.map(function(a){ return announcementCard(a, now, { level: L }); }).join('') : '');
   /* how many there are: on the map's bottom line, level with the key (the column itself is full of cards) */
   var many = !fuelTurn && W.announcements && pool.length > 2;
