@@ -407,10 +407,73 @@ function create(el, opts){
   }
 
   /* ---------- drawing (only while something moves) ---------- */
+  /* ---------- the opening: from Earth down to Camarines Norte ----------
+     A dark-green globe with a glowing grid and stars; the province's own satellite picture sits on its spot,
+     with a pulsing pin. The camera spins in from space, dives through a soft flash, and lands on the map.
+     About 6 seconds, once, when the stream page opens (never with Reduce motion, never in the panel's preview). */
+  const PIN = { lon: 122.75, lat: 14.15 }, INTRO_MS = 4300;
+  let intro = null;
+  function lonLatDir(lon, lat){ const phi = (lon + 180) * Math.PI / 180, th = (90 - lat) * Math.PI / 180; return new THREE.Vector3(-Math.cos(phi) * Math.sin(th), Math.cos(th), Math.sin(phi) * Math.sin(th)); }
+  function buildIntro(){
+    const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 1, 0.001, 200);
+    sc.add(new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), new THREE.MeshBasicMaterial({ color: '#06281C' })));
+    /* the grid: a line every 15° of latitude and longitude */
+    const pts = [];
+    for (let lat = -75; lat <= 75; lat += 15) for (let lon = -180; lon < 180; lon += 3){ pts.push(lonLatDir(lon, lat).multiplyScalar(1.002), lonLatDir(lon + 3, lat).multiplyScalar(1.002)); }
+    for (let lon = -180; lon < 180; lon += 15) for (let lat = -84; lat < 84; lat += 3){ pts.push(lonLatDir(lon, lat).multiplyScalar(1.002), lonLatDir(lon, lat + 3).multiplyScalar(1.002)); }
+    sc.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#5BD077', transparent: true, opacity: 0.22 })));
+    /* the province's satellite picture, on its own spot of the globe */
+    if (sat){
+      const t = new THREE.Texture(sat); t.needsUpdate = true; t.colorSpace = THREE.SRGBColorSpace;
+      const lon0 = 121.92303, lon1 = 123.47007, lat0 = 13.59564, lat1 = 14.73597;
+      const patchGeo = new THREE.SphereGeometry(1.0015, 48, 48, (lon0 + 180) * Math.PI / 180, (lon1 - lon0) * Math.PI / 180, (90 - lat1) * Math.PI / 180, (lat1 - lat0) * Math.PI / 180);
+      sc.add(new THREE.Mesh(patchGeo, new THREE.MeshBasicMaterial({ map: t })));
+    }
+    /* a soft green glow round the globe, and stars */
+    const gc = document.createElement('canvas'); gc.width = gc.height = 256; const gg = gc.getContext('2d'), gr = gg.createRadialGradient(128, 128, 60, 128, 128, 128);
+    gr.addColorStop(0, 'rgba(91,208,119,.55)'); gr.addColorStop(0.5, 'rgba(47,163,78,.18)'); gr.addColorStop(1, 'rgba(47,163,78,0)'); gg.fillStyle = gr; gg.fillRect(0, 0, 256, 256);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(gc), transparent: true, depthWrite: false })); glow.scale.set(2.9, 2.9, 1); glow.renderOrder = -1; sc.add(glow);
+    const sp = [], rnd = seeded(5);
+    for (let i = 0; i < 1400; i++){ const v = new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().multiplyScalar(60); sp.push(v.x, v.y, v.z); }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+    sc.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: '#E9F2EC', size: 0.12, transparent: true, opacity: 0.7 })));
+    /* the pin, pulsing */
+    const pinAt = lonLatDir(PIN.lon, PIN.lat).multiplyScalar(1.004);
+    const pin = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#5BD077', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); pin.position.copy(pinAt); sc.add(pin);
+    const label = document.createElement('div'); label.className = 't3-intro-label'; label.innerHTML = '<small>Philippines</small><b>Camarines Norte</b>'; el.appendChild(label);
+    return { scene: sc, cam: cam, pin: pin, pinAt: pinAt, glow: glow, label: label, t0: 0 };
+  }
+  function tickIntro(t){
+    const I = intro; if (!I.t0) I.t0 = t;
+    const w = el.clientWidth || 1, h = el.clientHeight || 1; I.cam.aspect = w / h;
+    if (insetL || insetR) I.cam.setViewOffset(w, h, (insetR - insetL) / 2, 0, w, h); else I.cam.clearViewOffset();
+    I.cam.updateProjectionMatrix();
+    const k = Math.min(1, (t - I.t0) / INTRO_MS), e = ease(k), target = lonLatDir(PIN.lon, PIN.lat);
+    /* from far out, turned away to the west, spinning round and in until the province fills the view */
+    const dir = lonLatDir(PIN.lon - 75 * (1 - e), PIN.lat * e + 5 * (1 - e)).normalize();
+    const dist = 7.2 - (7.2 - 1.06) * Math.pow(e, 1.6);
+    I.cam.position.copy(dir.multiplyScalar(dist));
+    I.cam.up.set(0, 1, 0); I.cam.lookAt(new THREE.Vector3().lerpVectors(new THREE.Vector3(), target, Math.min(1, e * 1.15)));
+    const pulse = 0.04 + Math.sin(t / 220) * 0.012; I.pin.scale.set(pulse * (1 + e * 0.2), pulse * (1 + e * 0.2), 1);
+    I.label.style.opacity = String(Math.max(0, Math.min(1, (k - 0.35) / 0.2)) * (k > 0.85 ? Math.max(0, (1 - k) / 0.15) : 1));
+    veil.style.opacity = k > 0.82 ? String(Math.min(1, (k - 0.82) / 0.18) * 0.95) : '0';
+    renderer.render(I.scene, I.cam);
+    return k >= 1 && !!H;   // done once the camera has arrived and the map is ready
+  }
+  function endIntro(){
+    intro.label.remove(); intro = null; labels.style.opacity = '';
+    /* land on the map: start high above, straight down, then glide to the usual view; the flash fades out */
+    const g = goal(state.flyTarget || null);
+    view.target.copy(g.target); view.dist = g.dist * 3.2; view.polar = 0;
+    fly = { from: { target: view.target.clone(), dist: view.dist, polar: 0 }, to: g, hop: 0, t0: performance.now(), ms: 2600 };
+    el.classList.add('t3-landing'); setTimeout(function(){ el.classList.remove('t3-landing'); }, 1200);
+  }
+
   function frame(t){
     raf = 0;
     if (!el.isConnected) return;   // moved off the page for a moment (the page redraws round it); it is put back straight away
     const dt = Math.min(0.05, (t - (last || t)) / 1000); last = t;
+    if (intro){ if (tickIntro(t)) endIntro(); else { kick(); return; } }
     let moving = false;
     if (fly){
       const k = Math.min(1, (t - fly.t0) / fly.ms), e = ease(k);
@@ -429,7 +492,8 @@ function create(el, opts){
     if (tickLights(lessMotion() ? 1 : dt)) moving = true;
     /* the white-out: strongest when the gliding camera is in the middle of the cloud layer */
     const camY = camera.position.y, mid = (CLOUD_LOW + CLOUD_HIGH) / 2, half = (CLOUD_HIGH - CLOUD_LOW) / 2 + 60;
-    veil.style.opacity = fly ? (Math.max(0, 1 - Math.abs(camY - mid) / half) * skyNow.op * 0.85).toFixed(3) : '0';
+    if (!el.classList.contains('t3-landing')) veil.style.opacity = fly ? (Math.max(0, 1 - Math.abs(camY - mid) / half) * skyNow.op * 0.85).toFixed(3) : '0';
+    else veil.style.opacity = '0';
     renderer.render(scene, camera); placeLabels();
     if (moving && visible) kick();
   }
@@ -474,10 +538,12 @@ function create(el, opts){
   }
 
   /* ---------- start ---------- */
+  if (opts.intro && !lessMotion()){ labels.style.opacity = '0'; loadImage('data/satellite.jpg?v=' + APP_VER).then(function(img){ sat = sat || img; intro = buildIntro(); kick(); }, function(){}); }
   const ready = Promise.all([loadHeights(), loadImage('data/satellite.jpg?v=' + APP_VER).catch(function(){ return null; })]).then(function(r){
     H = r[0]; sat = r[1];
     buildGround(); buildLights(); buildLabels(); paintGround(); paintLabels();
     resize(); flyTo(state.flyTarget || null, { instant: true });
+    if (intro) kick();
   });
 
   return {

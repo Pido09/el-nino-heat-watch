@@ -9,7 +9,11 @@ const LEVELS = ['kinder', 'elementary', 'jhs', 'shs', 'college', 'all'];
 const SCHOOLS = ['public', 'private', 'both'];
 const SCENES = ['auto', 'clear-hot', 'extreme-heat', 'cloudy', 'rain', 'thunderstorm', 'night', 'typhoon'];
 const BANNER_KINDS = ['class', 'work', 'water', 'power', 'cooling', 'health', 'program', 'typhoon', 'general'];
-const WIDGETS = ['heat', 'next', 'clock', 'ticker', 'announcements', 'bug', 'breaking', 'fuel'];
+/* the types staff added in Settings (and their own names and colours for the built-in ones) */
+function customKinds(s){ const K = (s.settings && s.settings.kinds) || {}; return Object.keys(K).filter(function(k){ return K[k].custom; }); }
+const ICON_NAMES = /^[a-z]{2,20}$/, COLOR = /^#[0-9a-fA-F]{6}$/;
+const MAX_TEMPLATES = 24, MAX_CUSTOM_KINDS = 8;
+const WIDGETS = ['heat', 'next', 'clock', 'ticker', 'announcements', 'bug', 'breaking', 'fuel', 'tips'];
 /* fuel prices: the two fuels tracked, what the ticker may build itself from, and the limits */
 export const FUELS = ['diesel', 'gas91'];
 const TICKER_AUTO = ['heat', 'next', 'announcements', 'fuel'];
@@ -28,7 +32,8 @@ export function defaultState(now){
     announcements: [],
     fuel: { stations: [], weeks: {} },
     live: {
-      widgets: { heat: true, next: true, clock: true, ticker: true, announcements: true, bug: true, breaking: false, fuel: true },
+      widgets: { heat: true, next: true, clock: true, ticker: true, announcements: true, bug: true, breaking: false, fuel: true, tips: true },
+      bannerPos: 'above', pageSeconds: 15,
       scene: 'auto', spotlight: 'tour', signal: 0, mapStyle: 'simple', ticker: [],
       tickerAuto: { heat: true, next: true, announcements: true, fuel: true },
       breaking: { text: '', kind: 'general' },
@@ -45,7 +50,7 @@ export function defaultState(now){
       station: 'PAGASA · Daet station · applies province-wide',
       office: 'Provincial Information Office · Camarines Norte'
     },
-    rev: 0, v: 17
+    rev: 0, v: 18
   };
 }
 
@@ -79,7 +84,7 @@ const ACTIONS = {
       .sort(function(x, y){ return x.date < y.date ? -1 : 1; }).slice(-HISTORY_DAYS);
   },
   'announce.save': function(s, a, who, now){
-    if (KINDS.indexOf(a.kind) < 0) return no('kind', 'Pick the type of announcement.');
+    if (KINDS.indexOf(a.kind) < 0 && customKinds(s).indexOf(a.kind) < 0) return no('kind', 'Pick the type of announcement.');
     const title = text(a.title);
     if (!title || title.length > 90) return no('title', 'Write a title of up to 90 characters.');
     let towns = a.towns;
@@ -107,6 +112,7 @@ const ACTIONS = {
     }
     const i = s.announcements.findIndex(function(x){ return x.id === out.id; });
     if (a.id && i < 0) return no('id', 'That announcement no longer exists.');
+    out.created = i >= 0 ? (s.announcements[i].created || s.announcements[i].at) : now;   // when it first went on air (NEW on the stream)
     if (i >= 0){ out.lifted = s.announcements[i].lifted; out.liftedAt = s.announcements[i].liftedAt; s.announcements[i] = out; }
     else s.announcements.push(out);
   },
@@ -134,11 +140,13 @@ const ACTIONS = {
     }
     if ('breaking' in a){
       const b = a.breaking || {};
-      if (BANNER_KINDS.indexOf(b.kind) < 0) return no('breaking', 'Pick the type of message.');
+      if (BANNER_KINDS.indexOf(b.kind) < 0 && customKinds(s).indexOf(b.kind) < 0) return no('breaking', 'Pick the type of message.');
       if (text(b.text).length > 120) return no('breaking', 'Keep the banner to 120 characters.');
       L.breaking = { text: text(b.text), kind: b.kind };
     }
     if ('onAir' in a) L.onAir = !!a.onAir;
+    if ('bannerPos' in a){ if (a.bannerPos !== 'above' && a.bannerPos !== 'below') return no('bannerPos', 'Pick above or below the ticker.'); L.bannerPos = a.bannerPos; }
+    if ('pageSeconds' in a){ if (!Number.isInteger(a.pageSeconds) || a.pageSeconds < 6 || a.pageSeconds > 120) return no('pageSeconds', 'Pick 6 to 120 seconds.'); L.pageSeconds = a.pageSeconds; }
   },
   /* a gas station: name, town and a small logo (a data: picture made small in the browser) */
   'fuel.station.save': function(s, a, who, now){
@@ -179,6 +187,42 @@ const ACTIONS = {
     s.fuel.weeks[a.week] = out;
     Object.keys(s.fuel.weeks).sort().reverse().slice(KEEP_WEEKS).forEach(function(w){ delete s.fuel.weeks[w]; });
   },
+  /* a type of announcement: rename or recolour a built-in one, or add your own (name, colour, icon) */
+  'kind.save': function(s, a, who, now){
+    const K = s.settings.kinds = s.settings.kinds || {};
+    const label = text(a.label);
+    if (!label || label.length > 32) return no('label', 'Enter a name, up to 32 characters.');
+    if (!COLOR.test(a.color || '')) return no('color', 'Pick a colour.');
+    if (a.icon && !ICON_NAMES.test(a.icon)) return no('icon', 'Pick an icon.');
+    let id = a.id;
+    if (!id){ if (customKinds(s).length >= MAX_CUSTOM_KINDS) return no('label', 'Up to ' + MAX_CUSTOM_KINDS + ' types of your own.'); id = 'k' + now.toString(36); }
+    else if (KINDS.indexOf(id) < 0 && !(K[id] && K[id].custom)) return no('id', 'That type no longer exists.');
+    K[id] = { label: label, color: a.color.toUpperCase(), icon: a.icon || (K[id] && K[id].icon) || 'general', custom: KINDS.indexOf(id) < 0 };
+  },
+  /* a built-in type goes back to its own name and colour; a type of your own is removed (unless it is in use) */
+  'kind.delete': function(s, a, who, now){
+    const K = s.settings.kinds || {};
+    if (!K[a.id]) return no('id', 'Nothing to reset.');
+    if (K[a.id].custom && s.announcements.some(function(x){ return x.kind === a.id && announcementStatus(x, now) !== 'ended'; })) return no('id', 'Some announcements still use this type. Change or delete them first.');
+    delete K[a.id];
+  },
+  /* a quick start saved from the announcement form */
+  'template.save': function(s, a, who, now){
+    const T = s.settings.templates = s.settings.templates || [];
+    const label = text(a.label).slice(0, 48); if (!label) return no('label', 'Give the quick start a name.');
+    const f = a.fields || {};
+    if (KINDS.indexOf(f.kind) < 0 && customKinds(s).indexOf(f.kind) < 0) return no('kind', 'Pick the type of announcement.');
+    if (T.length >= MAX_TEMPLATES) return no('label', 'Up to ' + MAX_TEMPLATES + ' quick starts. Remove one in Settings first.');
+    const keep = {}; ['kind', 'title', 'part', 'reason', 'declaredBy', 'help', 'barangays', 'schools'].forEach(function(k){ if (typeof f[k] === 'string') keep[k] = text(f[k]).slice(0, 140); });
+    ['levels', 'towns'].forEach(function(k){ if (Array.isArray(f[k])) keep[k] = f[k].filter(function(x){ return typeof x === 'string'; }).slice(0, 12); });
+    if (f.towns === 'all') keep.towns = 'all';
+    ['shiftModular', 'alsoWork'].forEach(function(k){ if (k in f) keep[k] = !!f[k]; });
+    T.push({ id: 't' + now.toString(36), label: label, fields: keep });
+  },
+  'template.delete': function(s, a){
+    const T = s.settings.templates || [], n = T.length; s.settings.templates = T.filter(function(t){ return t.id !== a.id; });
+    if (s.settings.templates.length === n) return no('id', 'That quick start no longer exists.');
+  },
   'settings.set': function(s, a){
     const S = s.settings;
     if ('releaseTimes' in a){
@@ -208,8 +252,12 @@ export function applyAction(state, action, who, now){
 /* Data saved by an older version gets this version's new settings once (Town tour, no signal, simple map,
    banner with a type). Never touches a choice made since. */
 export function migrate(state){
-  if (state.v === 17) return state;
+  if (state.v === 18) return state;
   const s = copy(state), L = s.live;
+  /* v18: safety tips card, banner above or below the ticker, page time */
+  if (!('tips' in L.widgets)) L.widgets.tips = true;
+  if (L.bannerPos !== 'below') L.bannerPos = 'above';
+  if (!Number.isInteger(L.pageSeconds)) L.pageSeconds = 15;
   /* v17: fuel prices, and the ticker that builds itself */
   if (!s.fuel) s.fuel = { stations: [], weeks: {} };
   if (!('fuel' in L.widgets)) L.widgets.fuel = true;
@@ -218,7 +266,7 @@ export function migrate(state){
   if (!Number.isInteger(L.signal)) L.signal = 0;
   if (L.mapStyle !== 'satellite') L.mapStyle = 'simple';
   if (!L.breaking || !L.breaking.kind) L.breaking = { text: (L.breaking && L.breaking.text) || '', kind: 'general' };
-  s.v = 17;
+  s.v = 18;
   return s;
 }
 

@@ -1,7 +1,7 @@
 /* Bantayog Watch · core.js · shared by every page (loaded first).
    Towns, heat levels, Philippine time, the "next PAGASA update" countdown, announcement status,
    and the live link to the server. Plain functions only up top, so tests/run.js can check them. */
-var APP_VER = 'v19';
+var APP_VER = 'v20';
 
 /* ---------- towns ---------- */
 /* The 12 towns, A to Z. psgc is the PSA code used in site/data/towns.geojson. */
@@ -162,6 +162,10 @@ var ICONS = {
   work: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
   water: '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
   power: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  shirt: '<path d="M20.4 6.6 16 4a4 4 0 0 1-8 0L3.6 6.6a1 1 0 0 0-.4 1.3l1.6 3a1 1 0 0 0 1.3.4L8 10.6V20a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-9.4l1.9.7a1 1 0 0 0 1.3-.4l1.6-3a1 1 0 0 0-.4-1.3z"/>',
   fuel: '<path d="M3 22h12M4 9h10"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0V9.8a2 2 0 0 0-.6-1.4L18 5"/>',
   program: '<path d="M3 22h18"/><path d="M6 18v-7M10 18v-7M14 18v-7M18 18v-7"/><path d="m12 2 9 5H3z"/>',
   cooling: '<path d="M12 2v20M4.9 4.9l14.2 14.2M2 12h20M4.9 19.1 19.1 4.9"/><path d="m9 4 3 3 3-3M9 20l3-3 3 3M4 9l3 3-3 3M20 9l-3 3 3 3"/>',
@@ -183,6 +187,23 @@ function ic(name){ return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true
 /* ---------- shared cards (the stream and the public site draw the same ones) ---------- */
 var KIND_LABEL = { 'class': 'Class suspension', work: 'Work suspension', water: 'Water interruption', power: 'Power interruption', cooling: 'Cooling station', health: 'Health advisory', program: 'Government program', general: 'Announcement' };
 var KIND_ICON = { 'class': 'school', work: 'work', water: 'water', power: 'power', cooling: 'cooling', health: 'health', program: 'program', general: 'general' };
+/* each type has its own colour (never yellow, orange or red: those mean heat). Staff can rename and recolour
+   them, and add types of their own, in Settings; applyKinds() puts those in place on every page. */
+var KIND_COLOR = { 'class': '#1E63C6', work: '#3F46B8', water: '#0A88A8', power: '#7B3FC4', health: '#B4236A', program: '#4D7C1F', cooling: '#0F8577', general: '#4A5D6B' };
+var KIND_DEFAULT = null;
+function applyKinds(state){
+  if (!KIND_DEFAULT) KIND_DEFAULT = { label: Object.assign({}, KIND_LABEL), icon: Object.assign({}, KIND_ICON), color: Object.assign({}, KIND_COLOR) };
+  var K = (state && state.settings && state.settings.kinds) || {}, sig = JSON.stringify(K);
+  if (sig === applyKinds.sig) return; applyKinds.sig = sig;
+  /* start from the built-in names, then apply staff's own */
+  Object.keys(KIND_LABEL).forEach(function(k){ if (!KIND_DEFAULT.label[k]) { delete KIND_LABEL[k]; delete KIND_ICON[k]; delete KIND_COLOR[k]; } });
+  Object.assign(KIND_LABEL, KIND_DEFAULT.label); Object.assign(KIND_ICON, KIND_DEFAULT.icon); Object.assign(KIND_COLOR, KIND_DEFAULT.color);
+  Object.keys(K).forEach(function(k){ KIND_LABEL[k] = K[k].label; KIND_ICON[k] = ICONS[K[k].icon] ? K[k].icon : 'general'; KIND_COLOR[k] = K[k].color; if (KIND_RANK[k] == null) KIND_RANK[k] = 8; });
+  if (typeof document === 'undefined') return;
+  var st = document.getElementById('kind-colors'); if (!st){ st = document.createElement('style'); st.id = 'kind-colors'; document.head.appendChild(st); }
+  st.textContent = Object.keys(KIND_COLOR).map(function(k){ var c = KIND_COLOR[k];
+    return '.kind-bar.k-' + k + ',.t3-ann.k-' + k + ',.lg-ann.k-' + k + ',.kchip.k-' + k + '{background:' + c + '}.kic.k-' + k + ' .ic{color:color-mix(in srgb,' + c + ' 55%,#fff)}'; }).join('\n');
+}
 /* the name on cards, lists and the ticker: a class suspension that also covers government work says so */
 /* when a town has several announcements, its map marker shows the most pressing type */
 var KIND_RANK = { 'class': 0, work: 1, water: 2, power: 3, health: 4, program: 5, cooling: 6, general: 7 };
@@ -213,9 +234,29 @@ function heatCard(state, now, opts){
     '<div class="lvl" style="--heat:' + L.fill + ';--heat-ink:' + L.ink + '">' + (L.level ? '<span class="n">' + L.level + '</span>' : '') + esc(L.name) + '</div>' +
     (opts.compact ? '' : scale) +
     (hs.waiting ? '<p class="wait">Waiting for PAGASA’s ' + hs.waiting + ' release</p>' : '') +
+    (opts.next && hs.next && !hs.waiting ? '<p class="nextline num">Next PAGASA update: <b>' + fmtTime(hs.next) + '</b></p>' : '') +
     '<p class="src">' + src + '</p>' +
     (hs.tomorrow ? '<p class="tmr num">Tomorrow: <b>' + hs.tomorrow.value + '°C</b> · ' + esc(heatLevel(hs.tomorrow.value).name) + ' (' + esc(hs.tomorrow.kind || 'forecast') + ')</p>' : '') +
     (opts.tips && tips.length ? '<ul class="tips">' + tips.map(function(t){ return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '');
+}
+
+/* ---------- safety tips (from Settings, for the current heat level), each with an icon that fits ---------- */
+var TIP_ICONS = [[/water|drink|hydrat|thirst/i, 'water'], [/shade|indoor|cool|fan|air/i, 'cooling'], [/10 ?am|4 ?pm|noon|sun|outdoor/i, 'sun'],
+  [/cloth|wear|hat|umbrella|loose/i, 'shirt'], [/older|elder|child|famil|neighbo|check on/i, 'users'], [/stroke|dizz|faint|doctor|health|hospital|sign/i, 'health']];
+function tipIcon(t){ for (var i = 0; i < TIP_ICONS.length; i++) if (TIP_ICONS[i][0].test(t)) return TIP_ICONS[i][1]; return 'check'; }
+function tipsCard(state, now){
+  var L = heatStatus(state, now).level, tips = (((state.settings || {}).tips || {})[L.level] || []).slice(0, 4);
+  if (!L.level || !tips.length) return '';
+  return '<div class="lb">Stay safe in the heat</div><ul class="tips-ic">' + tips.map(function(t){ return '<li><span class="ti" style="--heat:' + L.fill + '">' + ic(tipIcon(t)) + '</span><span>' + esc(t) + '</span></li>'; }).join('') + '</ul>';
+}
+/* NEW for 10 minutes after an announcement first goes on air, UPDATED for 10 minutes after a change */
+var FRESH_MS = 10 * 60000;
+function freshness(a, now){
+  if (!a || now == null) return '';
+  if (a.created == null) return '';   // saved before this was added
+  if (now - a.created < FRESH_MS) return 'new';
+  if (a.at - a.created > 30000 && now - a.at < FRESH_MS) return 'updated';
+  return '';
 }
 
 /* One announcement. opts.level is the current heat level (shown when the reason is heat). */
@@ -229,8 +270,8 @@ function announcementCard(a, now, opts){
   if (a.kind === 'class' && a.shiftModular) rows.push('<span>Shift to modular learning</span>');
   if (!clear && a.reason === 'heat' && opts.level && opts.level.level) rows.push('<span>Reason: <em class="mini" style="--heat:' + opts.level.fill + ';--heat-ink:' + opts.level.ink + '">' + opts.level.level + ' · ' + esc(opts.level.name) + '</em></span>');
   if (a.help) rows.push('<span>' + esc(a.help) + '</span>');
-  return '<article class="pn card ' + (clear ? 'ok' : 'dec') + '" data-id="' + esc(a.id) + '">' +
-    '<div class="kind-bar k-' + esc(a.kind) + '">' + ic(KIND_ICON[a.kind]) + '<span>' + esc(kindLabel(a).toUpperCase()) + '</span></div>' + tag +
+  return '<article class="pn card ' + (clear ? 'ok' : 'dec') + (freshness(a, now) && !clear ? ' is-' + freshness(a, now) : '') + '" data-id="' + esc(a.id) + '">' +
+    '<div class="kind-bar k-' + esc(a.kind) + '">' + ic(KIND_ICON[a.kind] || 'general') + '<span>' + esc(kindLabel(a).toUpperCase()) + '</span>' + (function(){ var f = freshness(a, now); return f && !clear ? '<em class="fresh ' + f + '">' + (f === 'new' ? 'NEW' : 'UPDATED') + '</em>' : ''; })() + '</div>' + tag +
     '<h3 class="clamp2">' + esc(clear && kindClear(a) ? kindClear(a) : a.title) + '</h3>' +
     '<div class="rows">' + rows.join('') + '</div>' +
     (a.declaredBy ? '<div class="who">Declared by ' + esc(a.declaredBy) + (a.sourceUrl && opts.links ? ' · <a href="' + esc(a.sourceUrl) + '" target="_blank" rel="noopener">source</a>' : '') + '</div>' : '') +

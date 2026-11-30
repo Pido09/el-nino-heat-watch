@@ -49,7 +49,9 @@ function show(id, on){ var el = document.getElementById(id); if (el) el.classLis
 
 function renderLive(){
   var s = LIVE.state; if (!s) return;
+  applyKinds(s);
   var now = serverNow(), hs = heatStatus(s, now), L = hs.level, W = s.live.widgets, stage = document.getElementById('stage');
+  ANN_PAGE_MS = TOUR_SLOT_MS = (s.live.pageSeconds || 15) * 1000;   // how long each page stays (On air > Page time)
   stage.style.setProperty('--heat', L.level ? L.fill : '#8FA699');
   stage.style.setProperty('--heat-ink', L.ink);
   var scene = sceneFor(s, L.level, now);
@@ -59,19 +61,20 @@ function renderLive(){
   setRegion('clock', esc(fmtDate(now)) + ' · ' + esc(fmtTimeSec(now)));
   show('clock', W.clock); show('onair', !!s.live.onAir); show('logo', W.bug);
 
-  setRegion('heat', heatCard(s, now)); show('heat', W.heat);
+  setRegion('heat', heatCard(s, now, { next: W.next !== false })); show('heat', W.heat);
   countTo(hs.shown ? hs.shown.value : null);
-  setRegion('next', '<div class="lb">Next PAGASA update</div><div class="next num">' + esc(fmtTime(hs.next)) + '</div><div class="sub num">in ' + esc(fmtCountdown(hs.next - now)) + '</div>');
-  show('next', W.next);
+  var tipsHtml = W.tips !== false ? tipsCard(s, now) : '';
+  setRegion('tips', tipsHtml); show('tips', !!tipsHtml);
 
   var active = activeAnnouncements(s, now), marked = {};
   active.forEach(function(a){ if (announcementStatus(a, now) === 'in-effect') (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns).forEach(function(id){ marked[id] = pickKind(marked[id], a.kind); }); });
   var tp = LIVE.geo ? tourPage(s, now) : { town: null, page: null }, target = tp.town;
-  var pool = target ? activeAnnouncements(s, now, target) : active;
+  var byFresh = function(list){ return list.slice().sort(function(a, b){ return (freshness(b, now) ? 1 : 0) - (freshness(a, now) ? 1 : 0); }); };
+  var pool = byFresh(target ? activeAnnouncements(s, now, target) : active);
   var shown = tp.page !== null ? pool.slice(tp.page * 2, tp.page * 2 + 2) : pageAnnouncements(pool, now, 2, ANN_PAGE_MS);
   if (!shown.length) shown = pool.slice(0, 2);   /* keeps turning with Reduce motion too: it changes content, it is not decoration */
   /* fuel prices take turns in this column: one 15 s slot in four, or all the time when there are no announcements */
-  var fb = W.fuel !== false ? fuelBoard(s, now) : null, fuelTurn = !!fb && (!shown.length || !W.announcements || Math.floor(now / 15000) % 4 === 3);
+  var fb = W.fuel !== false ? fuelBoard(s, now) : null, fuelTurn = !!fb && (!shown.length || !W.announcements || Math.floor(now / ANN_PAGE_MS) % 4 === 3);
   if (fuelTurn) setAnn(fuelBoardHTML(fb)); else setAnn(shown.length ? (target ? '<div class="ann-town">' + ic('pin') + esc(townById(target).name) + '</div>' : '') + shown.map(function(a){ return announcementCard(a, now, { level: L }); }).join('') +
     (pool.length > 2 ? '<div class="pages num">' + pool.length + ' announcements' + (target ? ' in ' + esc(townById(target).name) : '') + '</div>' : '') : '');
   show('ann', fuelTurn || (W.announcements && shown.length > 0));
@@ -80,11 +83,13 @@ function renderLive(){
     var sat = s.live.mapStyle === 'satellite';
     if (use3D()){
       /* the 3D terrain: built once, then only told what changed; it glides to the tour's town by itself */
-      if (!LIVE.t3){ var box = document.getElementById('map'); box.innerHTML = ''; LIVE.mapSvg = null; LIVE.t3 = Terrain3D.create(box, { towns: LIVE.geo.towns, orbit: true, seeThrough: true }); if (LIVE.insets) LIVE.t3.inset(LIVE.insets[0], LIVE.insets[1]); }
+      if (!LIVE.t3){ var box = document.getElementById('map'); box.innerHTML = ''; LIVE.mapSvg = null; LIVE.t3 = Terrain3D.create(box, { towns: LIVE.geo.towns, orbit: true, seeThrough: true, intro: location.search.indexOf('preview') < 0 }); if (LIVE.insets) LIVE.t3.inset(LIVE.insets[0], LIVE.insets[1]); }
       LIVE.t3.set({ scene: LIVE.scene, night: isNight(now), spotlight: target, marked: marked, satellite: sat, signal: s.live.signal || 0, heat: L.fill });
       LIVE.t3.fly(target);
     } else drawMap(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: target, lift: target, marked: marked, labels: 'full', satellite: sat }));
     document.querySelector('.map-panel').classList.toggle('sat-on', sat);
+    var kinds = {}; Object.keys(marked).forEach(function(id){ kinds[marked[id]] = 1; });
+    setRegion('legend', Object.keys(kinds).sort(function(a, b){ return (KIND_RANK[a] || 9) - (KIND_RANK[b] || 9); }).map(function(k){ return '<span><i class="lg-ann k-' + k + '"></i>' + esc(KIND_LABEL[k] || 'Announcement') + '</span>'; }).join(''));
     setRegion('attrib', sat ? 'Satellite: Sentinel-2 cloudless by EOX' : '');   // other credits are in the README; the satellite licence asks for this one
     if (!LIVE.t3 && target !== LIVE.camTarget){ LIVE.camTarget = target; aimCamera(target); }
     LIVE.lights = LIVE.t3 ? [] : mapLights('#map');   // the 3D map draws its own lights on the ground   // measured once a second, not every frame
@@ -100,21 +105,24 @@ function renderLive(){
   var text = lines.map(esc).join('<em>●</em>');
   if (text !== LIVE.tickerText){
     LIVE.tickerText = text;
-    setRegion('tickbadge', L.level ? L.level + ' · ' + esc(L.name.toUpperCase()) : 'BANTAYOG WATCH');
     var track = document.getElementById('track');
     track.innerHTML = '<span>' + text + '<em>●</em></span><span aria-hidden="true">' + text + '<em>●</em></span>';
     var w = track.firstChild.getBoundingClientRect().width || 2000;
     track.style.setProperty('--dur', Math.max(20, w / 80) + 's');   // about 80 px a second
   }
+  setRegion('tickbadge', esc(fmtTime(now)));
   show('ticker', W.ticker && lines.length > 0);
-  layoutStage(W.heat || W.next, fuelTurn || (W.announcements && shown.length > 0), W.ticker && lines.length > 0);
+  layoutStage(W.heat || !!tipsHtml, fuelTurn || (W.announcements && shown.length > 0), W.ticker && lines.length > 0, W.breaking && !!b.text, s.live.bannerPos === 'below');
 }
 
 /* Whatever is switched off gives its room to the map: the side columns and the ticker row close up
    (the change glides over 0.6 s), so the screen never shows an empty gap. */
-function layoutStage(left, right, ticker){
+function layoutStage(left, right, ticker, banner, below){
   var st = document.getElementById('stage'); if (!st) return;
-  var key = [left, right, ticker].join(); if (key === LIVE.layout) return; LIVE.layout = key;
+  var key = [left, right, ticker, banner, below].join(); if (key === LIVE.layout) return; LIVE.layout = key;
+  /* the banner has its own row, above or below the ticker; the row opens and closes smoothly */
+  st.classList.toggle('bn-below', !!below);
+  st.style.setProperty('--bn', banner ? '72px' : '0px');
   st.style.setProperty('--lw', left ? '460px' : '0px'); st.style.setProperty('--gl', left ? '32px' : '0px');
   st.style.setProperty('--rw', right ? '460px' : '0px'); st.style.setProperty('--gr', right ? '32px' : '0px');
   st.style.setProperty('--tk', ticker ? '72px' : '0px');
@@ -143,6 +151,14 @@ function setAnn(html){
   LIVE.annHtml = html;
   var col = document.getElementById('ann'); if (!col) return;
   var old = col.querySelectorAll('.card,.ann-town,.pages');
+  /* the same cards with something changed inside (an edit, a status): swap just those cards, in place,
+     with the UPDATED glow, so the column never blinks */
+  var tmp = document.createElement('div'); tmp.innerHTML = html;
+  var keys = function(root){ return Array.prototype.map.call(root.children, function(c){ return c.getAttribute('data-id') || c.className.replace(/ (leaving|stay)/g, '') + (c.classList.contains('ann-town') ? c.textContent : ''); }).join('|'); };
+  if (old.length && !col.querySelector('.leaving') && keys(col) === keys(tmp)){
+    Array.prototype.forEach.call(tmp.children, function(n, i){ var o = col.children[i]; n.classList.add('stay'); if (o && o.innerHTML !== n.innerHTML) o.replaceWith(n.cloneNode(true)); });
+    return;
+  }
   if (!old.length || lessMotion()){ col.innerHTML = html; return; }
   old.forEach(function(c){ c.classList.add('leaving'); });
   clearTimeout(LIVE.annT); LIVE.annT = setTimeout(function(){ col.innerHTML = LIVE.annHtml; }, 320);

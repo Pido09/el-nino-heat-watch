@@ -53,6 +53,8 @@ var TEMPLATES = [
   { id: 'program', label: 'Government program', fields: { kind: 'program', title: 'Free medical and dental mission', reason: 'other', declaredBy: 'the Provincial Government', help: 'Bring a valid ID' } },
   { id: 'cooling', label: 'Cooling station', fields: { kind: 'cooling', title: 'Cooling and water refill station open', reason: 'heat', declaredBy: 'the Provincial Government', help: 'Free drinking water' } }
 ];
+function allTemplates(){ return TEMPLATES.concat(((ADM.state && ADM.state.settings.templates) || []).map(function(t){ return { id: t.id, label: t.label, fields: t.fields, own: true }; })); }
+function findTemplate(id){ return allTemplates().filter(function(x){ return x.id === id; })[0]; }
 /* date and time for the quick time chips, in Manila time */
 function timeShortcut(name, now){
   now = now || serverNow();
@@ -141,6 +143,16 @@ function drawSignIn(){
   var i = $('#lp'); if (i) try { i.focus({ preventScroll: true }); } catch (e) {}
   pinBoxes();
 }
+/* after signing in: "Welcome back, <first name>" with your picture, then the panel fades in underneath */
+function welcome(p){
+  if (!p || lessMotion()) return;
+  var first = String(p.name || '').trim().split(/\s+/)[0] || 'there', el = document.createElement('div');
+  el.className = 'wel'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
+  el.innerHTML = '<span class="wel-av avatar" style="--c:' + esc(p.color || '#2FA34E') + '">' + esc(p.initials || '') + '</span><small>Welcome back to Bantayog Watch,</small><b class="wel-n">' + esc(first) + '</b>';
+  document.body.appendChild(el);
+  setTimeout(function(){ el.classList.add('out'); }, 1700);
+  setTimeout(function(){ el.remove(); }, 2300);
+}
 /* the boxes follow what is typed */
 function pinBoxes(){
   var i = $('#lp'); if (!i) return; var n = i.value.length, f = document.activeElement === i;
@@ -155,7 +167,7 @@ function submitPin(form){
   fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: SIGN.pick, pin: pin }) })
     .then(function(r){ return r.json(); }).then(function(res){
       finish();
-      if (res.ok){ $('#signin').hidden = true; document.body.classList.remove('signed-out'); start(); }
+      if (res.ok){ welcome(SIGN.profiles.filter(function(x){ return x.id === SIGN.pick; })[0]); $('#signin').hidden = true; document.body.classList.remove('signed-out'); start(); }
       else pinError(res.error || 'Wrong PIN.');
     }, function(){ finish(); pinError('Couldn’t reach the server. Check the connection and try again.'); });
 }
@@ -190,14 +202,19 @@ function partsOf(ms){ var p = manilaParts(ms); return { date: p.dateKey, time: (
 function options(list, val){ return list.map(function(o){ return '<option value="' + o[0] + '"' + (o[0] === val ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join(''); }
 
 /* ---------- On air ---------- */
-var WIDGET_LABEL = [['heat', 'Heat index'], ['next', 'Next PAGASA update'], ['clock', 'Clock and date'], ['announcements', 'Announcements'], ['ticker', 'Ticker'], ['bug', 'PIO logo'], ['breaking', 'Breaking banner'], ['fuel', 'Fuel prices']];
+var WIDGET_LABEL = [['heat', 'Heat index'], ['next', 'Next PAGASA update'], ['clock', 'Clock and date'], ['announcements', 'Announcements'], ['ticker', 'Ticker'], ['bug', 'PIO logo'], ['breaking', 'Breaking banner'], ['fuel', 'Fuel prices'], ['tips', 'Safety tips']];
+/* the part of On air that stays put: the LIVE switch and the stream preview */
+function previewSection(s){
+  return '<section class="pn" id="pv-keep"><div class="lb">On air</div>' + toggle('onAir', 'Show the LIVE sign on the stream', s.live.onAir, 'data-live="onAir"') +
+    '<div class="preview"><iframe src="/live?preview=1" title="Preview of the stream" tabindex="-1"></iframe></div></section>';
+}
 function viewOnAir(s){
   var L = s.live;
-  return '<section class="pn"><div class="lb">On air</div>' + toggle('onAir', 'Show the LIVE sign on the stream', L.onAir, 'data-live="onAir"') +
-    '<div class="preview"><iframe src="/live" title="Preview of the stream" tabindex="-1"></iframe></div></section>' +
+  return '' +
     '<section class="pn"><div class="lb">On screen</div><div class="switches">' + WIDGET_LABEL.map(function(w){ return toggle('w-' + w[0], w[1], L.widgets[w[0]], 'data-widget="' + w[0] + '"'); }).join('') + '</div>' +
     '<div class="row2">' + field('scene', 'Weather scene', '<select id="f-scene" data-live="scene">' + options(Object.keys(SCENE_NAMES).map(function(k){ return [k, k === 'auto' ? 'Auto (time, weather and heat level)' : SCENE_NAMES[k]]; }), L.scene) + '</select>', 'Auto is showing: ' + esc(SCENE_NAMES[sceneFor(Object.assign({}, s, { live: Object.assign({}, L, { scene: 'auto' }) }), heatStatus(s, serverNow()).level.level, serverNow())]) + (s.weather ? ' (weather read at ' + esc(fmtTime(s.weather.at)) + ')' : ' (no weather reading yet)')) +
     field('spotlight', 'Spotlight', '<select id="f-spotlight" data-live="spotlight">' + options([['tour', 'Town tour (towns with announcements)'], ['none', 'Off (whole province)']].concat(TOWNS.map(function(t){ return [t.id, 'Pin: ' + t.name]; })), L.spotlight || 'tour') + '</select>', 'The tour visits each town with an announcement, about 15 s each.') + '</div>' +
+    '<div class="row2">' + field('pageSeconds', 'Each page stays on screen', '<select id="f-pageSeconds" data-live="pageSeconds">' + options([8, 10, 12, 15, 20, 30, 45, 60].map(function(n){ return [String(n), n + ' seconds']; }), String(L.pageSeconds || 15)) + '</select>', 'How long each page of announcements (and each town on the tour) stays before the next.') + '</div>' +
     '<div class="row2">' + field('signal', 'PAGASA wind signal', '<div class="seg" role="radiogroup">' + [0, 1, 2, 3, 4, 5].map(function(n){ return '<label><input type="radio" name="signal" value="' + n + '" data-live="signal"' + ((L.signal || 0) === n ? ' checked' : '') + '><span>' + (n ? 'No. ' + n : 'None') + '</span></label>'; }).join('') + '</div>', 'Any signal shows the Typhoon scene; the waves grow with it.') +
     field('mapStyle', 'Map', '<div class="seg" role="radiogroup">' + [['simple', 'Simple'], ['satellite', 'Satellite']].map(function(o){ return '<label><input type="radio" name="mapStyle" value="' + o[0] + '" data-live="mapStyle"' + ((L.mapStyle || 'simple') === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>') + '</div></section>' +
     '<form novalidate class="pn" data-form="ticker"><div class="lb">Ticker</div><p class="hint">The ticker writes itself from what is on. Pick what it includes:</p>' +
@@ -207,8 +224,9 @@ function viewOnAir(s){
     '<div class="chips sug" role="group" aria-label="Suggestions"><span class="hint">Suggestions:</span>' + suggestions(s, serverNow()).ticker.map(function(t){ return '<button type="button" class="chip" data-act="sugTicker" data-t="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '</div>' +
     '<button class="btn primary" type="submit">Save ticker</button></form>' +
     '<form novalidate class="pn" data-form="breaking"><div class="lb">Breaking banner</div>' + field('breaking', 'Banner text', '<input id="f-breaking" name="text" maxlength="120" value="' + esc(L.breaking.text) + '">') +
-    field('kind', 'Type of message', '<select id="f-kind" name="kind">' + options([['class', 'Class suspension'], ['work', 'Work suspension'], ['water', 'Water interruption'], ['power', 'Power interruption'], ['cooling', 'Cooling station'], ['health', 'Health advisory'], ['program', 'Government program'], ['typhoon', 'Typhoon'], ['general', 'Announcement']], L.breaking.kind || 'general') + '</select>') +
+    field('kind', 'Type of message', '<select id="f-kind" name="kind">' + options(Object.keys(KIND_LABEL).filter(function(k){ return k !== 'general'; }).map(function(k){ return [k, KIND_LABEL[k]]; }).concat([['typhoon', 'Typhoon'], ['general', KIND_LABEL.general]]), L.breaking.kind || 'general') + '</select>') +
     (function(){ var b = suggestions(s, serverNow()).banner; return b.length ? '<div class="chips sug" role="group" aria-label="Suggestions"><span class="hint">Suggestions:</span>' + b.map(function(x){ return '<button type="button" class="chip" data-act="sugBanner" data-k="' + esc(x.kind) + '" data-t="' + esc(x.text) + '">' + ic(x.kind === 'typhoon' ? 'typhoon' : KIND_ICON[x.kind]) + esc(x.text) + '</button>'; }).join('') + '</div>' : ''; })() +
+    field('bannerPos', 'Where it shows', '<div class="seg" role="radiogroup">' + [['above', 'Above the ticker'], ['below', 'Below the ticker']].map(function(o){ return '<label><input type="radio" name="bannerPos" value="' + o[0] + '" data-live="bannerPos"' + ((L.bannerPos || 'above') === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>') +
     '<div class="btns"><button class="btn primary" type="submit">Show banner</button><button class="btn" type="button" data-act="clearBanner">Clear banner</button></div></form>';
 }
 function syncOnAir(){
@@ -332,7 +350,7 @@ function viewAnnouncements(s){
     '<button type="button" class="chip" data-act="townFilter" data-id="" aria-pressed="' + !tf + '">All towns</button>' +
     TOWNS.map(function(t){ return '<button type="button" class="chip' + (cn[t.id] ? '' : ' none') + '" data-act="townFilter" data-id="' + t.id + '" aria-pressed="' + (tf === t.id) + '">' + esc(t.name) + (cn[t.id] ? ' <b class="cnt num">' + cn[t.id] + '</b>' : '') + '</button>'; }).join('') + '</div></div>'; }
   /* nothing yet: say what goes here, and offer the common kinds as one-tap starts */
-  if (!s.announcements.length) html += '<div class="pn empty-start"><h2>No announcements yet</h2><p>Government programs, class and work suspensions, water and power interruptions, cooling stations and health advisories go here. Each one shows on the stream, on the map, and on the pages of the towns it covers.</p><div class="chips tpl" role="group" aria-label="Start a new announcement"><span class="hint">Start one:</span>' + TEMPLATES.map(function(t){ return '<button type="button" class="chip" data-act="newTpl" data-tpl="' + t.id + '">' + ic(KIND_ICON[t.fields.kind]) + esc(t.label) + '</button>'; }).join('') + '</div></div>';
+  if (!s.announcements.length) html += '<div class="pn empty-start"><h2>No announcements yet</h2><p>Government programs, class and work suspensions, water and power interruptions, cooling stations and health advisories go here. Each one shows on the stream, on the map, and on the pages of the towns it covers.</p><div class="chips tpl" role="group" aria-label="Start a new announcement"><span class="hint">Start one:</span>' + allTemplates().map(function(t){ return '<button type="button" class="chip' + (t.own ? ' own' : '') + '" data-act="newTpl" data-tpl="' + t.id + '">' + ic(KIND_ICON[t.fields.kind]) + esc(t.label) + '</button>'; }).join('') + '</div></div>';
   Object.keys(groups).forEach(function(k){
     if (!groups[k].length) return;
     html += '<section class="pn"><div class="lb">' + STATUS_TITLE[k] + '</div><ul class="ann-list">' + groups[k].sort(function(a, b){ return b.start - a.start; }).map(function(a){
@@ -352,7 +370,7 @@ function annForm(a){
   var checks = function(name, list, chosen){ return '<div class="checks">' + list.map(function(o){ return '<label><input type="checkbox" name="' + name + '" value="' + o[0] + '"' + (chosen.indexOf(o[0]) >= 0 ? ' checked' : '') + '><span>' + esc(o[1]) + '</span></label>'; }).join('') + '</div>'; };
   var chips = function(target){ return '<div class="chips" role="group" aria-label="Quick times">' + [['now', 'Now'], ['noon', 'This afternoon'], ['tomorrow', 'Tomorrow'], ['5pm', 'Until 5 PM'], ['eod', 'End of day'], ['lifted', 'Until lifted']].filter(function(c){ return target === 'start' ? ['5pm', 'eod', 'lifted'].indexOf(c[0]) < 0 : ['now', 'noon'].indexOf(c[0]) < 0; }).map(function(c){ return '<button type="button" class="chip" data-act="when" data-t="' + target + '" data-w="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>'; };
   return '<div class="ann-edit"><form novalidate class="pn ann-form" data-form="announce"' + (a.id ? ' data-id="' + esc(a.id) + '"' : '') + ' data-kind="' + esc(a.kind) + '"><div class="lb">' + (a.id ? 'Edit announcement' : 'New announcement') + '</div>' +
-    (a.id ? '' : '<div class="chips tpl" role="group" aria-label="Start from"><span class="hint">Start from:</span>' + TEMPLATES.map(function(t){ return '<button type="button" class="chip" data-act="tpl" data-tpl="' + t.id + '">' + ic(KIND_ICON[t.fields.kind]) + esc(t.label) + '</button>'; }).join('') + '</div>') +
+    (a.id ? '' : '<div class="chips tpl" role="group" aria-label="Start from"><span class="hint">Start from:</span>' + allTemplates().map(function(t){ return '<button type="button" class="chip' + (t.own ? ' own' : '') + '" data-act="tpl" data-tpl="' + t.id + '">' + ic(KIND_ICON[t.fields.kind]) + esc(t.label) + '</button>'; }).join('') + '</div>') +
     (ADM.restored ? '<p class="restored">Your unsaved draft was brought back. <button type="button" class="linkish" data-act="discardDraft">Start over</button></p>' : '') +
     field('kind', 'Type', '<select id="f-kind" name="kind">' + options(Object.keys(KIND_LABEL).map(function(k){ return [k, KIND_LABEL[k]]; }), a.kind) + '</select>') +
     field('title', 'Title', '<input id="f-title" name="title" maxlength="90" value="' + esc(a.title || '') + '">', 'In plain words, like “No face-to-face classes this afternoon”.') +
@@ -371,7 +389,7 @@ function annForm(a){
     field('reason', 'Reason', '<select id="f-reason" name="reason">' + options([['heat', 'Heat'], ['rain', 'Rain'], ['typhoon', 'Typhoon signal'], ['other', 'Other']], a.reason) + '</select>') + '</div>' +
     field('sourceUrl', 'Link to the official post (for your records, optional)', '<input id="f-sourceUrl" name="sourceUrl" type="url" placeholder="https://facebook.com/…" value="' + esc(a.sourceUrl || '') + '">') +
     field('help', 'Extra help (optional)', '<input id="f-help" name="help" placeholder="Water truck at the plaza, 10 AM" value="' + esc(a.help || '') + '">') +
-    '<div class="btns savebar"><button class="btn primary" type="submit">Save and put on air</button><button class="btn" type="button" data-act="cancelAnn">Cancel</button></div></form>' +
+    '<div class="btns savebar"><button class="btn primary" type="submit">Save and put on air</button><button class="btn" type="button" data-act="cancelAnn">Cancel</button><button class="btn ghost tpl-save" type="button" data-act="saveTpl">' + ic('plus') + 'Save as a quick start</button></div></form>' +
     '<aside class="preview-card" aria-label="Preview"><div class="lb">Preview on the stream</div><div id="ann-preview"></div></aside></div>';
 }
 
@@ -382,7 +400,25 @@ function viewSettings(s){
     field('releaseTimes', 'Release times', '<textarea id="f-releaseTimes" name="releaseTimes" rows="3">' + esc(S.releaseTimes.join('\n')) + '</textarea>', 'One time per line, like 05:00 or 17:00 (Philippine time). The countdown and the “Waiting for PAGASA” note use these.') +
     '<div class="lb sub-lb">Lines on screen</div>' + field('station', 'Heat index source line', '<input id="f-station" name="station" value="' + esc(S.station) + '">') +
     field('office', 'Office name', '<input id="f-office" name="office" value="' + esc(S.office) + '">') +
-    '<button class="btn primary" type="submit">Save settings</button></form>';
+    '<button class="btn primary" type="submit">Save settings</button></form>' +
+    kindsSection(s) + templatesSection(s) + viewPeople(s);
+}
+var ICON_CHOICES = ['general', 'school', 'work', 'water', 'power', 'cooling', 'health', 'program', 'fuel', 'typhoon', 'users', 'pin', 'clock', 'sun', 'shirt', 'radio', 'check'];
+function kindsSection(s){
+  var K = s.settings.kinds || {};
+  var row = function(id){ var own = !!(K[id] && K[id].custom), changed = !!K[id];
+    return '<form novalidate class="kind-row" data-form="kind" data-id="' + esc(id) + '"><span class="kchip k-' + esc(id) + '">' + ic(KIND_ICON[id] || 'general') + '</span>' +
+      '<input name="label" maxlength="32" value="' + esc(KIND_LABEL[id]) + '" aria-label="Name"><input name="color" type="color" value="' + esc(KIND_COLOR[id] || '#4A5D6B') + '" aria-label="Colour">' +
+      '<select name="icon" aria-label="Icon">' + options(ICON_CHOICES.map(function(n){ return [n, n]; }), KIND_ICON[id] || 'general') + '</select>' +
+      '<button class="btn" type="submit">Save</button>' + (changed ? '<button class="btn ' + (own ? 'danger' : 'ghost') + '" type="button" data-act="kindReset" data-id="' + esc(id) + '" data-own="' + (own ? 1 : 0) + '">' + (own ? 'Remove' : 'Reset') + '</button>' : '') + '</form>'; };
+  return '<section class="pn"><div class="lb">Announcement types</div><p class="hint">Each type has its own colour on the stream: on the card, the map marker and the map key. Rename or recolour them, or add your own.</p>' +
+    '<div class="kind-list">' + Object.keys(KIND_LABEL).map(row).join('') + '</div>' +
+    '<form novalidate class="kind-row add" data-form="kind"><span class="kchip" style="background:#4A5D6B">' + ic('plus') + '</span><input name="label" maxlength="32" placeholder="New type, like Road closure" aria-label="Name of the new type"><input name="color" type="color" value="#2F6F8F" aria-label="Colour"><select name="icon" aria-label="Icon">' + options(ICON_CHOICES.map(function(n){ return [n, n]; }), 'general') + '</select><button class="btn primary" type="submit">Add type</button></form></section>';
+}
+function templatesSection(s){
+  var T = s.settings.templates || [];
+  return '<section class="pn"><div class="lb">Your quick starts</div><p class="hint">Save one from any announcement form with <b>Save as a quick start</b>. They show next to the built-in ones.</p>' +
+    (T.length ? '<ul class="st-list">' + T.map(function(t){ return '<li><span class="kchip k-' + esc(t.fields.kind) + '">' + ic(KIND_ICON[t.fields.kind] || 'general') + '</span><span class="st-n"><b>' + esc(t.label) + '</b><small>' + esc(KIND_LABEL[t.fields.kind] || '') + (t.fields.towns ? ' · ' + esc(townsText(t.fields.towns)) : '') + '</small></span><button type="button" class="btn danger" data-act="tplDel" data-id="' + esc(t.id) + '">Remove</button></li>'; }).join('') + '</ul>' : '<p class="hint">None yet.</p>') + '</section>';
 }
 
 /* ---------- Fuel prices: this week's prices (by the Tuesday they took effect) and the stations ---------- */
@@ -449,24 +485,55 @@ function loadPeople(){ return fetch('/api/auth/profiles').then(function(r){ retu
 
 /* ---------- drawing ---------- */
 var TABS = { onair: viewOnAir, heat: viewHeat, announcements: viewAnnouncements, fuel: viewFuel, people: viewPeople, settings: viewSettings };
-var TAB_TITLE = { onair: 'On air', heat: 'Heat index', announcements: 'Announcements', fuel: 'Fuel prices', people: 'People', settings: 'Settings' };
-function tab(){ var t = location.hash.slice(1); return TABS[t] ? t : 'onair'; }
+var TAB_TITLE = { onair: 'On air', heat: 'Heat index', announcements: 'Announcements', fuel: 'Fuel prices', people: 'People', settings: 'Settings' };   // People is part of Settings now
+function tab(){ var t = location.hash.slice(1); if (t === 'people') return 'settings'; return TABS[t] ? t : 'onair'; }
 /* Redraws the current tab when new data arrives, but never under someone who is typing in a form there.
    On the On air tab only the switches are updated, so the preview keeps playing. */
 function render(force){
   if (!ADM.state) return;
+  applyKinds(ADM.state);
   var view = $('#view'), t = tab();
   document.querySelectorAll('.tabs a').forEach(function(a){ a.setAttribute('aria-current', a.getAttribute('href') === '#' + t ? 'page' : 'false'); });
   if (!force && view.querySelector('form.dirty')){ var hn = document.getElementById('heat-now'); if (hn) hn.outerHTML = heatNow(ADM.state); return; }
   if (!force && t === 'onair' && ADM.rendered === 'onair'){ syncOnAir(); return; }
   /* if a section ever fails to draw, say so on the page instead of leaving it blank */
-  try { view.innerHTML = TABS[t](ADM.state); } catch (e) { view.innerHTML = '<div class="pn"><p><b>This section could not be shown.</b> Reload the page; if it keeps happening, send this to whoever maintains Bantayog Watch:</p><p class="hint">' + esc(t + ': ' + (e && e.message)) + '</p></div>'; if (window.console) console.error(e); }
+  if (!view.querySelector('#pg')) view.innerHTML = previewSection(ADM.state) + '<div id="pg"></div>';
+  var pg = view.querySelector('#pg'); view.querySelector('#pv-keep').hidden = t !== 'onair';
+  try { pg.innerHTML = TABS[t](ADM.state); } catch (e) { pg.innerHTML = '<div class="pn"><p><b>This section could not be shown.</b> Reload the page; if it keeps happening, send this to whoever maintains Bantayog Watch:</p><p class="hint">' + esc(t + ': ' + (e && e.message)) + '</p></div>'; if (window.console) console.error(e); }
   ADM.rendered = t; view.className = 'pnl-main v-' + t;   // each section can lay itself out (see app.css: wide screens)
   var ttl = document.getElementById('page-title'); if (ttl) ttl.textContent = TAB_TITLE[t];
   if (!ADM.drawnOnce){ ADM.drawnOnce = true; staggerIn(view); }
   afterDraw();
   fitPreview(); moveTabInd();
 }
+
+/* the menu folds to icons only (remembered on this computer); the page slides to fill the room */
+function setSide(min){
+  document.documentElement.classList.toggle('side-min', min);
+  var t = document.querySelector('.side-toggle'); if (t){ t.setAttribute('aria-expanded', String(!min)); t.setAttribute('aria-label', min ? 'Open the menu' : 'Collapse the menu'); }
+  try { localStorage.setItem('bw_side', min ? 'min' : 'full'); } catch (e) {}
+  setTimeout(function(){ fitPreview(); moveTabInd(); }, 380);
+}
+/* ---------- the section being edited is enlarged ----------
+   Typing into a section's form (ticker, banner, heat index, fuel prices, settings) makes that section full width,
+   zooming from where it was, with the rest of the page dimmed. Saving, Esc or a click outside puts it back. */
+function focusTile(tile){
+  if (!tile || tile.classList.contains('is-focus') || tile.closest('.ann-edit') || tile.id === 'pv-keep') return;
+  unfocusTile();
+  var r = tile.getBoundingClientRect(); tile.style.setProperty('--fx', (r.left + r.width / 2) + 'px'); tile.style.setProperty('--fy', (r.top + 40) + 'px');
+  tile.classList.add('is-focus'); $('#view').classList.add('has-focus');
+}
+function unfocusTile(){
+  var v = $('#view'); if (!v) return; v.classList.remove('has-focus');
+  v.querySelectorAll('.is-focus').forEach(function(t){ t.classList.remove('is-focus'); });
+}
+document.addEventListener('focusin', function(ev){
+  var t = ev.target; if (!t.matches || !t.matches('input:not([type=checkbox]):not([type=radio]):not([type=hidden]),textarea,select')) return;
+  if (t.hasAttribute('data-live') || t.hasAttribute('data-fuel-week')) return;   // instant controls don't need it
+  var tile = t.closest('#pg > .pn'); if (tile) focusTile(tile);
+});
+document.addEventListener('mousedown', function(ev){ if (!ev.target.closest('.is-focus') && !ev.target.closest('.ask-back') && !ev.target.closest('.toast')) unfocusTile(); });
+document.addEventListener('keydown', function(ev){ if (ev.key === 'Escape' && $('#view.has-focus')) unfocusTile(); });
 
 /* ---------- events ---------- */
 function onChange(ev){
@@ -476,7 +543,7 @@ function onChange(ev){
   if (t.hasAttribute('data-tauto')){ var ta = {}; ta[t.getAttribute('data-tauto')] = t.checked; send({ type: 'live.set', tickerAuto: ta }); return; }
   if (t.hasAttribute('data-widget')){ var w = {}; w[t.getAttribute('data-widget')] = t.checked; send({ type: 'live.set', widgets: w }); return; }
   var k = t.getAttribute('data-live');
-  if (k){ var a = { type: 'live.set' }; a[k] = t.type === 'checkbox' ? t.checked : k === 'signal' ? Number(t.value) : t.value; send(a); return; }
+  if (k){ var a = { type: 'live.set' }; a[k] = t.type === 'checkbox' ? t.checked : k === 'signal' || k === 'pageSeconds' ? Number(t.value) : t.value; send(a); return; }
   if (t.closest('form')) t.closest('form').classList.add('dirty');
   if (t.name === 'kind' && t.closest('[data-form="announce"]')) t.closest('form').setAttribute('data-kind', t.value);
   if (COVERS[t.name] && t.closest('[data-form="announce"]')) syncLevels(t.closest('form'));
@@ -484,8 +551,17 @@ function onChange(ev){
 }
 /* any change in the announcement form: redraw the preview and map, keep a draft */
 var draftTimer = null;
+/* class and work suspensions: all towns come from the Governor, a single town from its Mayor (staff can still type their own) */
+function autoDeclared(form){
+  var d = form.querySelector('#f-declaredBy'); if (!d || d.dataset.touched) return;
+  var f = readForm(form); if (f.kind !== 'class' && f.kind !== 'work') return;
+  var towns = f.allTowns ? 'all' : (f.towns || []);
+  var v = towns === 'all' ? 'the Governor' : towns.length === 1 ? 'the Mayor of ' + townById(towns[0]).name : towns.length > 1 ? 'the Mayors of ' + towns.map(function(id){ return townById(id).name; }).join(', ').replace(/, ([^,]*)$/, ' and $1') : '';
+  if (v && d.value !== v){ d.value = v; d.classList.add('auto-filled'); }
+}
 function formChanged(form){
   if (!form || form.getAttribute('data-form') !== 'announce') return;
+  autoDeclared(form);
   form.classList.add('dirty'); drawPreview(form); drawPickMap(form);
   clearTimeout(draftTimer); draftTimer = setTimeout(function(){ var f = readForm(form); f.id = form.getAttribute('data-id') || undefined; saveDraft(draftKey(f.id), draftToEditing(f)); }, 400);
 }
@@ -493,7 +569,8 @@ function formChanged(form){
 function draftToEditing(f){ var a = formToAction('announce', f); var o = { id: f.id, kind: a.kind, title: a.title, towns: a.towns, barangays: a.barangays, start: Date.parse(a.start) || serverNow(), end: a.end && a.end !== 'invalid' ? Date.parse(a.end) : null, part: a.part, declaredBy: a.declaredBy, reason: a.reason, levels: a.levels, schools: a.schools, shiftModular: a.shiftModular, alsoWork: a.alsoWork, sourceUrl: a.sourceUrl, help: a.help, details: a.details }; if (!o.id) delete o.id; return o; }
 
 function onInput(ev){
-  var t = ev.target; if (t.closest('form')) t.closest('form').classList.add('dirty');
+  var t = ev.target;
+  if (t.id === 'f-declaredBy'){ t.dataset.touched = '1'; t.classList.remove('auto-filled'); } if (t.closest('form')) t.closest('form').classList.add('dirty');
   if (t.closest('[data-form="announce"]')) formChanged(t.closest('form'));
   if (t.id === 'f-value'){ var n = Number(t.value), L = heatLevel(n); $('#lvl-out').textContent = t.value === '' ? '' : !(n >= 15 && n <= 70) || n % 1 ? 'Check the number: PAGASA heat index is a whole number from 15 to 70' : (L.level ? L.level + ' · ' : '') + L.name; }
 }
@@ -506,11 +583,12 @@ function onSubmit(ev){
   else if (kind === 'breaking') action = { type: 'live.set', breaking: { text: f.text, kind: f.kind }, widgets: { breaking: !!f.text.trim() } };
   else if (kind === 'settings') action = { type: 'settings.set', releaseTimes: f.releaseTimes.split(/[\s,]+/).filter(Boolean), station: f.station, office: f.office };
   else if (kind === 'person') action = { type: 'people.add', name: f.name, pin: f.pin };
+  else if (kind === 'kind') action = { type: 'kind.save', id: form.getAttribute('data-id') || undefined, label: f.label, color: f.color, icon: f.icon };
   else if (kind === 'fuelPrices'){ var prices = {}; Object.keys(f).forEach(function(k){ var m = /^p-(.+)-(diesel|gas91)$/.exec(k); if (!m) return; (prices[m[1]] = prices[m[1]] || {})[m[2]] = f[k] === '' ? null : Number(f[k]); }); action = { type: 'fuel.prices.set', week: f.week, prices: prices }; }
   else if (kind === 'station') action = { type: 'fuel.station.save', id: form.getAttribute('data-id') || undefined, name: f.name, town: f.town, logo: f.logo === '' ? null : f.logo === 'none' ? '' : f.logo };
   else if (kind === 'setup'){
     fetch('/api/auth/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: f.code, name: f.name, pin: f.pin }) }).then(function(r){ return r.json(); }).then(function(res){
-      if (res.ok){ $('#signin').hidden = true; document.body.classList.remove('signed-out'); start(); } else showError(form, res.field, res.error);
+      if (res.ok){ welcome({ name: f.name, initials: String(f.name || '').trim().split(/\s+/).map(function(w){ return w[0]; }).join('').slice(0, 2).toUpperCase() }); $('#signin').hidden = true; document.body.classList.remove('signed-out'); start(); } else showError(form, res.field, res.error);
     });
     return;
   }
@@ -518,30 +596,38 @@ function onSubmit(ev){
   send(action, form).then(function(res){
     btn.disabled = false;
     if (!res.ok) return;
-    form.classList.remove('dirty');
+    form.classList.remove('dirty'); unfocusTile(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     toast(kind === 'heat' ? 'Heat index saved and on air' : kind === 'announce' ? 'Announcement saved and on air' : 'Saved');
     if (kind === 'announce') clearDraft(formKey(form));
     if (kind === 'announce' || kind === 'heat'){ ADM.editing = null; render(true); }
     if (kind === 'station' || kind === 'fuelPrices'){ ADM.editStation = null; render(true); }
+    if (kind === 'kind'){ render(true); }
     if (kind === 'person'){ ADM.people = res.people; render(true); }
   });
 }
 function onClick(ev){
+  var opener = ev.target.closest('[data-act="newAnn"],[data-act="editAnn"],[data-act="newTpl"],[data-act="resumeDraft"]');
+  if (opener){ var rr = opener.getBoundingClientRect(); document.documentElement.style.setProperty('--zx', (rr.left + rr.width / 2) + 'px'); document.documentElement.style.setProperty('--zy', (rr.top + rr.height / 2) + 'px'); }
   var town = ev.target.closest('#pick-map [data-town]');
   if (town){ var fm = town.closest('form'), cb = fm.querySelector('[name="towns"][value="' + town.getAttribute('data-town') + '"]'); if (cb){ fm.querySelector('[name="allTowns"]').checked = false; cb.checked = !cb.checked; formChanged(fm); } return; }
   var b = ev.target.closest('[data-act]'); if (!b) return;
   var act = b.getAttribute('data-act'), id = b.getAttribute('data-id');
   if (act === 'reload') location.reload();
   if (act === 'liveView'){ liveView(); return; }
+  if (act === 'sideToggle'){ setSide(!document.documentElement.classList.contains('side-min')); return; }
   if (act === 'stEdit'){ ADM.editStation = b.getAttribute('data-id'); render(true); var nf = document.getElementById('f-name'); if (nf) nf.focus(); return; }
   if (act === 'stCancel'){ ADM.editStation = null; render(true); return; }
   if (act === 'stLogoClear'){ var lf = b.closest('form'); lf.querySelector('#f-logoData').value = 'none'; lf.classList.add('dirty'); document.getElementById('logo-prev').innerHTML = '<span class="st-logo none big">' + ic('fuel') + '</span>'; return; }
   if (act === 'stDel'){ var sid = b.getAttribute('data-id'); askInPage('Remove this station and its prices?', 'Remove', 'Keep it').then(function(ok){ if (ok) send({ type: 'fuel.station.delete', id: sid }).then(function(r){ if (r.ok) toast('Station removed'); }); }); return; }
   if (act === 'townFilter'){ var tid = b.getAttribute('data-id'); ADM.townFilter = tid && tid !== ADM.townFilter ? tid : null; render(true); return; }
-  if (act === 'newTpl'){ var nt = TEMPLATES.filter(function(x){ return x.id === b.getAttribute('data-tpl'); })[0]; ADM.editing = 'new'; render(true); var nf = document.querySelector('form[data-form="announce"]'); if (nt && nf) applyTemplate(nf, nt); return; }
+  if (act === 'newTpl'){ var nt = findTemplate(b.getAttribute('data-tpl')); ADM.editing = 'new'; render(true); var nf = document.querySelector('form[data-form="announce"]'); if (nt && nf) applyTemplate(nf, nt); return; }
   if (act === 'newAnn' || act === 'resumeDraft'){ var d = loadDraft(draftKey(null)); ADM.restored = !!d; ADM.editing = d ? d : 'new'; render(true); ADM.restored = false; }
   if (act === 'discardNew'){ clearDraft(draftKey(null)); render(true); }
-  if (act === 'tpl'){ var t = TEMPLATES.filter(function(x){ return x.id === b.getAttribute('data-tpl'); })[0]; if (t) applyTemplate(b.closest('form'), t); }
+  if (act === 'saveTpl'){ var tf = b.closest('form'), ta = formToAction('announce', readForm(tf)); if (!ta.title){ toast('Give it a title first: the quick start is named after it.'); return; }
+    send({ type: 'template.save', label: ta.title, fields: ta }).then(function(r){ if (r.ok) toast('Saved as a quick start: ' + ta.title); }); return; }
+  if (act === 'tplDel'){ var tid = b.getAttribute('data-id'); askInPage('Remove this quick start?', 'Remove', 'Keep it').then(function(ok){ if (ok) send({ type: 'template.delete', id: tid }); }); return; }
+  if (act === 'kindReset'){ var kid = b.getAttribute('data-id'), own = b.getAttribute('data-own') === '1'; askInPage(own ? 'Remove this type?' : 'Put this type back to its own name and colour?', own ? 'Remove' : 'Reset', 'Cancel').then(function(ok){ if (ok) send({ type: 'kind.delete', id: kid }); }); return; }
+  if (act === 'tpl'){ var t = findTemplate(b.getAttribute('data-tpl')); if (t) applyTemplate(b.closest('form'), t); }
   if (act === 'discardDraft'){ var fd = b.closest('form'), did = fd && fd.getAttribute('data-id'); clearDraft(draftKey(did)); ADM.editing = did || 'new'; render(true); }
   if (act === 'dupAnn'){ var src = ADM.state.announcements.filter(function(x){ return x.id === id; })[0]; if (src){ var copy = JSON.parse(JSON.stringify(src)); delete copy.id; delete copy.lifted; delete copy.liftedAt; copy.start = serverNow(); copy.end = null; ADM.editing = copy; render(true); } }
   if (act === 'when' && b.getAttribute('data-w') === 'lifted'){ var lf = b.closest('form'); lf.querySelector('[name="endDate"]').value = ''; lf.querySelector('[name="endTime"]').value = ''; lf.classList.add('dirty'); formChanged(lf); return; }   // no end: it stays on until someone presses Lift
@@ -590,20 +676,11 @@ if (document.getElementById('view')){
   document.addEventListener('click', onClick);
   var lastHash = location.hash;
   addEventListener('hashchange', function(){
-    if (document.querySelector('form.dirty')){
-      var want = location.hash; history.replaceState(null, '', lastHash || '#onair');
-      askInPage('You have unsaved changes here. Leave without saving them?', 'Leave without saving', 'Stay').then(function(leave){
-        if (!leave) return;
-        document.querySelectorAll('form.dirty').forEach(function(f){ f.classList.remove('dirty'); });
-        location.hash = want;
-      });
-      return;
-    }
-    lastHash = location.hash;
+    /* no "leave without saving?": an announcement being written is kept as a draft (Resume brings it back) */
+    if (document.querySelector('form.dirty[data-form="announce"]')) toast('Draft kept. Resume it from Announcements.');
+    lastHash = location.hash; unfocusTile();
     ADM.editing = null; softSwap(function(){ render(true); }); var h = $('#view .lb'); if (h){ h.setAttribute('tabindex', '-1'); h.focus(); } });
   addEventListener('pagehide', flushDelete);
-  /* a warning before leaving with unsaved changes (the announcement draft is also kept) */
-  addEventListener('beforeunload', function(ev){ if (document.querySelector('form.dirty')){ ev.preventDefault(); ev.returnValue = ''; } });
   addEventListener('resize', function(){ fitPreview(); moveTabInd(); });
   document.addEventListener('keydown', function(ev){
     var typing = /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName) || ev.target.isContentEditable;
@@ -611,7 +688,10 @@ if (document.getElementById('view')){
     if ((ev.key === 'l' || ev.key === 'L') && !typing && !ev.ctrlKey && !ev.metaKey && !ev.altKey){ ev.preventDefault(); liveView(); }
   });
   document.getElementById('liveview').addEventListener('mousemove', nudgeIdle);
-  document.querySelectorAll('.side a[data-ic]').forEach(function(a){ a.insertAdjacentHTML('afterbegin', ic(a.getAttribute('data-ic'))); });
+  /* each menu item: its icon, its name (hidden when the menu is collapsed; the name then shows as a tooltip) */
+  document.querySelectorAll('.side a[data-ic]').forEach(function(a){ var name = a.textContent.trim(); a.title = name; a.innerHTML = ic(a.getAttribute('data-ic')) + '<span class="sl">' + esc(name) + '</span>'; });
+  var st = document.querySelector('.side-toggle'); if (st) st.innerHTML = ic('back');
+  try { if (localStorage.getItem('bw_side') === 'min') setSide(true); } catch (e) {}
   /* Esc on the PIN step goes back to the names */
   document.addEventListener('keydown', function(ev){ if (ev.key === 'Escape' && !$('#signin').hidden && SIGN.pick) goSign(function(){ SIGN.pick = null; }, true); });
   start();

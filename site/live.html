@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="app.css?v=v19">
+<link rel="stylesheet" href="app.css?v=v20">
 </head>
 <body class="is-live">
 <!-- shown only when someone moves a mouse over this page; OBS never does, so it never appears on the stream -->
@@ -31,7 +31,7 @@
   <main class="st-main">
     <section class="col">
       <div class="pn heat-card" id="heat"></div>
-      <div class="pn" id="next"></div>
+      <div class="pn tips-card" id="tips"></div>
     </section>
     <section class="pn map-box map-panel">
       <div class="lb">Camarines Norte · 12 towns</div>
@@ -39,16 +39,16 @@
       <div class="map-slot" id="map"></div>
       <div class="haze" aria-hidden="true"></div>
       <canvas class="wx" id="wx" aria-hidden="true"></canvas>
-      <div class="legend"><span><i class="lg-dot"></i>Heat level · province-wide</span><span><i class="lg-ann"></i>Has an announcement</span><span><i class="lg-ann k-water"></i>Water</span><span><i class="lg-ann k-power"></i>Power</span></div>
+      <div class="legend" id="legend"></div>
       <div class="attrib" id="attrib">Boundaries: NAMRIA / PSA</div>
     </section>
     <section class="col ann-col" id="ann"></section>
   </main>
   <footer class="ticker" id="ticker"><span class="badge" id="tickbadge"></span><div class="tick-win"><div class="track" id="track"></div></div></footer>
 </div>
-<script type="module" src="js/terrain3d.js?v=v19"></script>
-<script src="js/core.js?v=v19"></script>
-<script src="js/map.js?v=v19"></script>
-<script src="js/live.js?v=v19"></script>
+<script type="module" src="js/terrain3d.js?v=v20"></script>
+<script src="js/core.js?v=v20"></script>
+<script src="js/map.js?v=v20"></script>
+<script src="js/live.js?v=v20"></script>
 </body>
 </html>

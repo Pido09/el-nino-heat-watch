@@ -63,7 +63,7 @@ check('stream: the announcement column clips instead of covering the ticker', /.
   check('control panel has a Live view button', /data-act="liveView"/.test(read('site/admin.html')));
   check('the stream page has no buttons (OBS captures it)', read('site/live.html').indexOf('data-act') < 0 && read('site/live.html').indexOf('<button') < 0);
   /* banner, glow, gradient (asked after Phase 1.5) */
-  check('the stream layout has fixed rows (the banner never pushes the screen)', css.indexOf('grid-template-rows:96px 1fr var(--tk,72px)') >= 0 && css.indexOf('grid-template-rows:96px auto 1fr 72px') < 0);
+  check('the stream layout has fixed rows (the banner never pushes the screen)', css.indexOf('grid-template-rows:96px 1fr var(--bn,0px) var(--tk,72px)') >= 0 && css.indexOf('grid-template-rows:96px auto 1fr 72px') < 0);
   check('the breaking banner sits over the ticker as a lower-third', /\.breaking\{position:absolute;left:0;right:0;bottom:0/.test(css));
   check('the general stage layering rule never pulls the banner into the layout', css.indexOf('.stage > :not(.aurora):not(.scene-tint):not(.breaking){position:relative;z-index:1}') >= 0);
   check('no orange glow around the screen edge', css.indexOf('box-shadow:inset 0 0 160px color-mix(in srgb,var(--heat)') < 0 && css.indexOf('box-shadow:inset 0 0 220px color-mix(in srgb,var(--heat)') < 0);
@@ -384,6 +384,8 @@ const liveChecks = (async function(){
     check('no fuel prices yet: no board', LV.fuelBoard(Object.assign({}, st, { fuel: { stations: [], weeks: {} } }), day) === null);
   })();
   check('night lights follow the clock, not the weather look', read('site/js/terrain3d.js').indexOf("state.night || state.scene === 'night'") > 0 && read('site/js/live.js').indexOf('night: isNight(now)') > 0);
+  check('NEW for 10 minutes, then UPDATED after a change', LV.freshness({ created: 1000, at: 1000 }, 1000 + 60000) === 'new' && LV.freshness({ created: 0, at: 3600000 }, 3600000 + 60000) === 'updated' && LV.freshness({ created: 0, at: 0 }, 3600000) === '');
+  check('tips get icons that fit', LV.tipIcon('Drink water often') === 'water' && LV.tipIcon('Stay in the shade from 10 AM to 4 PM') === 'cooling' && LV.tipIcon('Check on older family members') === 'users' && LV.tipIcon('Wear light, loose clothes') === 'shirt');
   check('map marker shows the most pressing type', LV.pickKind('cooling', 'water') === 'water' && LV.pickKind('water', 'general') === 'water' && LV.pickKind(undefined, 'power') === 'power');
   check('a class suspension that also covers work says so on the card', LV.announcementCard(Object.assign({}, cls, { alsoWork: true }), now, {}).indexOf('>CLASS AND WORK SUSPENSION<') > 0 && LV.kindLabel({ kind: 'work' }) === 'Work suspension');
 })();
@@ -537,8 +539,20 @@ const liveChecks = (async function(){
     const stGone = W.applyAction(pr.state, { type: 'fuel.station.delete', id: sid }, 'x', now);
     check('removing a station removes its prices', stGone.ok && !stGone.state.fuel.stations.length && !stGone.state.fuel.weeks['2026-11-24'][sid]);
     check('the ticker sources can be switched off one by one', W.applyAction(s0, { type: 'live.set', tickerAuto: { fuel: false } }, 'x', now).state.live.tickerAuto.fuel === false && !W.applyAction(s0, { type: 'live.set', tickerAuto: { weather: true } }, 'x', now).ok);
+    /* types and quick starts */
+    const k1 = W.applyAction(s0, { type: 'kind.save', label: 'Road closure', color: '#2f6f8f', icon: 'pin' }, 'x', now);
+    const kid = k1.ok && Object.keys(k1.state.settings.kinds)[0];
+    check('a type of your own can be added, with a colour and icon', k1.ok && k1.state.settings.kinds[kid].custom === true && k1.state.settings.kinds[kid].color === '#2F6F8F');
+    check('announcements can use a type of your own', W.applyAction(k1.state, { type: 'announce.save', kind: kid, title: 'Road closed', towns: ['daet'], start: new Date(now).toISOString(), end: '', reason: 'other' }, 'x', now).ok);
+    check('a built-in type can be renamed and reset', (function(){ const r = W.applyAction(s0, { type: 'kind.save', id: 'water', label: 'Water service', color: '#0A88A8' }, 'x', now); return r.ok && r.state.settings.kinds.water.label === 'Water service' && !r.state.settings.kinds.water.custom && W.applyAction(r.state, { type: 'kind.delete', id: 'water' }, 'x', now).ok; })());
+    check('a type needs a name and a real colour', !W.applyAction(s0, { type: 'kind.save', label: '', color: '#000000' }, 'x', now).ok && !W.applyAction(s0, { type: 'kind.save', label: 'X', color: 'red' }, 'x', now).ok);
+    const tp = W.applyAction(s0, { type: 'template.save', label: 'Water off in Daet', fields: { kind: 'water', title: 'Water off', towns: ['daet'], declaredBy: 'DWD', evil: 'x' } }, 'x', now);
+    check('a quick start keeps only form fields', tp.ok && tp.state.settings.templates.length === 1 && tp.state.settings.templates[0].fields.declaredBy === 'DWD' && !('evil' in tp.state.settings.templates[0].fields));
+    check('a quick start can be removed', W.applyAction(tp.state, { type: 'template.delete', id: tp.state.settings.templates[0].id }, 'x', now).state.settings.templates.length === 0);
+    check('an announcement remembers when it first went on air', (function(){ const a = W.applyAction(s0, { type: 'announce.save', kind: 'water', title: 'W', towns: ['daet'], start: new Date(now).toISOString(), end: '', reason: 'other' }, 'x', now); const id = a.state.announcements[0].id; const b = W.applyAction(a.state, { type: 'announce.save', id: id, kind: 'water', title: 'W2', towns: ['daet'], start: new Date(now).toISOString(), end: '', reason: 'other' }, 'x', now + 60000); return b.state.announcements[0].created === now && b.state.announcements[0].at === now + 60000; })());
+    check('banner above or below, page time 6 to 120 s', W.applyAction(s0, { type: 'live.set', bannerPos: 'below', pageSeconds: 20 }, 'x', now).ok && !W.applyAction(s0, { type: 'live.set', bannerPos: 'side' }, 'x', now).ok && !W.applyAction(s0, { type: 'live.set', pageSeconds: 3 }, 'x', now).ok);
     check('typhoon scene can be locked', W.applyAction(s0, { type: 'live.set', scene: 'typhoon' }, 'x', now).ok);
-    check('older saved state moves to the town tour once', (function(){ const o = JSON.parse(JSON.stringify(s0)); o.live.spotlight = 'daet'; delete o.live.signal; delete o.live.mapStyle; o.live.breaking = { text: 'x', family: 'hazard' }; delete o.v; const m = W.migrate(o); return m.live.spotlight === 'tour' && m.live.signal === 0 && m.live.mapStyle === 'simple' && m.live.breaking.kind === 'general' && m.v === 17 && Array.isArray(m.fuel.stations) && m.live.widgets.fuel === true && m.live.tickerAuto.fuel === true && W.migrate(Object.assign({}, m, { live: Object.assign({}, m.live, { spotlight: 'labo' }) })).live.spotlight === 'labo'; })());
+    check('older saved state moves to the town tour once', (function(){ const o = JSON.parse(JSON.stringify(s0)); o.live.spotlight = 'daet'; delete o.live.signal; delete o.live.mapStyle; o.live.breaking = { text: 'x', family: 'hazard' }; delete o.v; const m = W.migrate(o); return m.live.spotlight === 'tour' && m.live.signal === 0 && m.live.mapStyle === 'simple' && m.live.breaking.kind === 'general' && m.v === 18 && m.live.widgets.tips === true && m.live.bannerPos === 'above' && m.live.pageSeconds === 15 && Array.isArray(m.fuel.stations) && m.live.widgets.fuel === true && m.live.tickerAuto.fuel === true && W.migrate(Object.assign({}, m, { live: Object.assign({}, m.live, { spotlight: 'labo' }) })).live.spotlight === 'labo'; })());
     check('live.set refuses an unknown banner type', !W.applyAction(s0, { type: 'live.set', breaking: { text: 'x', kind: 'party' } }, 'x', now).ok);
     const se = W.applyAction(s0, { type: 'settings.set', releaseTimes: ['17:00', '05:00', '17:00'] }, 'x', now);
     check('settings.set sorts and de-duplicates release times', se.ok && JSON.stringify(se.state.settings.releaseTimes) === '["05:00","17:00"]');
