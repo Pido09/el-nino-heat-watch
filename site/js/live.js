@@ -160,17 +160,21 @@ function renderLive(){
   if (!shown.length) shown = pool.slice(0, 2);   /* keeps turning with Reduce motion too: it changes content, it is not decoration */
   /* fuel prices take turns in this column: one 15 s slot in four, or all the time when there are no announcements */
   var fb = W.fuel !== false ? fuelBoard(s, now) : null, fuelTurn = !!fb && !severe && (!shown.length || !W.announcements || Math.floor(now / ANN_PAGE_MS) % 4 === 3);
-  if (fuelTurn) setAnn(fuelBoardHTML(fb)); else setAnn(shown.length ? shown.map(function(a){ return announcementCard(a, now, { level: L }); }).join('') : '');
+  /* the pager under the cards: one segment per page of cards; the current one fills up until the cards turn.
+     Only while the column will change (more cards waiting, fuel prices taking a turn, or the tour moving on). */
+  var tnow = LIVE.geo ? tourNow(s, now) : null;
+  var turning = pool.length > 2 || (!!fb && !severe && W.announcements && shown.length > 0) || !!tnow;
+  var into = tnow && tp.page !== null ? tnow.into % ANN_PAGE_MS : now % ANN_PAGE_MS;
+  var pages = fuelTurn ? 1 : Math.max(1, Math.ceil(pool.length / 2)), cur = fuelTurn ? 0 : tp.page !== null ? Math.min(tp.page, pages - 1) : Math.floor(now / ANN_PAGE_MS) % pages;
+  var pager = turning && (fuelTurn || shown.length > 0) ? '<div class="pager" aria-hidden="true">' + Array.apply(null, Array(pages)).map(function(_, i){ return '<i class="' + (i < cur ? 'done' : i === cur ? 'now' : '') + '"><i></i></i>'; }).join('') + '</div>' : '';
+  if (fuelTurn) setAnn(fuelBoardHTML(fb) + pager); else setAnn(shown.length ? shown.map(function(a){ return announcementCard(a, now, { level: L }); }).join('') + pager : '');
   /* how many there are: on the map's bottom line, level with the key (the column itself is full of cards) */
   var many = !fuelTurn && W.announcements && pool.length > 2;
   setRegion('mapcount', many ? '<b>' + pool.length + '</b> announcements · taking turns' : '');
   show('ann', fuelTurn || (W.announcements && shown.length > 0));
   /* the time left on this page: a thin line along the top of the first card, like the one in the town box. Only
      while the column will change (more cards waiting, fuel prices taking a turn, or the tour moving on). */
-  var tnow = LIVE.geo ? tourNow(s, now) : null;
-  var turning = pool.length > 2 || (!!fb && !severe && W.announcements && shown.length > 0) || !!tnow;
-  var into = tnow && tp.page !== null ? tnow.into % ANN_PAGE_MS : now % ANN_PAGE_MS;
-  setPageBar(turning && (fuelTurn || shown.length > 0) ? { ms: ANN_PAGE_MS, into: into, key: (tnow ? tnow.key : '') + ':' + Math.floor((now - into) / 1000) } : null);
+  setPageBar({ ms: ANN_PAGE_MS, into: into, key: (tnow ? tnow.key : '') + ':' + Math.floor((now - into) / 1000) });
 
   if (LIVE.geo){
     var sat = s.live.mapStyle === 'satellite';
@@ -247,21 +251,15 @@ function aimCamera(id){
 /* the line is kept apart from the cards' HTML (it changes every second) and put back on the first card whenever
    the cards are redrawn; a new page starts it from empty */
 function setPageBar(p){
-  var col = document.getElementById('ann'), card = col && col.querySelector('.card:not(.leaving)');
-  var bar = LIVE.pageBar;
-  if (!p || !card){ if (bar) bar.remove(); LIVE.pageBarKey = ''; return; }
-  if (!bar){ bar = LIVE.pageBar = document.createElement('i'); bar.className = 'pg-bar'; bar.setAttribute('aria-hidden', 'true'); bar.innerHTML = '<i></i>'; }
-  if (bar.parentNode === card && LIVE.pageBarKey === p.key) return;
-  LIVE.pageBarKey = p.key;
-  var fill = bar.firstChild;
-  fill.style.animation = 'none'; card.appendChild(bar); void fill.offsetWidth;
-  fill.style.animation = 'tnFill ' + p.ms + 'ms linear -' + Math.round(p.into) + 'ms both';
+  var pg = document.querySelector('#ann .pager:not(.leaving)'); if (!pg || pg.dataset.k === p.key) return;
+  pg.dataset.k = p.key;
+  pg.style.setProperty('--pg-ms', p.ms + 'ms'); pg.style.setProperty('--pg-into', '-' + Math.round(p.into) + 'ms');
 }
 function setAnn(html){
   if (LIVE.annHtml === html) return;
   LIVE.annHtml = html;
   var col = document.getElementById('ann'); if (!col) return;
-  var old = col.querySelectorAll('.card,.ann-town,.pages');
+  var old = col.querySelectorAll('.card,.ann-town,.pages,.pager');
   /* the same cards with something changed inside (an edit, a status): swap just those cards, in place,
      with the UPDATED glow, so the column never blinks */
   var tmp = document.createElement('div'); tmp.innerHTML = html;

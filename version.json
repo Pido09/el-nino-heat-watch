@@ -1,6 +1,6 @@
 {
-  "ver": "v36",
+  "ver": "v37",
   "notes": [
-    "A thin line along the top of the first card on the right fills up to show the time left before the cards turn (only while they will turn)"
+    "The time-left line moves under the right column's cards as a pager: one segment per page, the current one fills until the cards turn"
   ]
 }
