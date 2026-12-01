@@ -1,6 +1,6 @@
 {
-  "ver": "v35",
+  "ver": "v36",
   "notes": [
-    "Barangay names hold still at a town (the camera swing pauses there); province-wide announcements no longer put the same marker on every town (the key says 'all towns'); province shown bigger; map credits moved to the bottom corner; no stray dots on card edges; town name above the cards removed (the map box says it), so two cards fit"
+    "A thin line along the top of the first card on the right fills up to show the time left before the cards turn (only while they will turn)"
   ]
 }

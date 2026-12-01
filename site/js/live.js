@@ -165,6 +165,12 @@ function renderLive(){
   var many = !fuelTurn && W.announcements && pool.length > 2;
   setRegion('mapcount', many ? '<b>' + pool.length + '</b> announcements · taking turns' : '');
   show('ann', fuelTurn || (W.announcements && shown.length > 0));
+  /* the time left on this page: a thin line along the top of the first card, like the one in the town box. Only
+     while the column will change (more cards waiting, fuel prices taking a turn, or the tour moving on). */
+  var tnow = LIVE.geo ? tourNow(s, now) : null;
+  var turning = pool.length > 2 || (!!fb && !severe && W.announcements && shown.length > 0) || !!tnow;
+  var into = tnow && tp.page !== null ? tnow.into % ANN_PAGE_MS : now % ANN_PAGE_MS;
+  setPageBar(turning && (fuelTurn || shown.length > 0) ? { ms: ANN_PAGE_MS, into: into, key: (tnow ? tnow.key : '') + ':' + Math.floor((now - into) / 1000) } : null);
 
   if (LIVE.geo){
     var sat = s.live.mapStyle === 'satellite';
@@ -238,6 +244,19 @@ function aimCamera(id){
 
 /* The announcement column: when its cards change, the old ones slide out (300 ms) before the new ones rise in,
    so nothing blinks. */
+/* the line is kept apart from the cards' HTML (it changes every second) and put back on the first card whenever
+   the cards are redrawn; a new page starts it from empty */
+function setPageBar(p){
+  var col = document.getElementById('ann'), card = col && col.querySelector('.card:not(.leaving)');
+  var bar = LIVE.pageBar;
+  if (!p || !card){ if (bar) bar.remove(); LIVE.pageBarKey = ''; return; }
+  if (!bar){ bar = LIVE.pageBar = document.createElement('i'); bar.className = 'pg-bar'; bar.setAttribute('aria-hidden', 'true'); bar.innerHTML = '<i></i>'; }
+  if (bar.parentNode === card && LIVE.pageBarKey === p.key) return;
+  LIVE.pageBarKey = p.key;
+  var fill = bar.firstChild;
+  fill.style.animation = 'none'; card.appendChild(bar); void fill.offsetWidth;
+  fill.style.animation = 'tnFill ' + p.ms + 'ms linear -' + Math.round(p.into) + 'ms both';
+}
 function setAnn(html){
   if (LIVE.annHtml === html) return;
   LIVE.annHtml = html;
