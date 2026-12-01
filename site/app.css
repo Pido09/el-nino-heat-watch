@@ -1024,3 +1024,10 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 .t3-bgy.hit::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--kc,#A3B1BC)}
 .t3-bgy.hit.soon{box-shadow:inset 0 0 0 1.5px var(--kc,#A3B1BC);border:0;opacity:.85}
 .t3-bgy.hit.soon::before{background:transparent;box-shadow:inset 0 0 0 2px var(--kc,#A3B1BC)}
+
+/* ---------- stream polish ----------
+   No little "nodes" on the card edges (on air they read as stray dots); the map's credits move to the bottom right
+   corner, small and quiet, out of the title line; a province-wide type shows in the key as a hollow swatch. */
+.stage .pn::before,.stage .pn::after{display:none}
+.st-main > .map-panel .attrib{top:auto;bottom:22px;right:calc(72px + var(--rw,460px) + var(--gr,32px));font-size:11px;color:rgba(233,242,236,.42);letter-spacing:.01em}
+.lg-ann.wide{background:transparent !important;box-shadow:inset 0 0 0 2.5px var(--kc,#A3B1BC)}

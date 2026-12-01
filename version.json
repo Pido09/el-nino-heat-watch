@@ -1,6 +1,6 @@
 {
-  "ver": "v34",
+  "ver": "v35",
   "notes": [
-    "Zoomed in on a town: the box under the map's title lists its announcements in effect (with which barangays), and the barangays they name get a coloured tag on the map"
+    "Barangay names hold still at a town (the camera swing pauses there); province-wide announcements no longer put the same marker on every town (the key says 'all towns'); province shown bigger; map credits moved to the bottom corner; no stray dots on card edges; town name above the cards removed (the map box says it), so two cards fit"
   ]
 }

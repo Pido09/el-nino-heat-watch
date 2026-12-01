@@ -5,7 +5,7 @@
 /* how long a page of announcements stays up (long enough to read) */
 var ANN_PAGE_MS = 14000, TOUR_SLOT_MS = 15000, CLEAR_ON_MAP_MS = 2 * 3600000;
 /* the map key's name for a type ('clear' is the green check left after a lift) */
-function keyLabel(k){ if (k.indexOf('soon-') === 0) return (KIND_LABEL[k.slice(5)] || 'Announcement') + ' (scheduled)'; return k === 'clear' ? 'All clear' : KIND_LABEL[k] || 'Announcement'; }
+function keyLabel(k){ if (k.indexOf('soon-') === 0) return (KIND_LABEL[k.slice(5)] || 'Announcement') + ' (scheduled)'; if (k.indexOf('wide-') === 0) return (KIND_LABEL[k.slice(5)] || 'Announcement') + ' · all towns'; return k === 'clear' ? 'All clear' : KIND_LABEL[k] || 'Announcement'; }
 /* The town tour: each town with an announcement in effect (A to Z) for 15 s, then the whole province for 15 s,
    and around again. Spotlight "none" never picks a town; a pinned town is always that town. */
 /* the tour's visits: each town stays 15 s, or longer when it has more cards (14 s a page), then the province */
@@ -141,8 +141,12 @@ function renderLive(){
   tipsEl.classList.toggle('sig-card', !!sigCard && pick === sigCard); tipsEl.classList.toggle('rain-card', !!rCard && pick === rCard);
   tipsEl.style.setProperty('--rain', rain && RAINFALL[rain] ? RAINFALL[rain].color : '');
 
-  var active = activeAnnouncements(s, now), marked = {};
-  active.forEach(function(a){ if (announcementStatus(a, now) === 'in-effect') (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns).forEach(function(id){ marked[id] = pickKind(marked[id], a.kind); }); });
+  var active = activeAnnouncements(s, now), marked = {}, wideKinds = {};
+  /* a town's marker shows what is on in that town; one that covers the whole province is not repeated on all 12 towns
+     (the same icon everywhere was noise): the province gets a light wash of its colour and the key says "all towns" */
+  active.forEach(function(a){ if (announcementStatus(a, now) !== 'in-effect') return;
+    if (a.towns === 'all'){ wideKinds[a.kind] = 1; return; }
+    a.towns.forEach(function(id){ marked[id] = pickKind(marked[id], a.kind); }); });
   /* all clear: for 2 hours after an announcement is lifted, its towns show a green check (unless something else is on there) */
   (s.announcements || []).forEach(function(a){
     if (announcementStatus(a, now) !== 'all-clear' || now - a.liftedAt > CLEAR_ON_MAP_MS) return;
@@ -156,7 +160,7 @@ function renderLive(){
   if (!shown.length) shown = pool.slice(0, 2);   /* keeps turning with Reduce motion too: it changes content, it is not decoration */
   /* fuel prices take turns in this column: one 15 s slot in four, or all the time when there are no announcements */
   var fb = W.fuel !== false ? fuelBoard(s, now) : null, fuelTurn = !!fb && !severe && (!shown.length || !W.announcements || Math.floor(now / ANN_PAGE_MS) % 4 === 3);
-  if (fuelTurn) setAnn(fuelBoardHTML(fb)); else setAnn(shown.length ? (target ? '<div class="ann-town">' + ic('pin') + esc(townById(target).name) + '</div>' : '') + shown.map(function(a){ return announcementCard(a, now, { level: L }); }).join('') : '');
+  if (fuelTurn) setAnn(fuelBoardHTML(fb)); else setAnn(shown.length ? shown.map(function(a){ return announcementCard(a, now, { level: L }); }).join('') : '');
   /* how many there are: on the map's bottom line, level with the key (the column itself is full of cards) */
   var many = !fuelTurn && W.announcements && pool.length > 2;
   setRegion('mapcount', many ? '<b>' + pool.length + '</b> announcements · taking turns' : '');
@@ -174,7 +178,8 @@ function renderLive(){
     var kinds = {}; Object.keys(marked).forEach(function(id){ kinds[marked[id]] = 1; });
     /* schedules coming within a day show striped on the map: they get their own entry in the key */
     areaFills(s, now).forEach(function(f){ if (f.soon && !kinds[f.kind]) kinds['soon-' + f.kind] = 1; });
-    var rank = function(k){ return k.indexOf('soon-') === 0 ? (KIND_RANK[k.slice(5)] == null ? 9 : KIND_RANK[k.slice(5)]) + 0.5 : KIND_RANK[k] == null ? 9 : KIND_RANK[k]; };   // class suspension is rank 0, so not "|| 9"
+    Object.keys(wideKinds).forEach(function(k){ if (!kinds[k]) kinds['wide-' + k] = 1; });
+    var rank = function(k){ var p = /^(soon|wide)-/.test(k) ? k.slice(5) : k, r = KIND_RANK[p] == null ? 9 : KIND_RANK[p]; return r + (k.indexOf('soon-') === 0 ? 0.5 : k.indexOf('wide-') === 0 ? 0.25 : 0); };   // class suspension is rank 0, so not "|| 9"
     setLegend(Object.keys(kinds).sort(function(a, b){ return rank(a) - rank(b); }));
     /* the satellite and OpenStreetMap licences ask for these credits (the rest are in the README) */
     setRegion('attrib', (sat ? 'Satellite: Sentinel-2 cloudless by EOX · ' : '') + 'Roads © OpenStreetMap contributors');
@@ -270,7 +275,7 @@ function setLegend(keys){
   /* staying and arriving, in rank order */
   keys.forEach(function(k){
     var c = have[k];
-    if (!c){ c = document.createElement('span'); c.dataset.k = k; c.innerHTML = '<i class="lg-ann ' + (k.indexOf('soon-') === 0 ? 'k-' + k.slice(5) + ' soon' : 'k-' + k) + '"></i><b></b>'; if (animate) c.classList.add('lg-in'); }
+    if (!c){ c = document.createElement('span'); c.dataset.k = k; c.innerHTML = '<i class="lg-ann ' + (k.indexOf('soon-') === 0 ? 'k-' + k.slice(5) + ' soon' : k.indexOf('wide-') === 0 ? 'k-' + k.slice(5) + ' wide' : 'k-' + k) + '"></i><b></b>'; if (animate) c.classList.add('lg-in'); }
     c.querySelector('b').textContent = keyLabel(k);
     box.appendChild(c);
   });

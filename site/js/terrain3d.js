@@ -569,7 +569,7 @@ function create(el, opts){
       let vis = pv.z < 1 && pv.x > -1 && pv.x < 1 && pv.y > -1 && pv.y < 1;
       if (vis){ const r = [x - b.w / 2, y - 9, x + b.w / 2, y + 9]; vis = !taken.some(function(o){ return r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1]; }); if (vis) taken.push(r); }
       if (b.vis !== vis){ b.vis = vis; b.el.style.visibility = vis ? 'visible' : 'hidden'; }
-      const tr = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-50%)';
+      const tr = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) translate(-50%,-50%)';   // whole pixels: no shimmer
       if (vis && b.tr !== tr){ b.tr = tr; b.el.style.transform = tr; }
     });
   }
@@ -582,7 +582,7 @@ function create(el, opts){
   }
   function goal(id){
     const fit = function(size){ return size / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.22; };   // distance at which a span of this height fills the view
-    if (!id){ const h = home(); return { target: W(h.cx, h.cy).setY(10), dist: fit(h.size), polar: opts.flat ? 0 : 0.5 }; }
+    if (!id){ const h = home(); return { target: W(h.cx, h.cy).setY(10), dist: fit(h.size) * (opts.orbit ? 0.9 : 1), polar: opts.flat ? 0 : 0.5 }; }   // the stream: the province a little bigger in the open space
     const s = shapes.find(function(x){ return x.id === id; }); if (!s) return goal(null);
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; s.big.forEach(function(p){ x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
     const size = Math.max((x1 - x0) / fitAspect(), y1 - y0, 70) * 1.3;
@@ -790,7 +790,9 @@ function create(el, opts){
     }
     /* the stream: a slow half orbit. The camera swings from the west, past the south, round to the east and back
        (180° in all), about 2 minutes each way, slowing gently at each end. It keeps going through the glides. */
-    if (opts.orbit && !landing && !lessMotion() && !document.hidden){ orbitT += dt; view.azim = Math.sin(orbitT / ORBIT_S * Math.PI * 2) * ORBIT_HALF; moving = true; }
+    /* Down at a town the swing slows to a stop, so the barangay names hold still and can be read; it picks up
+       again, from where it stopped, as the camera rises back to the province. */
+    if (opts.orbit && !landing && !lessMotion() && !document.hidden){ const pace = 1 - places.near; if (pace > 0.001){ orbitT += dt * pace; view.azim = Math.sin(orbitT / ORBIT_S * Math.PI * 2) * ORBIT_HALF; moving = true; } }
     applyView();
     const sky = !lessMotion() && !document.hidden && visible;
     if (sky){ tickClouds(dt); tickBirds(t, dt); moving = true; }
