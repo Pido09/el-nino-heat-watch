@@ -5,7 +5,7 @@
 /* how long a page of announcements stays up (long enough to read) */
 var ANN_PAGE_MS = 14000, TOUR_SLOT_MS = 15000, CLEAR_ON_MAP_MS = 2 * 3600000;
 /* the map key's name for a type ('clear' is the green check left after a lift) */
-function keyLabel(k){ return k === 'clear' ? 'All clear' : KIND_LABEL[k] || 'Announcement'; }
+function keyLabel(k){ if (k.indexOf('soon-') === 0) return (KIND_LABEL[k.slice(5)] || 'Announcement') + ' (scheduled)'; return k === 'clear' ? 'All clear' : KIND_LABEL[k] || 'Announcement'; }
 /* The town tour: each town with an announcement in effect (A to Z) for 15 s, then the whole province for 15 s,
    and around again. Spotlight "none" never picks a town; a pinned town is always that town. */
 /* the tour's visits: each town stays 15 s, or longer when it has more cards (14 s a page), then the province */
@@ -30,6 +30,19 @@ function tourPage(state, now){
   return { town: null, page: null };
 }
 function tourTown(state, now){ return tourPage(state, now).town; }
+/* the areas to colour on the map: every town (or its barangays) under an announcement in effect, and schedules
+   starting within a day (striped). Province-wide ones are kept light so the specific ones stand out. */
+function areaFills(state, now){
+  var out = [];
+  (state.announcements || []).forEach(function(a){
+    var st = announcementStatus(a, now), soon = st === 'upcoming' && a.start - now < 86400000;
+    if (st !== 'in-effect' && !soon) return;
+    var wide = a.towns === 'all', ids = wide ? TOWNS.map(function(t){ return t.id; }) : a.towns || [];
+    ids.forEach(function(id){ var z = a.areas && a.areas[id];
+      out.push({ town: id, kind: a.kind, soon: soon, wide: wide, mode: z ? z.mode : 'all', in: z && z.in || [], part: z && z.part || [], out: z && z.out || [] }); });
+  });
+  return out;
+}
 /* where the tour is, for the little line under the map's title: which stop, how many, how long it stays */
 function tourNow(state, now){
   if (((state.live && state.live.spotlight) || 'tour') !== 'tour') return null;
@@ -81,7 +94,7 @@ function renderLive(){
   applyKinds(s);
   var now = serverNow(), hs = heatStatus(s, now), L = hs.level, W = s.live.widgets, stage = document.getElementById('stage');
   /* storm mode: while a wind signal is up, pages stay 40% longer, the signal card replaces the heat tips and fuel prices pause */
-  var severe = (s.live.signal || 0) > 0;
+  var rain = s.live.rainfall || '', severe = (s.live.signal || 0) > 0 || rain === 'orange' || rain === 'red';
   stage.classList.toggle('severe', severe);
   ANN_PAGE_MS = TOUR_SLOT_MS = Math.round((s.live.pageSeconds || 15) * 1000 * (severe ? 1.4 : 1));   // how long each page stays (On air > Page time)
   stage.style.setProperty('--heat', L.level ? L.fill : '#8FA699');
@@ -98,10 +111,13 @@ function renderLive(){
   setRegion('heat', heatCard(s, now, { next: W.next !== false }) + heatTrend(s, now)); show('heat', W.heat);
   countTo(hs.shown ? hs.shown.value : null);
   /* the card under the heat index takes turns: the heat tips (or, in a storm, the wind signal) and "Right now" */
-  var first = severe ? signalCard(s.live.signal) : W.tips !== false ? tipsCard(s, now) : '', summary = nowCard(s, now);
-  var turns = [first, summary].filter(Boolean), pick = turns.length ? turns[Math.floor(now / ANN_PAGE_MS) % turns.length] : '';
+  var sigCard = s.live.signal ? signalCard(s.live.signal) : '', rCard = rain ? rainCard(rain) : '';
+  var first = sigCard || rCard ? '' : W.tips !== false ? tipsCard(s, now) : '', summary = nowCard(s, now);
+  var turns = [sigCard, rCard, first, summary].filter(Boolean), pick = turns.length ? turns[Math.floor(now / ANN_PAGE_MS) % turns.length] : '';
   setTips(pick); show('tips', !!pick);
-  document.getElementById('tips').classList.toggle('sig-card', severe && pick === first);
+  var tipsEl = document.getElementById('tips');
+  tipsEl.classList.toggle('sig-card', !!sigCard && pick === sigCard); tipsEl.classList.toggle('rain-card', !!rCard && pick === rCard);
+  tipsEl.style.setProperty('--rain', rain && RAINFALL[rain] ? RAINFALL[rain].color : '');
 
   var active = activeAnnouncements(s, now), marked = {};
   active.forEach(function(a){ if (announcementStatus(a, now) === 'in-effect') (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns).forEach(function(id){ marked[id] = pickKind(marked[id], a.kind); }); });
@@ -129,12 +145,14 @@ function renderLive(){
     if (use3D()){
       /* the 3D terrain: built once, then only told what changed; it glides to the tour's town by itself */
       if (!LIVE.t3){ var box = document.getElementById('map'); box.innerHTML = ''; LIVE.mapSvg = null; LIVE.t3 = Terrain3D.create(box, { towns: LIVE.geo.towns, orbit: true, seeThrough: true, intro: location.search.indexOf('preview') < 0, preview: location.search.indexOf('preview') >= 0, lite: /[?&]lite=1/.test(location.search) ? true : /[?&]lite=0/.test(location.search) ? false : undefined }); if (LIVE.insets) LIVE.t3.inset(LIVE.insets[0], LIVE.insets[1]); }
-      LIVE.t3.set({ scene: LIVE.scene, night: isNight(now), spotlight: target, marked: marked, satellite: sat, signal: s.live.signal || 0, heat: L.fill });
+      LIVE.t3.set({ scene: LIVE.scene, night: isNight(now), spotlight: target, marked: marked, fills: areaFills(s, now), satellite: sat, signal: s.live.signal || 0, heat: L.fill });
       LIVE.t3.fly(target);
     } else drawMap(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: target, lift: target, marked: marked, labels: 'full', satellite: sat }));
     document.querySelector('.map-panel').classList.toggle('sat-on', sat);
     var kinds = {}; Object.keys(marked).forEach(function(id){ kinds[marked[id]] = 1; });
-    var rank = function(k){ return KIND_RANK[k] == null ? 9 : KIND_RANK[k]; };   // class suspension is rank 0, so not "|| 9"
+    /* schedules coming within a day show striped on the map: they get their own entry in the key */
+    areaFills(s, now).forEach(function(f){ if (f.soon && !kinds[f.kind]) kinds['soon-' + f.kind] = 1; });
+    var rank = function(k){ return k.indexOf('soon-') === 0 ? (KIND_RANK[k.slice(5)] == null ? 9 : KIND_RANK[k.slice(5)]) + 0.5 : KIND_RANK[k] == null ? 9 : KIND_RANK[k]; };   // class suspension is rank 0, so not "|| 9"
     setLegend(Object.keys(kinds).sort(function(a, b){ return rank(a) - rank(b); }));
     /* the satellite and OpenStreetMap licences ask for these credits (the rest are in the README) */
     setRegion('attrib', (sat ? 'Satellite: Sentinel-2 cloudless by EOX · ' : '') + 'Roads © OpenStreetMap contributors');
@@ -230,7 +248,7 @@ function setLegend(keys){
   /* staying and arriving, in rank order */
   keys.forEach(function(k){
     var c = have[k];
-    if (!c){ c = document.createElement('span'); c.dataset.k = k; c.innerHTML = '<i class="lg-ann k-' + k + '"></i><b></b>'; if (animate) c.classList.add('lg-in'); }
+    if (!c){ c = document.createElement('span'); c.dataset.k = k; c.innerHTML = '<i class="lg-ann ' + (k.indexOf('soon-') === 0 ? 'k-' + k.slice(5) + ' soon' : 'k-' + k) + '"></i><b></b>'; if (animate) c.classList.add('lg-in'); }
     c.querySelector('b').textContent = keyLabel(k);
     box.appendChild(c);
   });

@@ -19,6 +19,9 @@ function formToAction(kind, f, now){
       barangays: f.barangays || '', start: manilaISO(f.startDate, f.startTime), end: manilaISO(f.endDate, f.endTime),
       declaredBy: f.declaredBy || '', reason: f.reason, sourceUrl: String(f.sourceUrl || '').trim(), details: f.details || '', help: f.help || '' };
     if (f.id) a.id = f.id;
+    var ar = {}; try { ar = JSON.parse(f.areas || '{}') || {}; } catch (e) { ar = {}; }
+    var picked = a.towns === 'all' ? [] : a.towns; Object.keys(ar).forEach(function(t){ if (picked.indexOf(t) < 0) delete ar[t]; });
+    if (Object.keys(ar).length) a.areas = ar;
     if (a.kind === 'class'){
       a.alsoWork = !!f.alsoWork;   // case by case: the same declaration can also suspend work in government offices
       /* tick groups where one choice covers the rest: Whole day = morning and afternoon; Both = public and private; All levels */
@@ -234,11 +237,14 @@ function viewOnAir(s){
 }
 /* Storm day: the wind signal and the actions a typhoon morning needs, in one place */
 function stormSection(s){
-  var L = s.live, sig = L.signal || 0, now = serverNow();
+  var L = s.live, sig = L.signal || 0 || ['orange', 'red'].indexOf(L.rainfall) >= 0, now = serverNow();
   var susp = (s.announcements || []).filter(function(a){ return (a.kind === 'class' || a.kind === 'work') && announcementStatus(a, now) === 'in-effect'; }).length;
   return '<section class="pn storm' + (sig ? ' on' : '') + '"><div class="lb">Storm day</div>' +
     '<p class="hint">' + (sig ? 'Storm mode is on: the stream shows the signal card instead of the heat tips, fuel prices pause and each page stays longer.' : 'Raise a signal and the stream switches to storm mode by itself.') + '</p>' +
     field('signal', 'PAGASA wind signal', '<div class="seg" role="radiogroup">' + [0, 1, 2, 3, 4, 5].map(function(n){ return '<label><input type="radio" name="signal" value="' + n + '" data-live="signal"' + ((L.signal || 0) === n ? ' checked' : '') + '><span>' + (n ? 'No. ' + n : 'None') + '</span></label>'; }).join('') + '</div>', 'Any signal shows the Typhoon scene; the waves grow with it.') +
+    field('rainfall', 'PAGASA rainfall warning', '<div class="seg rain-seg" role="radiogroup">' + [['', 'None'], ['yellow', 'Yellow'], ['orange', 'Orange'], ['red', 'Red']].map(function(o){
+      return '<label' + (o[0] ? ' style="--rain:' + RAINFALL[o[0]].color + '"' : '') + '><input type="radio" name="rainfall" value="' + o[0] + '" data-live="rainfall"' + ((L.rainfall || '') === o[0] ? ' checked' : '') + '><span>' + (o[0] ? '<i></i>' : '') + o[1] + '</span></label>'; }).join('') + '</div>',
+      'Orange and red switch the stream to storm mode too. The warning card takes turns with the others.') +
     '<div class="btns storm-acts"><button type="button" class="btn" data-act="stormClasses">' + ic('school') + 'Suspend classes in all towns</button>' +
     '<button type="button" class="btn" data-act="stormWork">' + ic('work') + 'Suspend government work</button>' +
     (susp ? '<button type="button" class="btn danger" data-act="stormLift">Lift all ' + susp + ' suspension' + (susp > 1 ? 's' : '') + '</button>' : '') + '</div></section>';
@@ -253,6 +259,7 @@ function syncOnAir(){
   document.querySelectorAll('[data-widget]').forEach(function(i){ i.checked = !!L.widgets[i.getAttribute('data-widget')]; });
   var o = document.querySelector('[data-live="onAir"]'); if (o) o.checked = L.onAir;
   ['scene', 'spotlight'].forEach(function(k){ var e = document.querySelector('[data-live="' + k + '"]'); if (e && document.activeElement !== e) e.value = L[k]; });
+  document.querySelectorAll('[data-live="rainfall"]').forEach(function(r){ r.checked = r.value === (L.rainfall || ''); });
   document.querySelectorAll('[data-live="signal"]').forEach(function(r){ r.checked = Number(r.value) === (L.signal || 0); });
   document.querySelectorAll('[data-live="mapStyle"]').forEach(function(r){ r.checked = r.value === (L.mapStyle || 'simple'); });
   var hn = document.getElementById('heat-now'); if (hn) hn.outerHTML = heatNow(ADM.state);
@@ -260,7 +267,70 @@ function syncOnAir(){
 /* the mini map and the live preview of the announcement form */
 function afterDraw(){
   var form = document.querySelector('[data-form="announce"]'); if (!form) return;
-  syncLevels(form); drawPickMap(form); drawPreview(form);
+  syncLevels(form); drawPickMap(form); drawPreview(form); drawAreas(form);
+}
+/* the barangays of each town, from the map data (loaded once, when an announcement form first opens) */
+var BGY = null, bgyLoading = null;
+function loadBgys(){
+  if (BGY) return Promise.resolve(BGY);
+  if (!bgyLoading) bgyLoading = fetch('data/places.json?v=' + APP_VER).then(function(r){ return r.json(); }).then(function(d){
+    BGY = {}; TOWNS.forEach(function(t){ BGY[t.id] = d.bgy.filter(function(b){ return b.m === t.psgc; }).map(function(b){ return b.n; }).sort(function(x, y){ return x.localeCompare(y); }); });
+    return BGY;
+  }).catch(function(){ BGY = {}; return BGY; });
+  return bgyLoading;
+}
+function readAreas(form){ try { return JSON.parse(form.querySelector('#f-areas').value || '{}') || {}; } catch (e) { return {}; } }
+function writeAreas(form, ar){ form.querySelector('#f-areas').value = JSON.stringify(ar); }
+function drawAreas(form){
+  var box = form.querySelector('#area-box'); if (!box) return;
+  var f = readForm(form);
+  if (f.allTowns){ box.innerHTML = '<p class="hint">All towns: the whole province.</p>'; return; }
+  var towns = f.towns || [];
+  if (!towns.length){ box.innerHTML = '<p class="hint">Pick towns above, then choose barangays here if only some are affected.</p>'; return; }
+  if (!BGY){ box.innerHTML = '<p class="hint">Loading the barangays\u2026</p>'; loadBgys().then(function(){ drawAreas(form); }); return; }
+  var ar = readAreas(form);
+  box.innerHTML = towns.map(function(id){
+    var z = ar[id] || { mode: 'all' }, list = BGY[id] || [], name = townById(id).name;
+    var count = z.mode === 'some' ? (z.in.length + ' barangay' + (z.in.length === 1 ? '' : 's') + (z.part.length ? ', part of ' + z.part.length : '')) : z.mode === 'except' ? 'all except ' + z.out.length : 'whole town';
+    var seg = '<div class="seg small" role="radiogroup" aria-label="' + esc(name) + ': which part">' + [['all', 'Whole town'], ['some', 'Only some'], ['except', 'All except']].map(function(m){
+      return '<button type="button" role="radio" aria-checked="' + (z.mode === m[0]) + '" data-act="areaMode" data-town="' + id + '" data-mode="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>';
+    var chips = '';
+    if (z.mode !== 'all'){
+      var extra = (z.mode === 'some' ? z.in.concat(z.part) : z.out).filter(function(n){ return list.indexOf(n) < 0; });   // names from a pasted advisory that the map doesn't know
+      chips = '<p class="hint">' + (z.mode === 'some' ? 'Tap a barangay once for all of it, again for part of it, again to clear.' : 'Tap the barangays that still have service.') + '</p><div class="bgy-chips">' + list.concat(extra).map(function(n){
+        var st = z.mode === 'some' ? (z.in.indexOf(n) >= 0 ? 'in' : z.part.indexOf(n) >= 0 ? 'part' : '') : (z.out.indexOf(n) >= 0 ? 'out' : '');
+        return '<button type="button" class="bchip' + (st ? ' s-' + st : '') + (list.indexOf(n) < 0 ? ' unknown' : '') + '" data-act="areaChip" data-town="' + id + '" data-name="' + esc(n) + '" aria-pressed="' + (!!st) + '"' + (list.indexOf(n) < 0 ? ' title="Not on the map: shown in words only"' : '') + '>' + esc(n) + (st === 'part' ? '<em>part</em>' : '') + '</button>';
+      }).join('') + '</div>';
+    }
+    return '<div class="area" data-town="' + id + '"><div class="area-h"><b>' + esc(name) + '</b><small>' + esc(count) + '</small>' + seg + '</div>' + chips + '</div>';
+  }).join('');
+}
+function areaChange(form, id, fn){ var ar = readAreas(form), z = ar[id] || { mode: 'all' }; z = fn(z) || z; if (z.mode === 'all') delete ar[id]; else ar[id] = z; writeAreas(form, ar); drawAreas(form); formChanged(form); }
+/* a pasted advisory fills in the form: type, title, who, when, towns and barangays, and the text itself */
+function pasteFill(form){
+  var text = form.querySelector('#f-paste').value, out = form.querySelector('#paste-out');
+  if (!text.trim()){ out.innerHTML = '<p class="err">Paste the advisory text first.</p>'; return; }
+  loadBgys().then(function(B){
+    var r = parseAdvisory(text, B), set = function(name, v){ var el = form.querySelector('[name="' + name + '"]'); if (el && v != null && v !== '') el.value = v; };
+    if (!r.towns.length){ out.innerHTML = '<p class="err">No town found in the text. Check that it says "bayan ng …" or "town of …", or fill in the form by hand.</p>'; return; }
+    if (r.kind && kindChoices(r.kind).indexOf(r.kind) >= 0) set('kind', r.kind);
+    set('title', r.title); set('declaredBy', r.declaredBy);
+    set('reason', /ulan|rain|baha|flood/i.test(text) ? 'rain' : /bagyo|typhoon|signal/i.test(text) ? 'typhoon' : 'other');   // not the heat
+    var dby = form.querySelector('#f-declaredBy'); if (dby && r.declaredBy) dby.dataset.touched = '1';
+    if (r.start){ var p = partsOf(r.start); set('startDate', p.date); set('startTime', p.time); }
+    if (r.end){ var q = partsOf(r.end); set('endDate', q.date); set('endTime', q.time); }
+    var all = form.querySelector('[name="allTowns"]'); if (all) all.checked = false;
+    form.querySelectorAll('[name="towns"]').forEach(function(c){ c.checked = r.towns.indexOf(c.value) >= 0; });
+    writeAreas(form, r.areas);
+    set('details', text.trim().slice(0, 2000));
+    if (r.reason){ var h = form.querySelector('[name="help"]'); if (h && !h.value) h.value = ('Reason: ' + r.reason).slice(0, 120); }
+    var n = 0; Object.keys(r.areas).forEach(function(t){ var z = r.areas[t]; n += z.mode === 'some' ? z.in.length + z.part.length : 0; });
+    out.innerHTML = '<p class="ok-line">' + ic('check') + 'Filled in: ' + r.towns.length + ' town' + (r.towns.length > 1 ? 's' : '') + (n ? ', ' + n + ' barangays' : '') + (r.scheduled ? ', a schedule' : '') + '. Check it below, then save.</p>' +
+      (r.unmatched.length ? '<p class="warn">Not found on the map (kept in words): ' + esc(r.unmatched.map(function(u){ return u.name + ' (' + townById(u.town).name + ')'; }).join(', ')) + '</p>' : '');
+    var k = form.querySelector('[name="kind"]'); if (k) k.dispatchEvent(new Event('change', { bubbles: true }));
+    formChanged(form); drawAreas(form); drawPickMap(form);
+    form.querySelector('#area-box').scrollIntoView({ behavior: lessMotion() ? 'auto' : 'smooth', block: 'center' });
+  });
 }
 /* "All levels", "Both" schools and "Whole day" each cover the rest of their group: while one is ticked,
    the others in that group are cleared and can't be picked */
@@ -282,7 +352,7 @@ function drawPreview(form){
   var start = Date.parse(a.start), end = a.end && a.end !== 'invalid' ? Date.parse(a.end) : null;
   var sample = !a.title || isNaN(start);
   if (sample){ a.title = a.title || 'Your title shows here'; if (isNaN(start)) start = now; }
-  var p = { id: 'preview', kind: a.kind, title: a.title, towns: a.towns === 'all' || a.towns.length ? a.towns : [], barangays: a.barangays, start: start, end: end, part: a.part, declaredBy: a.declaredBy, reason: a.reason, levels: a.levels, schools: a.schools, shiftModular: a.shiftModular, help: a.help };
+  var p = { id: 'preview', kind: a.kind, title: a.title, towns: a.towns === 'all' || a.towns.length ? a.towns : [], areas: a.areas, barangays: a.barangays, start: start, end: end, part: a.part, declaredBy: a.declaredBy, reason: a.reason, levels: a.levels, schools: a.schools, shiftModular: a.shiftModular, help: a.help };
   box.innerHTML = '<div class="is-preview' + (sample ? ' is-sample' : '') + '">' + announcementCard(p, now, { level: heatStatus(ADM.state, now).level }) + '</div>' +
     (sample ? '<p class="hint">A sample: it fills in as you type the title and start time.</p>' : '');
 }
@@ -404,11 +474,17 @@ function annForm(a){
   var chips = function(target){ return '<div class="chips" role="group" aria-label="Quick times">' + [['now', 'Now'], ['noon', 'This afternoon'], ['tomorrow', 'Tomorrow'], ['5pm', 'Until 5 PM'], ['eod', 'End of day'], ['lifted', 'Until lifted']].filter(function(c){ return target === 'start' ? ['5pm', 'eod', 'lifted'].indexOf(c[0]) < 0 : ['now', 'noon'].indexOf(c[0]) < 0; }).map(function(c){ return '<button type="button" class="chip" data-act="when" data-t="' + target + '" data-w="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>'; };
   return '<div class="ann-edit"><form novalidate class="pn ann-form" data-form="announce"' + (a.id ? ' data-id="' + esc(a.id) + '"' : '') + ' data-kind="' + esc(a.kind) + '"><div class="lb">' + (a.id ? 'Edit announcement' : 'New announcement') + '</div>' +
     (a.id ? '' : '<div class="chips tpl" role="group" aria-label="Start from"><span class="hint">Start from:</span>' + allTemplates().map(function(t){ return '<button type="button" class="chip' + (t.own ? ' own' : '') + '" data-act="tpl" data-tpl="' + t.id + '">' + ic(KIND_ICON[t.fields.kind]) + esc(t.label) + '</button>'; }).join('') + '</div>') +
+    '<details class="paste-box"' + (a.id ? '' : ' open') + '><summary>' + ic('copy') + 'Paste an advisory or schedule <span class="hint">CANORECO, the water district: it fills in the form for you</span></summary>' +
+      '<textarea id="f-paste" rows="5" placeholder="Paste the whole advisory here, in Filipino or English" aria-label="Advisory text to read"></textarea>' +
+      '<div class="btns"><button type="button" class="btn primary" data-act="pasteFill">Fill in from this</button></div><div id="paste-out" role="status" aria-live="polite"></div></details>' +
     (ADM.restored ? '<p class="restored">Your unsaved draft was brought back. <button type="button" class="linkish" data-act="discardDraft">Start over</button></p>' : '') +
     field('kind', 'Type', '<select id="f-kind" name="kind">' + options(kindChoices(a.kind).map(function(k){ return [k, KIND_LABEL[k]]; }), a.kind) + '</select>') +
     field('title', 'Title', '<input id="f-title" name="title" maxlength="90" value="' + esc(a.title || '') + '">', 'In plain words, like “No face-to-face classes this afternoon”.') +
     field('towns', 'Towns', '<div class="town-pick"><div class="pick-map map-box" id="pick-map" aria-hidden="true"></div><div>' + toggle('allTowns', 'All towns', a.towns === 'all') + '<button type="button" class="chip" data-act="clearTowns">Clear</button>' + checks('towns', TOWNS.map(function(t){ return [t.id, t.name]; }), towns) + '</div></div>', 'Tap towns on the map or in the list.') +
-    field('barangays', 'Barangays (optional)', '<input id="f-barangays" name="barangays" value="' + esc(a.barangays || '') + '">') +
+    '<input type="hidden" name="areas" id="f-areas" value="' + esc(JSON.stringify(a.areas || {})) + '">' +
+    '<div class="field area-field"><span class="flabel">Barangays</span><div id="area-box" class="area-box"></div></div>' +
+    field('barangays', 'Other places (optional)', '<input id="f-barangays" name="barangays" maxlength="120" value="' + esc(a.barangays || '') + '">', 'Sitios, streets or landmarks, in a few words.') +
+    field('details', 'Full advisory (optional)', '<textarea id="f-details" name="details" rows="3" maxlength="2000">' + esc(a.details || '') + '</textarea>', 'Kept with the announcement for reference.') +
     '<div class="row2">' + field('start', 'Starts', '<div class="dt"><input id="f-start" name="startDate" type="date" value="' + st.date + '"><input name="startTime" type="time" value="' + st.time + '" aria-label="Start time"></div>' + chips('start')) +
     field('end', 'Ends', '<div class="dt"><input id="f-end" name="endDate" type="date" value="' + en.date + '"><input name="endTime" type="time" value="' + en.time + '" aria-label="End time"></div>' + chips('end'), 'No end time yet? Tap Until lifted: it stays on until you press Lift.') + '</div>' +
     '<fieldset class="class-only"><legend>For class suspensions</legend>' +
@@ -674,11 +750,11 @@ function autoDeclared(form){
 function formChanged(form){
   if (!form || form.getAttribute('data-form') !== 'announce') return;
   autoDeclared(form);
-  form.classList.add('dirty'); drawPreview(form); drawPickMap(form);
+  form.classList.add('dirty'); drawPreview(form); drawPickMap(form); drawAreas(form);
   clearTimeout(draftTimer); draftTimer = setTimeout(function(){ var f = readForm(form); f.id = form.getAttribute('data-id') || undefined; saveDraft(draftKey(f.id), draftToEditing(f)); }, 400);
 }
 /* a draft is stored in the same shape the form is drawn from */
-function draftToEditing(f){ var a = formToAction('announce', f); var o = { id: f.id, kind: a.kind, title: a.title, towns: a.towns, barangays: a.barangays, start: Date.parse(a.start) || serverNow(), end: a.end && a.end !== 'invalid' ? Date.parse(a.end) : null, part: a.part, declaredBy: a.declaredBy, reason: a.reason, levels: a.levels, schools: a.schools, shiftModular: a.shiftModular, alsoWork: a.alsoWork, sourceUrl: a.sourceUrl, help: a.help, details: a.details }; if (!o.id) delete o.id; return o; }
+function draftToEditing(f){ var a = formToAction('announce', f); var o = { id: f.id, kind: a.kind, title: a.title, towns: a.towns, areas: a.areas, barangays: a.barangays, start: Date.parse(a.start) || serverNow(), end: a.end && a.end !== 'invalid' ? Date.parse(a.end) : null, part: a.part, declaredBy: a.declaredBy, reason: a.reason, levels: a.levels, schools: a.schools, shiftModular: a.shiftModular, alsoWork: a.alsoWork, sourceUrl: a.sourceUrl, help: a.help, details: a.details }; if (!o.id) delete o.id; return o; }
 
 function onInput(ev){
   var t = ev.target;
@@ -749,6 +825,18 @@ function onClick(ev){
     });
     return;
   }
+  if (act === 'pasteFill'){ pasteFill(b.closest('form')); return; }
+  if (act === 'areaMode'){ var mode = b.getAttribute('data-mode'); areaChange(b.closest('form'), b.getAttribute('data-town'), function(z){ return mode === 'all' ? { mode: 'all' } : mode === 'some' ? { mode: 'some', in: z.mode === 'some' ? z.in : [], part: z.mode === 'some' ? z.part : [] } : { mode: 'except', out: z.mode === 'except' ? z.out : [] }; }); return; }
+  if (act === 'areaChip'){
+    var bn = b.getAttribute('data-name');
+    areaChange(b.closest('form'), b.getAttribute('data-town'), function(z){
+      var drop = function(l){ return l.filter(function(x){ return x !== bn; }); };
+      if (z.mode === 'some'){ if (z.in.indexOf(bn) >= 0){ z.in = drop(z.in); z.part.push(bn); } else if (z.part.indexOf(bn) >= 0) z.part = drop(z.part); else z.in.push(bn); }
+      else if (z.mode === 'except'){ if (z.out.indexOf(bn) >= 0) z.out = drop(z.out); else z.out.push(bn); }
+      return z;
+    });
+    return;
+  }
   if (act === 'rowMore'){ openRowMenu(b); return; }
   if (act === 'iconPick'){ openIconPick(b); return; }
   if (act === 'iconChoose'){ chooseIcon(b); return; }
@@ -760,7 +848,7 @@ function onClick(ev){
   if (act === 'dupAnn'){ var src = ADM.state.announcements.filter(function(x){ return x.id === id; })[0]; if (src){ var copy = JSON.parse(JSON.stringify(src)); delete copy.id; delete copy.lifted; delete copy.liftedAt; copy.start = serverNow(); copy.end = null; ADM.editing = copy; render(true); } }
   if (act === 'when' && b.getAttribute('data-w') === 'lifted'){ var lf = b.closest('form'); lf.querySelector('[name="endDate"]').value = ''; lf.querySelector('[name="endTime"]').value = ''; lf.classList.add('dirty'); formChanged(lf); return; }   // no end: it stays on until someone presses Lift
   if (act === 'when'){ var w = timeShortcut(b.getAttribute('data-w')), fm = b.closest('form'), tg = b.getAttribute('data-t'); fm.querySelector('[name="' + tg + 'Date"]').value = w.date; fm.querySelector('[name="' + tg + 'Time"]').value = w.time; fm.classList.add('dirty'); formChanged(fm); }
-  if (act === 'clearTowns'){ var fc = b.closest('form'); fc.querySelectorAll('[name="towns"]').forEach(function(c){ c.checked = false; }); fc.querySelector('[name="allTowns"]').checked = false; formChanged(fc); }
+  if (act === 'clearTowns'){ var fc = b.closest('form'); writeAreas(fc, {}); fc.querySelectorAll('[name="towns"]').forEach(function(c){ c.checked = false; }); fc.querySelector('[name="allTowns"]').checked = false; formChanged(fc); }
   if (act === 'step'){ var vi = document.getElementById('f-value'), n = Number(vi.value || lastValue(ADM.state) || 40) + Number(b.getAttribute('data-d')); vi.value = Math.max(15, Math.min(70, n)); vi.dispatchEvent(new Event('input', { bubbles: true })); }
   if (act === 'sameAsLast'){ var vs = document.getElementById('f-value'); vs.value = b.getAttribute('data-v'); vs.dispatchEvent(new Event('input', { bubbles: true })); }
   if (act === 'editAnn'){ var de = loadDraft(draftKey(id)); ADM.restored = !!de; ADM.editing = de || id; render(true); ADM.restored = false; }

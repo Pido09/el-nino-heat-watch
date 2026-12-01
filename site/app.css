@@ -937,3 +937,47 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 .stage #tips.turn > *{animation:tipsIn .6s cubic-bezier(.22,1,.36,1) both}
 .stage #tips.turn > *:nth-child(2){animation-delay:.08s}
 @keyframes tipsIn{from{opacity:0;transform:translateY(8px)}}
+
+/* ---------- announcement form: paste an advisory, and barangays per town ---------- */
+.paste-box{margin:0 0 16px;border:1px dashed rgba(91,208,119,.45);border-radius:12px;padding:12px 14px;background:rgba(91,208,119,.05)}
+.paste-box summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;cursor:pointer;font-weight:700;list-style:none}
+.paste-box summary::-webkit-details-marker{display:none}
+.paste-box summary .ic{width:18px;height:18px;color:var(--mint)}
+.paste-box summary .hint{font-weight:500}
+.paste-box textarea{width:100%;margin-top:12px;font-size:15px;line-height:1.5}
+.paste-box .btns{margin-top:10px}
+.paste-box .ok-line{display:flex;align-items:center;gap:8px;margin:10px 0 0;color:#8FE3A6;font-weight:600}.paste-box .ok-line .ic{width:18px;height:18px}
+.paste-box .err{color:#FF8A80;margin:10px 0 0}.paste-box .warn{margin:8px 0 0}
+.area-field .flabel{display:block;font-weight:700;font-size:15px;margin-bottom:8px}
+.area-box{display:flex;flex-direction:column;gap:12px}
+.area{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:rgba(255,255,255,.02)}
+.area-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.area-h b{font-size:16px}.area-h small{color:var(--ink-2);font-size:13px;margin-right:auto}
+.seg.small{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg.small button{border:0;background:transparent;color:var(--ink-2);font:inherit;font-size:13px;font-weight:700;padding:0 12px;min-height:36px;cursor:pointer}
+.seg.small button+button{border-left:1px solid var(--line)}
+.seg.small button[aria-checked="true"]{background:rgba(91,208,119,.18);color:#fff}
+.area .hint{margin:10px 0 8px}
+.bgy-chips{display:flex;flex-wrap:wrap;gap:6px}
+.bchip{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink-2);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.bchip:hover{border-color:rgba(255,255,255,.35);color:var(--ink)}
+.bchip.s-in{background:rgba(91,208,119,.2);border-color:#5BD077;color:#fff}
+.bchip.s-part{background:repeating-linear-gradient(135deg,rgba(91,208,119,.28) 0 6px,rgba(91,208,119,.08) 6px 12px);border-color:#5BD077;color:#fff}
+.bchip.s-out{background:rgba(255,138,128,.14);border-color:#FF8A80;color:#FFD2CC;text-decoration:line-through}
+.bchip em{font-style:normal;font-size:11px;padding:1px 6px;border-radius:6px;background:rgba(0,0,0,.35)}
+.bchip.unknown{border-style:dashed}
+
+/* ---------- rainfall warning ---------- */
+.rain-n{display:flex;flex-direction:column;align-items:center;justify-content:center;width:104px;height:92px;border-radius:18px;background:var(--rain);color:var(--rain-ink);flex:none}
+.rain-n b{font-family:'Barlow Semi Condensed',var(--font);font-size:28px;font-weight:700;letter-spacing:.04em;line-height:1}
+.rain-n small{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.8}
+.stage .rain-card{border-color:var(--rain);box-shadow:0 0 0 1px color-mix(in srgb,var(--rain) 45%,transparent) inset,0 20px 40px rgba(0,0,0,.35)}
+.stage .rain-card .lb{color:var(--rain)}
+.rain-tips .ti{background:color-mix(in srgb,var(--rain) 18%,transparent) !important;color:var(--rain) !important}
+.now-list li.rain i{width:14px;height:14px;border-radius:50%;flex:none}
+.rain-seg label span{display:inline-flex;align-items:center;gap:8px}
+.rain-seg label i{width:12px;height:12px;border-radius:50%;background:var(--rain)}
+.rain-seg input:checked + span{box-shadow:inset 0 0 0 2px var(--rain)}
+
+/* a scheduled type in the map key: striped like its areas on the map */
+.lg-ann.soon{background-image:repeating-linear-gradient(135deg,rgba(0,0,0,.45) 0 3px,transparent 3px 6px)}

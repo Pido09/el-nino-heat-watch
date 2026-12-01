@@ -81,6 +81,27 @@ const HOUR = 3600000;
 
 /* ---------- 2. shared client logic (core.js) ---------- */
 const C = loadBrowser(['core.js']);
+/* ---------- pasted advisories (CANORECO and schedules), and areas ---------- */
+{
+  const places = JSON.parse(read('site/data/places.json')), BGY = {};
+  C.TOWNS.forEach(function(t){ BGY[t.id] = places.bgy.filter(function(b){ return b.m === t.psgc; }).map(function(b){ return b.n; }); });
+  const canoreco = 'CANORECO Advisory:\nAng nararanasang biglaang pagkawala ng serbisyo ng kuryente ngayong Martes, 1 December 2026, mula 5:17 ng hapon ay dahil sa disturbance sa linya.\nAPEKTADONG LUGAR:\n> Bayan ng CAPALONGA maliban sa Brgy. Villa Aurora, Villa Belen, at San Antonio;\n> Brgys. Talobatib, Pangpang, Calabasa, Maot, Pag-asa, Malangcao-basud, Daguit, Submakin, Macogon, Exciban, Dumagmang, Bagong Silang 1, Bagong Silang 2, Bagong Silang 3, at bahagi ng Brgys. Matanlang, at Malatap sa bayan ng LABO;\n> Brgys. Tamisan, San Pedro, San Martin, San Jose, Dahican, Dayhagan, Salvacion, Santa Cruz, at bahagi ng Brgy. San Isidro sa bayan ng JOSE PANGANIBAN.';
+  const r = C.parseAdvisory(canoreco, BGY);
+  check('advisory: CANORECO power interruption, unscheduled', r.kind === 'power' && r.declaredBy === 'CANORECO' && r.title === 'Unscheduled power interruption' && !r.scheduled);
+  check('advisory: starts 1 Dec 2026, 5:17 PM Manila', r.start === Date.UTC(2026, 11, 1, 9, 17) && r.end === null);
+  check('advisory: three towns in order', JSON.stringify(r.towns) === JSON.stringify(['capalonga', 'labo', 'jose-panganiban']));
+  check('advisory: Capalonga is all except three barangays', r.areas.capalonga.mode === 'except' && r.areas.capalonga.out.join('|') === 'Villa Aurora|Villa Belen|San Antonio');
+  check('advisory: Labo 14 whole + 2 in part, names as on the map', r.areas.labo.in.length === 14 && r.areas.labo.part.join('|') === 'Matanlang|Malatap' && r.areas.labo.in.indexOf('Bagong Silang II') >= 0 && r.areas.labo.in.indexOf('Pag-Asa') >= 0);
+  check('advisory: Jose Panganiban 8 whole + San Isidro in part', r.areas['jose-panganiban'].in.length === 8 && r.areas['jose-panganiban'].part.join() === 'San Isidro');
+  check('advisory: every name found on the map', r.unmatched.length === 0, r.unmatched);
+  const sched = 'SCHEDULED POWER INTERRUPTION\nPetsa: Disyembre 5, 2026 (Sabado)\nOras: 8:00 ng umaga hanggang 12:00 NN\nDahilan: Pagpapalit ng poste\nApektadong lugar: Brgys. Lag-on, Gubat at Borabod sa bayan ng DAET';
+  const r2 = C.parseAdvisory(sched, BGY);
+  check('schedule: scheduled, 8 AM to 12 noon on 5 Dec', r2.scheduled && r2.title === 'Scheduled power interruption' && r2.start === Date.UTC(2026, 11, 5, 0, 0) && r2.end === Date.UTC(2026, 11, 5, 4, 0));
+  check('schedule: reason and Daet barangays', r2.reason === 'Pagpapalit ng poste' && r2.areas.daet.in.length === 3 && r2.unmatched.length === 0);
+  check('areas: short text for cards', C.areasText({ towns: r.towns, areas: r.areas }) === 'Capalonga except Villa Aurora, Villa Belen and San Antonio; Labo: 16 barangays; Jose Panganiban: 9 barangays');
+  check('areas: no areas falls back to the towns', C.areasText({ towns: ['daet'], barangays: 'Sitio X' }) === 'Daet · Sitio X');
+  check('rainfall: three PAGASA colours with a card', ['yellow', 'orange', 'red'].every(function(k){ return C.RAINFALL[k] && C.rainCard(k).indexOf(k.toUpperCase()) > 0; }) && C.rainCard('') === '');
+}
 (function(){
   const L = function(c){ return C.heatLevel(c); };
   check('heat 26 is level 0', L(26).level === 0);
@@ -544,6 +565,13 @@ const liveChecks = (async function(){
     const kid = k1.ok && Object.keys(k1.state.settings.kinds)[0];
     check('a type of your own can be added, with a colour and icon', k1.ok && k1.state.settings.kinds[kid].custom === true && k1.state.settings.kinds[kid].color === '#2F6F8F');
     check('announcements can use a type of your own', W.applyAction(k1.state, { type: 'announce.save', kind: kid, title: 'Road closed', towns: ['daet'], start: new Date(now).toISOString(), end: '', reason: 'other' }, 'x', now).ok);
+    { const base = { type: 'announce.save', kind: 'power', title: 'Power off', start: new Date(now).toISOString() };
+      const ok = W.applyAction(s0, Object.assign({}, base, { towns: ['labo', 'daet'], areas: { labo: { mode: 'some', in: ['Maot'], part: ['Malatap'] }, daet: { mode: 'except', out: ['Gubat'] }, basud: { mode: 'some', in: ['X'], part: [] } } }), 'x', now);
+      const saved = ok.ok && ok.state.announcements[ok.state.announcements.length - 1];
+      check('areas saved for picked towns only', saved && saved.areas.labo.in[0] === 'Maot' && saved.areas.daet.out[0] === 'Gubat' && !saved.areas.basud);
+      const none = W.applyAction(s0, Object.assign({}, base, { towns: ['labo'], areas: { labo: { mode: 'some', in: [], part: [] } } }), 'x', now);
+      check('empty area choice means the whole town', none.ok && !none.state.announcements[none.state.announcements.length - 1].areas);
+      check('rainfall warning: yellow, orange, red or none', W.applyAction(s0, { type: 'live.set', rainfall: 'orange' }, 'x', now).state.live.rainfall === 'orange' && !W.applyAction(s0, { type: 'live.set', rainfall: 'purple' }, 'x', now).ok); }
     check('a built-in type can be removed from the lists and brought back', (function(){ const r = W.applyAction(s0, { type: 'kind.hide', id: 'cooling', hidden: true }, 'x', now); if (!r.ok || r.state.settings.hiddenKinds.indexOf('cooling') < 0) return false; const back = W.applyAction(r.state, { type: 'kind.hide', id: 'cooling', hidden: false }, 'x', now); return back.ok && back.state.settings.hiddenKinds.length === 0; })());
     check('Announcement can be removed too', W.applyAction(s0, { type: 'kind.hide', id: 'general', hidden: true }, 'x', now).ok);
     check('the last type on the lists stays', (function(){ let st = s0; for (const k of W.KINDS.filter(function(k){ return k !== 'class'; })){ const r = W.applyAction(st, { type: 'kind.hide', id: k, hidden: true }, 'x', now); if (!r.ok) return false; st = r.state; } st.announcements = []; return !W.applyAction(st, { type: 'kind.hide', id: 'class', hidden: true }, 'x', now).ok; })());
@@ -555,7 +583,7 @@ const liveChecks = (async function(){
     check('an announcement remembers when it first went on air', (function(){ const a = W.applyAction(s0, { type: 'announce.save', kind: 'water', title: 'W', towns: ['daet'], start: new Date(now).toISOString(), end: '', reason: 'other' }, 'x', now); const id = a.state.announcements[0].id; const b = W.applyAction(a.state, { type: 'announce.save', id: id, kind: 'water', title: 'W2', towns: ['daet'], start: new Date(now).toISOString(), end: '', reason: 'other' }, 'x', now + 60000); return b.state.announcements[0].created === now && b.state.announcements[0].at === now + 60000; })());
     check('banner above or below, page time 6 to 120 s', W.applyAction(s0, { type: 'live.set', bannerPos: 'below', pageSeconds: 20 }, 'x', now).ok && !W.applyAction(s0, { type: 'live.set', bannerPos: 'side' }, 'x', now).ok && !W.applyAction(s0, { type: 'live.set', pageSeconds: 3 }, 'x', now).ok);
     check('typhoon scene can be locked', W.applyAction(s0, { type: 'live.set', scene: 'typhoon' }, 'x', now).ok);
-    check('older saved state moves to the town tour once', (function(){ const o = JSON.parse(JSON.stringify(s0)); o.live.spotlight = 'daet'; delete o.live.signal; delete o.live.mapStyle; o.live.breaking = { text: 'x', family: 'hazard' }; delete o.v; const m = W.migrate(o); return m.live.spotlight === 'tour' && m.live.signal === 0 && m.live.mapStyle === 'simple' && m.live.breaking.kind === 'general' && m.v === 18 && m.live.widgets.tips === true && m.live.bannerPos === 'above' && m.live.pageSeconds === 15 && Array.isArray(m.fuel.stations) && m.live.widgets.fuel === true && m.live.tickerAuto.fuel === true && W.migrate(Object.assign({}, m, { live: Object.assign({}, m.live, { spotlight: 'labo' }) })).live.spotlight === 'labo'; })());
+    check('older saved state moves to the town tour once', (function(){ const o = JSON.parse(JSON.stringify(s0)); o.live.spotlight = 'daet'; delete o.live.signal; delete o.live.mapStyle; o.live.breaking = { text: 'x', family: 'hazard' }; delete o.v; const m = W.migrate(o); return m.live.spotlight === 'tour' && m.live.signal === 0 && m.live.mapStyle === 'simple' && m.live.breaking.kind === 'general' && m.v === 19 && m.live.rainfall === '' && m.live.widgets.tips === true && m.live.bannerPos === 'above' && m.live.pageSeconds === 15 && Array.isArray(m.fuel.stations) && m.live.widgets.fuel === true && m.live.tickerAuto.fuel === true && W.migrate(Object.assign({}, m, { live: Object.assign({}, m.live, { spotlight: 'labo' }) })).live.spotlight === 'labo'; })());
     check('live.set refuses an unknown banner type', !W.applyAction(s0, { type: 'live.set', breaking: { text: 'x', kind: 'party' } }, 'x', now).ok);
     const se = W.applyAction(s0, { type: 'settings.set', releaseTimes: ['17:00', '05:00', '17:00'] }, 'x', now);
     check('settings.set sorts and de-duplicates release times', se.ok && JSON.stringify(se.state.settings.releaseTimes) === '["05:00","17:00"]');

@@ -156,11 +156,45 @@ function create(el, opts){
     }
     bases[look] = c; return c;
   }
+  /* ---------- areas coloured by announcement type ----------
+     Each town (or only its barangays) under an announcement is filled with that type's colour on the ground:
+     solid while in effect, striped while it is a schedule starting within a day, lighter when it covers every town.
+     The most pressing type is painted last, so it shows on top. Barangays the map doesn't know are skipped. */
+  const bgyPolys = {}, fillLayer = document.createElement('canvas'); fillLayer.width = TEX_W; fillLayer.height = TEX_H;
+  const fl = fillLayer.getContext('2d');
+  function stripes(color){
+    const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d');
+    g.strokeStyle = color; g.lineWidth = 5; g.beginPath(); g.moveTo(-4, 20); g.lineTo(20, -4); g.moveTo(-4, 4); g.lineTo(4, -4); g.moveTo(12, 20); g.lineTo(20, 12); g.stroke();
+    return fl.createPattern(c, 'repeat');
+  }
+  function paintFills(toTex){
+    /* whole towns first, then barangays on top (the finer detail is never hidden); within each, the most pressing type last */
+    const rk = function(f){ return (f.mode === 'some' ? 100 : 0) - (KIND_RANK[f.kind] == null ? 9 : KIND_RANK[f.kind]); };
+    const list = (state.fills || []).slice().sort(function(a, b){ return rk(a) - rk(b); });
+    const path = function(rings){ rings.forEach(function(r){ r.forEach(function(p, i){ const q = toTex(p); if (i) fl.lineTo(q[0], q[1]); else fl.moveTo(q[0], q[1]); }); fl.closePath(); }); };
+    const townRings = function(id){ const s = shapes.find(function(x){ return x.id === id; }); return s ? s.polys.reduce(function(all, p){ return all.concat(p); }, []) : []; };
+    const bgy = function(id, name){ return (bgyPolys[id] || {})[normBgy(name)] || null; };
+    list.forEach(function(f){
+      const color = KIND_COLOR[f.kind] || '#4A5D6B';
+      fl.clearRect(0, 0, TEX_W, TEX_H);
+      fl.fillStyle = f.soon ? stripes(color) : color;
+      if (f.mode === 'some'){
+        fl.beginPath(); f.in.forEach(function(n){ const r = bgy(f.town, n); if (r) path(r); }); fl.fill('evenodd');
+        fl.fillStyle = stripes(color); fl.beginPath(); f.part.forEach(function(n){ const r = bgy(f.town, n); if (r) path(r); }); fl.fill('evenodd');
+        fl.strokeStyle = color; fl.lineWidth = 2; fl.beginPath(); f.in.concat(f.part).forEach(function(n){ const r = bgy(f.town, n); if (r) path(r); }); fl.stroke();
+      } else {
+        fl.beginPath(); path(townRings(f.town)); fl.fill('evenodd');
+        if (f.mode === 'except' && f.out.length){ fl.globalCompositeOperation = 'destination-out'; fl.beginPath(); f.out.forEach(function(n){ const r = bgy(f.town, n); if (r) path(r); }); fl.fill('evenodd'); fl.globalCompositeOperation = 'source-over'; }
+      }
+      tg.globalAlpha = f.wide ? 0.2 : f.soon ? 0.55 : f.mode === 'some' ? 0.62 : 0.46; tg.drawImage(fillLayer, 0, 0); tg.globalAlpha = 1;
+    });
+  }
   function paintGround(){
     if (!H) return;
     const sx = TEX_W / BOX.w, sy = TEX_H / BOX.h, toTex = function(p){ return [(p[0] - BOX.x) * sx, (p[1] - BOX.y) * sy]; };
     const tracePolys = function(list){ list.forEach(function(poly){ poly.forEach(function(r){ r.forEach(function(p, i){ const q = toTex(p); if (i) tg.lineTo(q[0], q[1]); else tg.moveTo(q[0], q[1]); }); tg.closePath(); }); }); };
     tg.drawImage(baseFor(state.satellite && sat ? 'satellite' : 'simple'), 0, 0);
+    paintFills(toTex); blackout();
     /* the spotlight town a touch brighter; all borders as fine light lines */
     shapes.forEach(function(s){
       tg.beginPath(); tracePolys(s.polys);
@@ -317,7 +351,7 @@ function create(el, opts){
   let lights = null, lightsOn = 0;
   const TOWN_SIZE = { daet: 2.2, labo: 1.4, 'jose-panganiban': 1.4, paracale: 1.2, mercedes: 1.1, vinzons: 1.0 };
   function buildLights(){
-    const pos = [], col = [], warm = new THREE.Color('#ffc861'), white = new THREE.Color('#fff0c8'), c = new THREE.Color();
+    const pos = [], col = [], info = [], warm = new THREE.Color('#ffc861'), white = new THREE.Color('#fff0c8'), c = new THREE.Color();
     shapes.forEach(function(s, si){
       const rnd = seeded(1000 + si * 97), inside = function(x, y){ return s.polys.some(function(p){ return inPoly([x, y], p[0]); }); };
       const gauss = function(){ return Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(2 * Math.PI * rnd()); };
@@ -325,7 +359,7 @@ function create(el, opts){
         if (!inside(x, y)) return false;
         const m = metresAt(H, x, y); if (m <= 1 || m > 420) return false;
         const p = W(x, y); pos.push(p.x, lift(m) + 0.5, p.z);
-        c.copy(rnd() < 0.2 ? white : warm).multiplyScalar(1.5 * bright * (0.55 + rnd() * 0.45)); col.push(c.r, c.g, c.b);
+        c.copy(rnd() < 0.2 ? white : warm).multiplyScalar(1.5 * bright * (0.55 + rnd() * 0.45)); col.push(c.r, c.g, c.b); info.push(s.id, x, y);
         return true;
       };
       const k = TOWN_SIZE[s.id] || 0.85;
@@ -347,6 +381,24 @@ function create(el, opts){
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     lights = new THREE.Points(geo, lightMat); lights.renderOrder = 2; scene.add(lights);
+    lights.userData = { base: Float32Array.from(col), info: info };
+    blackout();
+  }
+  /* a power interruption switches the house lights off where it is: the whole town, only its listed barangays
+     (half-lit where only part of a barangay is out), or all but the barangays that still have power.
+     A scheduled one leaves the lights on until it starts. */
+  function blackout(){
+    if (!lights) return;
+    const base = lights.userData.base, info = lights.userData.info, attr = lights.geometry.attributes.color, arr = attr.array;
+    const out = {}; (state.fills || []).forEach(function(f){ if (f.kind === 'power' && !f.soon) (out[f.town] = out[f.town] || []).push(f); });
+    const inB = function(town, names, x, y){ return names.some(function(n){ const r = (bgyPolys[town] || {})[normBgy(n)]; return r && r.some(function(ring){ return inPoly([x, y], ring); }); }); };
+    const left = function(f, x, y){ return f.mode === 'some' ? (inB(f.town, f.in, x, y) ? 0 : inB(f.town, f.part, x, y) ? 0.45 : 1) : f.mode === 'except' ? (inB(f.town, f.out, x, y) ? 1 : 0) : 0; };
+    for (let i = 0, j = 0; i < base.length; i += 3, j += 3){
+      const fs = out[info[j]]; let k = 1;
+      if (fs) fs.forEach(function(f){ k = Math.min(k, left(f, info[j + 1], info[j + 2])); });
+      arr[i] = base[i] * k; arr[i + 1] = base[i + 1] * k; arr[i + 2] = base[i + 2] * k;
+    }
+    attr.needsUpdate = true;
   }
   /* fades in at night and out by day (about 1.5 s) */
   function tickLights(dt){
@@ -454,6 +506,7 @@ function create(el, opts){
       let big = null, bigA = 0;
       b.p.forEach(function(f){ const ring = unpack(f); drape(ring, 1, bp, bc); const a = mapArea(ring); if (a > bigA){ bigA = a; big = ring; } });
       const id = idOf[b.m]; if (!id || !big) return;
+      (bgyPolys[id] = bgyPolys[id] || {})[normBgy(b.n)] = b.p.map(unpack);   // for colouring barangays
       const c = mapCentroid(big);
       (byTown[id] = byTown[id] || []).push({ name: b.n, at: W(c[0], c[1]).setY(groundY(c[0], c[1]) + 2), area: bigA });
     }); });
@@ -468,7 +521,7 @@ function create(el, opts){
       places.bgyMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: true, depthFunc: THREE.LessDepth, opacity: 0, color: '#E9F2EC', fog: true });
       places.bgy = lineMesh(bp, bc, places.bgyMat);
       places.byTown = byTown;
-      paintPlaces(); prewarm(); kick();
+      paintPlaces(); paintGround(); prewarm(); kick();   // the ground again: barangay fills can be drawn now
     })();
   }
   /* the map's drawing programs (ground, clouds, lines) and its ground picture are prepared in the background, so the
@@ -802,7 +855,7 @@ function create(el, opts){
     set: function(next){
       const was = state; state = Object.assign({}, state, next);
       if (!H) return;
-      if (was.satellite !== state.satellite || was.spotlight !== state.spotlight) paintGround();
+      if (was.satellite !== state.satellite || was.spotlight !== state.spotlight || JSON.stringify(was.fills || []) !== JSON.stringify(state.fills || [])) paintGround();
       if (JSON.stringify(was.marked) !== JSON.stringify(state.marked) || was.heat !== state.heat) paintLabels();
       if (was.night !== state.night || was.scene !== state.scene) paintPlaces();
       kick();

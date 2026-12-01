@@ -8,6 +8,7 @@ export const KINDS = ['class', 'work', 'water', 'power', 'cooling', 'health', 'p
 const LEVELS = ['kinder', 'elementary', 'jhs', 'shs', 'college', 'all'];
 const SCHOOLS = ['public', 'private', 'both'];
 const SCENES = ['auto', 'clear-hot', 'extreme-heat', 'cloudy', 'rain', 'thunderstorm', 'night', 'typhoon'];
+const RAIN_LEVELS = ['', 'yellow', 'orange', 'red'];
 const BANNER_KINDS = ['class', 'work', 'water', 'power', 'cooling', 'health', 'program', 'typhoon', 'general'];
 /* the types staff added in Settings (and their own names and colours for the built-in ones) */
 function customKinds(s){ const K = (s.settings && s.settings.kinds) || {}; return Object.keys(K).filter(function(k){ return K[k].custom; }); }
@@ -34,7 +35,7 @@ export function defaultState(now){
     live: {
       widgets: { heat: true, next: true, clock: true, ticker: true, announcements: true, bug: true, breaking: false, fuel: true, tips: true },
       bannerPos: 'above', pageSeconds: 15,
-      scene: 'auto', spotlight: 'tour', signal: 0, mapStyle: 'simple', ticker: [],
+      scene: 'auto', spotlight: 'tour', signal: 0, rainfall: '', mapStyle: 'simple', ticker: [],
       tickerAuto: { heat: true, next: true, announcements: true, fuel: true },
       breaking: { text: '', kind: 'general' },
       onAir: false
@@ -50,7 +51,7 @@ export function defaultState(now){
       station: 'PAGASA · Daet station · applies province-wide',
       office: 'Provincial Information Office · Camarines Norte'
     },
-    rev: 0, v: 18
+    rev: 0, v: 19
   };
 }
 
@@ -102,10 +103,21 @@ const ACTIONS = {
     for (const k in caps) if (text(a[k]).length > caps[k]) return no(k, capLabel[k] + ': keep it to ' + caps[k] + ' characters.');
     const src = text(a.sourceUrl);
     if (src && !/^https:\/\/\S+$/.test(src)) return no('sourceUrl', 'The source link must start with https://');
+    /* areas: for some towns, only some barangays (or all except some); "part" = only part of that barangay */
+    const areas = {};
+    if (a.areas && typeof a.areas === 'object'){
+      for (const t in a.areas){
+        if (TOWN_IDS.indexOf(t) < 0 || (towns !== 'all' && towns.indexOf(t) < 0)) continue;
+        const z = a.areas[t] || {}, list = function(v){ return Array.isArray(v) ? v.filter(function(x){ return typeof x === 'string' && x.trim(); }).map(function(x){ return text(x).slice(0, 60); }).slice(0, 80) : []; };
+        if (z.mode === 'some'){ const inn = list(z.in), part = list(z.part); if (inn.length || part.length) areas[t] = { mode: 'some', in: inn, part: part }; }
+        else if (z.mode === 'except'){ const out = list(z.out); if (out.length) areas[t] = { mode: 'except', out: out }; }
+      }
+    }
     const out = { id: a.id || 'a' + now.toString(36) + (s.rev || 0).toString(36), kind: a.kind, title: title, towns: towns, barangays: text(a.barangays),
       start: start, end: end, part: ['whole', 'am', 'pm'].indexOf(a.part) >= 0 ? a.part : 'whole',
       declaredBy: text(a.declaredBy), reason: ['heat', 'rain', 'typhoon', 'other'].indexOf(a.reason) >= 0 ? a.reason : 'other',
       sourceUrl: src, details: text(a.details), help: text(a.help), by: who, at: now };
+    if (Object.keys(areas).length) out.areas = areas;
     if (a.kind === 'class'){
       if (!Array.isArray(a.levels) || !a.levels.length || a.levels.some(function(l){ return LEVELS.indexOf(l) < 0; })) return no('levels', 'Pick the school levels.');
       if (SCHOOLS.indexOf(a.schools) < 0) return no('schools', 'Pick public, private or both.');
@@ -129,6 +141,7 @@ const ACTIONS = {
     const L = s.live;
     if ('scene' in a){ if (SCENES.indexOf(a.scene) < 0) return no('scene', 'That scene isn’t available yet.'); L.scene = a.scene; }
     if ('spotlight' in a){ if (a.spotlight !== 'tour' && a.spotlight !== 'none' && TOWN_IDS.indexOf(a.spotlight) < 0) return no('spotlight', 'Pick Town tour, Off, or a town.'); L.spotlight = a.spotlight; }
+    if ('rainfall' in a){ if (RAIN_LEVELS.indexOf(a.rainfall) < 0) return no('rainfall', 'Pick no warning, yellow, orange or red.'); L.rainfall = a.rainfall; }
     if ('signal' in a){ if (!Number.isInteger(a.signal) || a.signal < 0 || a.signal > 5) return no('signal', 'The wind signal is 0 (none) to 5.'); L.signal = a.signal; }
     if ('mapStyle' in a){ if (a.mapStyle !== 'simple' && a.mapStyle !== 'satellite') return no('mapStyle', 'Pick Simple or Satellite.'); L.mapStyle = a.mapStyle; }
     if ('widgets' in a){ for (const k in a.widgets){ if (WIDGETS.indexOf(k) < 0) return no('widgets', 'Unknown widget.'); L.widgets[k] = !!a.widgets[k]; } }
@@ -265,8 +278,10 @@ export function applyAction(state, action, who, now){
 /* Data saved by an older version gets this version's new settings once (Town tour, no signal, simple map,
    banner with a type). Never touches a choice made since. */
 export function migrate(state){
-  if (state.v === 18) return state;
+  if (state.v === 19) return state;
   const s = copy(state), L = s.live;
+  /* v19: rainfall warning */
+  if (RAIN_LEVELS.indexOf(L.rainfall) < 0) L.rainfall = '';
   /* v18: safety tips card, banner above or below the ticker, page time */
   if (!('tips' in L.widgets)) L.widgets.tips = true;
   if (L.bannerPos !== 'below') L.bannerPos = 'above';
@@ -279,7 +294,7 @@ export function migrate(state){
   if (!Number.isInteger(L.signal)) L.signal = 0;
   if (L.mapStyle !== 'satellite') L.mapStyle = 'simple';
   if (!L.breaking || !L.breaking.kind) L.breaking = { text: (L.breaking && L.breaking.text) || '', kind: 'general' };
-  s.v = 18;
+  s.v = 19;
   return s;
 }
 

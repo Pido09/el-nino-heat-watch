@@ -1,7 +1,7 @@
 /* Bantayog Watch · core.js · shared by every page (loaded first).
    Towns, heat levels, Philippine time, the "next PAGASA update" countdown, announcement status,
    and the live link to the server. Plain functions only up top, so tests/run.js can check them. */
-var APP_VER = 'v31';
+var APP_VER = 'v32';
 
 /* ---------- towns ---------- */
 /* The 12 towns, A to Z. psgc is the PSA code used in site/data/towns.geojson. */
@@ -221,6 +221,114 @@ var KIND_CLEAR = { 'class': 'Classes resume', work: 'Work resumes', water: 'Wate
 var LEVEL_LABEL = { kinder: 'Kinder', elementary: 'Elementary', jhs: 'Junior High', shs: 'Senior High', college: 'College', all: 'All levels' };
 var SCHOOL_LABEL = { 'public': 'public schools', 'private': 'private schools', both: 'public and private' };
 var PART_LABEL = { am: 'morning', pm: 'afternoon', whole: 'whole day' };
+/* ---------- areas: towns, and in some towns only some barangays ----------
+   a.areas = { townId: { mode: 'some', in: [names], part: [names] } | { mode: 'except', out: [names] } }
+   (a town in a.towns with no entry means the whole town). */
+/* one spelling for comparing barangay names: "Bagong Silang 1" = "Bagong Silang I", "Pag-asa" = "Pag-Asa", "Osmeña" = "Osmena" */
+function normBgy(s){ return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\b(brgys?|barangays?)\b\.?/g, '').replace(/\biii\b/g, '3').replace(/\bii\b/g, '2').replace(/\bi\b/g, '1').replace(/\bsta\b\.?/g, 'santa').replace(/\bsto\b\.?/g, 'santo').replace(/[^a-z0-9]/g, ''); }
+function andList(list){ return list.length <= 1 ? list.join('') : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1]; }
+/* short, for cards and lists: "Capalonga except Villa Aurora and San Antonio; Labo: 16 barangays" */
+function areasText(a){
+  var extra = a.barangays ? ' · ' + a.barangays : '';
+  if (!a.areas) return townsText(a.towns) + extra;
+  var ids = a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns || [];
+  return ids.map(function(id){
+    var t = townById(id), name = t ? t.name : id, z = a.areas[id];
+    if (!z) return name;
+    if (z.mode === 'except') return name + ' except ' + (z.out.length <= 3 ? andList(z.out) : z.out.length + ' barangays');
+    var all = z.in.concat(z.part.map(function(p){ return 'part of ' + p; }));
+    return name + ': ' + (all.length <= 3 ? andList(all) : all.length + ' barangays');
+  }).join('; ') + extra;
+}
+/* ---------- reading a pasted advisory (CANORECO, the water district), in Filipino or English ----------
+   Finds the type, who issued it, when it started, and for each town: the whole town, all except some barangays,
+   or only some barangays (and which only in part). bgyByTown = { townId: [barangay names] } from the map data. */
+var ADV_MONTHS = { jan: 0, ene: 0, feb: 1, peb: 1, mar: 2, apr: 3, abr: 3, may: 4, mayo: 4, jun: 5, hun: 5, jul: 6, hul: 6, aug: 7, ago: 7, sep: 8, set: 8, oct: 9, okt: 9, nov: 10, dec: 11, dis: 11 };
+var TOWN_ALIASES = { 'sta elena': 'santa-elena', 'slr': 'san-lorenzo-ruiz', 'san lorenzo': 'san-lorenzo-ruiz', 'j panganiban': 'jose-panganiban', 'jose panganiban': 'jose-panganiban' };
+function townFromText(s){
+  var k = String(s || '').toLowerCase().replace(/[^a-zñ ]/g, ' ').replace(/\s+/g, ' ').trim();
+  for (var i = 0; i < TOWNS.length; i++) if (k.indexOf(TOWNS[i].name.toLowerCase()) === 0) return TOWNS[i].id;
+  for (var al in TOWN_ALIASES) if (k.indexOf(al) === 0) return TOWN_ALIASES[al];
+  return null;
+}
+function lev(a, b){ var m = [], i, j; for (i = 0; i <= b.length; i++) m[i] = [i]; for (j = 0; j <= a.length; j++) m[0][j] = j; for (i = 1; i <= b.length; i++) for (j = 1; j <= a.length; j++) m[i][j] = Math.min(m[i - 1][j] + 1, m[i][j - 1] + 1, m[i - 1][j - 1] + (b[i - 1] === a[j - 1] ? 0 : 1)); return m[b.length][a.length]; }
+function matchBgy(name, list){
+  var n = normBgy(name); if (!n) return null;
+  for (var i = 0; i < list.length; i++) if (normBgy(list[i]) === n) return list[i];
+  var best = null, bd = 3;
+  list.forEach(function(x){ var d = lev(n, normBgy(x)); if (d < bd && d <= Math.max(1, Math.floor(n.length / 6))){ bd = d; best = x; } });
+  return best;
+}
+function splitNames(s){
+  /* drop a label in front ("Apektadong lugar:", "Affected areas:") and the "sa" left before "bayan ng" */
+  s = String(s || '').replace(/^[\s\S]*?(lugar|areas?|barangays?)\s*:/i, '').replace(/\s+(sa|in|of)\s*$/i, '');
+  return String(s || '').replace(/\b(brgys?|barangays?)\b\.?/gi, ' ').split(/,|;|\bat\b|\band\b|&/i)
+    .map(function(x){ return x.replace(/[.:>\s]+$/g, '').replace(/^[\s.:>-]+/g, '').trim(); }).filter(Boolean);
+}
+function parseAdvisory(text, bgyByTown){
+  var t = String(text || '').replace(/\r/g, ''), out = { kind: null, declaredBy: '', title: '', start: null, end: null, reason: '', scheduled: false, towns: [], areas: {}, unmatched: [] };
+  if (/canoreco|kuryente|electric|power|brownout/i.test(t)) out.kind = 'power';
+  else if (/tubig|water/i.test(t)) out.kind = 'water';
+  if (/canoreco/i.test(t)) out.declaredBy = 'CANORECO'; else if (/water district|cnwd/i.test(t)) out.declaredBy = 'the water district';
+  /* a schedule (announced ahead, with a time window) or something that just happened */
+  out.scheduled = /scheduled|naka-?iskedyul|iskedyul|schedule|maintenance|pagsasaayos|preventive|upgrading|rehabilitation/i.test(t) && !/biglaan|unscheduled|disturbance|tripping/i.test(t);
+  if (out.kind === 'power') out.title = out.scheduled ? 'Scheduled power interruption' : 'Unscheduled power interruption';
+  if (out.kind === 'water') out.title = out.scheduled ? 'Scheduled water interruption' : 'Water service interruption';
+  var why = /(?:dahilan|reason|purpose|layunin)\s*[:\-]\s*([^\n]+)/i.exec(t); if (why) out.reason = why[1].trim().slice(0, 200);
+  else { var dahil = /dahil\s+(?:sa\s+)?([^.\n]+)/i.exec(t); if (dahil) out.reason = dahil[1].trim().slice(0, 200); }
+  /* when: "1 December 2026 … 5:17 ng hapon" (or "December 1, 2026 … 5:17 PM") */
+  var d = /(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/.exec(t) || null, mo, dd, yy;
+  if (d){ dd = +d[1]; mo = ADV_MONTHS[d[2].slice(0, 3).toLowerCase()]; yy = +d[3]; }
+  else { var d2 = /([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})/.exec(t); if (d2){ mo = ADV_MONTHS[d2[1].slice(0, 3).toLowerCase()]; dd = +d2[2]; yy = +d2[3]; } }
+  /* times: the first is the start, a second one (a schedule's window, "8:00 AM to 5:00 PM") the end */
+  var times = [], re = /(\d{1,2})(?::(\d{2}))?\s*(?:ng\s+)?(umaga|tanghali(?:ng[- ]tapat)?|hapon|gabi|madaling[- ]araw|nn|noon|a\.?\s?m\.?|p\.?\s?m\.?)(?![a-z])/gi, tm;
+  while ((tm = re.exec(t))){
+    if (!tm[2] && !/^(nn|noon|a|p)/i.test(tm[3])) continue;   // "5 ng hapon" needs minutes or am/pm to count as a time
+    var h = +tm[1], mi = tm[2] ? +tm[2] : 0, when = tm[3].toLowerCase();
+    if (h > 23 || mi > 59) continue;
+    if (/^(hapon|gabi|p)/.test(when) && h < 12) h += 12;
+    if (/^(umaga|madaling|a)/.test(when) && h === 12) h = 0;
+    if (/^(tanghali|nn|noon)/.test(when) && h < 6) h += 12;
+    times.push([h, mi]);
+  }
+  if (!times.length){ var bare = /(\d{1,2}):(\d{2})/.exec(t); if (bare) times.push([+bare[1], +bare[2]]); }
+  if (mo != null && dd){
+    var s0 = times[0] || [0, 0];
+    out.start = Date.UTC(yy, mo, dd, s0[0] - 8, s0[1]);
+    if (times[1]){ out.end = Date.UTC(yy, mo, dd, times[1][0] - 8, times[1][1]); if (out.end <= out.start) out.end += 86400000; }
+  }
+  /* where: one town per bullet or line */
+  t.split(/\n|;|(?=>)/).forEach(function(line){
+    var m = /(?:bayan\s+ng|munisipyo\s+ng|town\s+of|municipality\s+of)\s+([A-Za-zÑñ. ]+?)(?=\s+maliban|\s+except|[;,.]|$)/i.exec(line);
+    if (!m) return;
+    var id = townFromText(m[1]); if (!id) return;
+    if (out.towns.indexOf(id) < 0) out.towns.push(id);
+    var list = (bgyByTown && bgyByTown[id]) || [];
+    var keep = function(names){ var got = []; names.forEach(function(n){ var hit = matchBgy(n, list); if (hit){ if (got.indexOf(hit) < 0) got.push(hit); } else { got.push(n); out.unmatched.push({ town: id, name: n }); } }); return got; };
+    var before = line.slice(0, m.index), whole = /^[\s>\-*•]*(buong\s+)?(bayan|munisipyo|town|municipality)/i.test(line);
+    if (whole){
+      var ex = /(?:maliban\s+sa|except(?:\s+for)?)\s+(.*)$/i.exec(line.slice(m.index));
+      if (ex){ var o = keep(splitNames(ex[1])); if (o.length) out.areas[id] = { mode: 'except', out: o }; }
+      return;
+    }
+    var pieces = before.split(/bahagi\s+ng|part(?:s)?\s+of/i), full = keep(splitNames(pieces[0])), part = pieces[1] ? keep(splitNames(pieces[1])) : [];
+    part = part.filter(function(p){ return full.indexOf(p) < 0; });
+    if (full.length || part.length) out.areas[id] = { mode: 'some', in: full, part: part };
+  });
+  return out;
+}
+/* ---------- rainfall warnings (PAGASA's heavy rainfall warning colours) ---------- */
+var RAINFALL = {
+  yellow: { name: 'Yellow rainfall warning', color: '#F5C400', ink: '#231C00', rate: '7.5\u201315 mm of rain in an hour', what: 'Flooding is possible in low-lying areas and near rivers.', tips: [['pin', 'Watch the water level where you live'], ['radio', 'Keep listening for updates']] },
+  orange: { name: 'Orange rainfall warning', color: '#FF8A00', ink: '#2A1300', rate: '15\u201330 mm of rain in an hour', what: 'Flooding is threatening. Be ready to move to higher ground.', tips: [['users', 'Prepare to evacuate with your family'], ['water', 'Stay away from rivers and flooded roads']] },
+  red: { name: 'Red rainfall warning', color: '#E0302A', ink: '#FFFFFF', rate: 'More than 30 mm of rain in an hour', what: 'Serious flooding is expected. Evacuate if you are told to.', tips: [['users', 'Follow evacuation orders from your barangay'], ['water', 'Do not cross flooded roads or rivers']] }
+};
+function rainCard(level){
+  var r = RAINFALL[level]; if (!r) return '';
+  return '<div class="lb">Rainfall warning</div><div class="sig-row"><div class="rain-n" style="--rain:' + r.color + ';--rain-ink:' + r.ink + '"><b>' + level.toUpperCase() + '</b><small>warning</small></div>' +
+    '<div class="sig-t"><b>' + esc(r.rate) + '</b><span>' + esc(r.what) + '</span></div></div>' +
+    '<ul class="tips-ic sig-tips rain-tips" style="--rain:' + r.color + '">' + r.tips.map(function(x){ return '<li><span class="ti">' + ic(x[0]) + '</span><span>' + esc(x[1]) + '</span></li>'; }).join('') + '</ul>';
+}
 function townsText(towns){ return towns === 'all' ? 'All towns' : (towns || []).map(function(id){ var t = townById(id); return t ? t.name : id; }).join(', '); }
 function whenText(a){
   var s = fmtDate(a.start) + ', ' + fmtTime(a.start);
@@ -258,12 +366,14 @@ function nowCard(state, now){
     var k = a.kind; if (!by[k]){ by[k] = { all: false, towns: {} }; order.push(k); }
     if (a.towns === 'all') by[k].all = true; else (a.towns || []).forEach(function(t){ by[k].towns[t] = 1; });
   });
-  if (!order.length && !signal) return '';   // nothing to sum up: the tips stay on their own
+  var rain = (state.live && state.live.rainfall) || '';
+  if (!order.length && !signal && !rain) return '';   // nothing to sum up: the tips stay on their own
   order.sort(function(a, b){ return (KIND_RANK[a] == null ? 9 : KIND_RANK[a]) - (KIND_RANK[b] == null ? 9 : KIND_RANK[b]); });
   var rows = order.map(function(k){
     var t = Object.keys(by[k].towns), where = by[k].all ? 'All towns' : t.length <= 2 ? t.map(function(id){ return townById(id).name; }).join(', ') : t.length + ' towns';
     return '<li><i class="lg-ann k-' + esc(k) + '"></i><b>' + esc(NOW_SHORT[k] || KIND_LABEL[k] || 'Announcement') + '</b><em>' + esc(where) + '</em></li>';
   });
+  if (rain && RAINFALL[rain]) rows.unshift('<li class="rain"><i style="background:' + RAINFALL[rain].color + '"></i><b>' + esc(RAINFALL[rain].name) + '</b><em>Province-wide</em></li>');
   if (signal) rows.unshift('<li class="sig"><i></i><b>Signal No. ' + signal + '</b><em>Province-wide</em></li>');
   if (rows.length > 4){ var more = rows.length - 3; rows = rows.slice(0, 3).concat(['<li class="more"><b>+' + more + ' more on the right</b></li>']); }
   return '<div class="lb">Right now</div><ul class="now-list">' + rows.join('') + '</ul>';
@@ -322,7 +432,7 @@ function announcementCard(a, now, opts){
   opts = opts || {};
   var st = announcementStatus(a, now), clear = st === 'all-clear';
   var tag = clear ? '<span class="tag ok-tag">' + ic('check') + 'Lifted</span>' : st === 'upcoming' ? '<span class="tag up"><span class="dotw"></span>Upcoming</span>' : '<span class="tag"><span class="dotw"></span>In effect</span>';
-  var rows = ['<span>' + ic('pin') + '<b>' + esc(townsText(a.towns)) + '</b>' + (a.barangays ? ' · ' + esc(a.barangays) : '') + '</span>'];
+  var rows = ['<span>' + ic('pin') + '<b>' + esc(areasText(a)) + '</b></span>'];
   if (a.kind === 'class' && a.levels) rows.push('<span>' + ic('school') + esc(a.levels.map(function(l){ return LEVEL_LABEL[l]; }).join(', ')) + ' · ' + esc(SCHOOL_LABEL[a.schools] || '') + '</span>');
   rows.push('<span>' + ic('clock') + esc(whenText(a)) + '</span>');
   if (a.kind === 'class' && a.shiftModular) rows.push('<span>Shift to modular learning</span>');
