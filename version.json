@@ -1,6 +1,6 @@
 {
-  "ver": "v37",
+  "ver": "v38",
   "notes": [
-    "The time-left line moves under the right column's cards as a pager: one segment per page, the current one fills until the cards turn"
+    "The box under the map's title is gone (the page indicator on the right does its job, and it now names the town the map is at)"
   ]
 }
