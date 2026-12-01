@@ -546,11 +546,17 @@ function create(el, opts){
     const near = Math.min(1, Math.max(0, (1000 - view.dist) / 450)), town = near > 0 ? state.flyTarget : null;
     places.near = near;
     places.bgyMat.opacity = near * 0.5; places.bgy.visible = near > 0.01;
-    if (town !== places.town){
-      places.town = town; bgyBox.innerHTML = '';
-      places.names = (town && places.byTown[town] || []).slice().sort(function(a, b){ return b.area - a.area; }).map(function(b){
-        const e = document.createElement('span'); e.className = 't3-bgy'; e.textContent = b.name; bgyBox.appendChild(e);
-        return { el: e, at: b.at, w: b.name.length * 7.4 + 10, tr: '', vis: null };
+    const hitKey = town ? JSON.stringify((state.fills || []).filter(function(f){ return f.town === town && f.mode === 'some'; })) : '';
+    if (town !== places.town || hitKey !== places.hitKey){
+      places.town = town; places.hitKey = hitKey; bgyBox.innerHTML = '';
+      /* the barangays an announcement names get its colour and a dot, and are placed first so they are never left out */
+      const hit = {};
+      (hitKey ? JSON.parse(hitKey) : []).forEach(function(f){ f.in.concat(f.part).forEach(function(n){ const k = normBgy(n), r = KIND_RANK[f.kind] == null ? 9 : KIND_RANK[f.kind];
+        if (!hit[k] || r < hit[k].r) hit[k] = { kind: f.kind, r: r, soon: f.soon }; }); });
+      places.names = (town && places.byTown[town] || []).slice().sort(function(a, b){ return (hit[normBgy(b.name)] ? 1 : 0) - (hit[normBgy(a.name)] ? 1 : 0) || b.area - a.area; }).map(function(b){
+        const h = hit[normBgy(b.name)];
+        const e = document.createElement('span'); e.className = 't3-bgy' + (h ? ' hit k-' + h.kind + (h.soon ? ' soon' : '') : ''); e.textContent = b.name; bgyBox.appendChild(e);
+        return { el: e, at: b.at, w: b.name.length * (h ? 8.4 : 7.4) + (h ? 30 : 10), tr: '', vis: null };
       });
     }
     const op = near > 0.6 ? String(Math.min(1, (near - 0.6) / 0.3)) : '0';

@@ -55,13 +55,35 @@ function tourNow(state, now){
   }
   return null;
 }
-function setTourNow(tn){
+/* where in this town an announcement applies: the whole town, a few barangays by name, or how many */
+function townWhere(a, town){
+  var z = a.areas && a.areas[town];
+  if (!z) return a.towns === 'all' ? 'Whole province' : 'Whole town';
+  if (z.mode === 'except') return z.out.length <= 2 ? 'All but ' + andList(z.out) : 'All but ' + z.out.length + ' barangays';
+  var names = z.in.concat(z.part.map(function(n){ return n + ' (part)'; }));
+  return names.length <= 3 ? andList(names) : names.length + ' barangays';
+}
+/* while the camera is down at a town, the box under the map's title lists what is on there (most pressing first) */
+var TOWN_NOTE_MAX = 4;
+function townNote(state, now, town){
+  if (!town) return '';
+  var list = activeAnnouncements(state, now, town).filter(function(a){ return announcementStatus(a, now) === 'in-effect'; })
+    .sort(function(a, b){ return (KIND_RANK[a.kind] == null ? 9 : KIND_RANK[a.kind]) - (KIND_RANK[b.kind] == null ? 9 : KIND_RANK[b.kind]); });
+  if (!list.length) return '';
+  var rows = list.slice(0, TOWN_NOTE_MAX).map(function(a){
+    return '<li class="k-' + esc(a.kind || 'general') + '"><i class="tn-k">' + ic(KIND_ICON[a.kind] || 'general') + '</i><span><b>' + esc(a.title || KIND_LABEL[a.kind] || 'Announcement') + '</b><em>' + esc(townWhere(a, town)) + '</em></span></li>';
+  }).join('');
+  return '<ul class="tn-list">' + rows + (list.length > TOWN_NOTE_MAX ? '<li class="tn-more">+' + (list.length - TOWN_NOTE_MAX) + ' more</li>' : '') + '</ul>';
+}
+function setTourNow(tn, town, note){
   var box = document.getElementById('tournow'); if (!box) return;
-  var key = tn ? tn.key : ''; if (box._key === key) return; box._key = key;
-  if (!tn){ box.innerHTML = ''; return; }
-  box.innerHTML = (tn.town ? '<b>' + esc(townById(tn.town).name) + '</b><span>Town ' + (tn.i + 1) + ' of ' + tn.towns + '</span>'
-    : '<b>Whole province</b><span>Next: ' + esc(townById(tn.next).name) + '</span>') +
-    '<i class="tn-bar"><i style="animation-duration:' + tn.ms + 'ms;animation-delay:-' + tn.into + 'ms"></i></i>';
+  var key = (tn ? tn.key : town ? 'pin:' + town : '') + '|' + note; if (box._key === key) return; box._key = key;
+  if (!tn && !town){ box.innerHTML = ''; return; }
+  var head = !tn ? '<b>' + esc(townById(town).name) + '</b>'
+    : tn.town ? '<b>' + esc(townById(tn.town).name) + '</b><span>Town ' + (tn.i + 1) + ' of ' + tn.towns + '</span>'
+    : '<b>Whole province</b><span>Next: ' + esc(townById(tn.next).name) + '</span>';
+  box.innerHTML = head + note + (tn ? '<i class="tn-bar"><i style="animation-duration:' + tn.ms + 'ms;animation-delay:-' + tn.into + 'ms"></i></i>' : '');
+  box.classList.toggle('has-note', !!note);
 }
 
 /* which announcements are on screen now: 2 at a time, turning every 8 s */
@@ -127,7 +149,7 @@ function renderLive(){
     (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns || []).forEach(function(id){ if (!marked[id]) marked[id] = 'clear'; });
   });
   var tp = LIVE.geo ? tourPage(s, now) : { town: null, page: null }, target = tp.town;
-  setTourNow(LIVE.geo ? tourNow(s, now) : null);
+  setTourNow(LIVE.geo ? tourNow(s, now) : null, target, LIVE.geo ? townNote(s, now, target) : '');
   var byFresh = function(list){ return list.slice().sort(function(a, b){ return (freshness(b, now) ? 1 : 0) - (freshness(a, now) ? 1 : 0); }); };
   var pool = byFresh(target ? activeAnnouncements(s, now, target) : active);
   var shown = tp.page !== null ? pool.slice(tp.page * 2, tp.page * 2 + 2) : pageAnnouncements(pool, now, 2, ANN_PAGE_MS);
@@ -137,7 +159,7 @@ function renderLive(){
   if (fuelTurn) setAnn(fuelBoardHTML(fb)); else setAnn(shown.length ? (target ? '<div class="ann-town">' + ic('pin') + esc(townById(target).name) + '</div>' : '') + shown.map(function(a){ return announcementCard(a, now, { level: L }); }).join('') : '');
   /* how many there are: on the map's bottom line, level with the key (the column itself is full of cards) */
   var many = !fuelTurn && W.announcements && pool.length > 2;
-  setRegion('mapcount', many ? '<b>' + pool.length + '</b> announcements' + (target ? ' in ' + esc(townById(target).name) : '') + ' · taking turns' : '');
+  setRegion('mapcount', many ? '<b>' + pool.length + '</b> announcements · taking turns' : '');
   show('ann', fuelTurn || (W.announcements && shown.length > 0));
 
   if (LIVE.geo){
