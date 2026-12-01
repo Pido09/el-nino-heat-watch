@@ -175,18 +175,19 @@ function create(el, opts){
     const townRings = function(id){ const s = shapes.find(function(x){ return x.id === id; }); return s ? s.polys.reduce(function(all, p){ return all.concat(p); }, []) : []; };
     const bgy = function(id, name){ return (bgyPolys[id] || {})[normBgy(name)] || null; };
     list.forEach(function(f){
-      const color = KIND_COLOR[f.kind] || '#4A5D6B';
+      const color = KIND_COLOR[f.kind] || '#4A5D6B', dark = f.kind === 'power' && !f.soon;   // no power: the area is shown dark, like a blackout
       fl.clearRect(0, 0, TEX_W, TEX_H);
-      fl.fillStyle = f.soon ? stripes(color) : color;
+      fl.fillStyle = f.soon ? stripes(color) : dark ? '#04070B' : color;
       if (f.mode === 'some'){
         fl.beginPath(); f.in.forEach(function(n){ const r = bgy(f.town, n); if (r) path(r); }); fl.fill('evenodd');
         fl.fillStyle = stripes(color); fl.beginPath(); f.part.forEach(function(n){ const r = bgy(f.town, n); if (r) path(r); }); fl.fill('evenodd');
-        fl.strokeStyle = color; fl.lineWidth = 2; fl.beginPath(); f.in.concat(f.part).forEach(function(n){ const r = bgy(f.town, n); if (r) path(r); }); fl.stroke();
+        fl.strokeStyle = color; fl.lineWidth = 2.5; fl.setLineDash(dark ? [7, 5] : []); fl.beginPath(); f.in.concat(f.part).forEach(function(n){ const r = bgy(f.town, n); if (r) path(r); }); fl.stroke(); fl.setLineDash([]);
       } else {
         fl.beginPath(); path(townRings(f.town)); fl.fill('evenodd');
+        if (dark){ fl.strokeStyle = color; fl.lineWidth = 3; fl.setLineDash([8, 6]); fl.stroke(); fl.setLineDash([]); }
         if (f.mode === 'except' && f.out.length){ fl.globalCompositeOperation = 'destination-out'; fl.beginPath(); f.out.forEach(function(n){ const r = bgy(f.town, n); if (r) path(r); }); fl.fill('evenodd'); fl.globalCompositeOperation = 'source-over'; }
       }
-      tg.globalAlpha = f.wide ? 0.2 : f.soon ? 0.55 : f.mode === 'some' ? 0.62 : 0.46; tg.drawImage(fillLayer, 0, 0); tg.globalAlpha = 1;
+      tg.globalAlpha = f.wide ? 0.12 : f.soon ? 0.45 : dark ? 0.62 : f.mode === 'some' ? 0.5 : 0.34; tg.drawImage(fillLayer, 0, 0); tg.globalAlpha = 1;
     });
   }
   function paintGround(){

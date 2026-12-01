@@ -1,6 +1,6 @@
 {
-  "ver": "v32",
+  "ver": "v33",
   "notes": [
-    "Power and water advisories by barangay: several towns, each the whole town, only some barangays (or part of one) or all except some; paste a CANORECO or water district advisory or schedule and the form fills itself (type, time window, towns, barangays, reason); towns and barangays coloured on the map by announcement type (schedules striped, in the map key as scheduled); house lights go dark at night where the power is out; PAGASA rainfall warnings (yellow, orange, red) with a card on the stream"
+    "Colours that match their meaning (power yellow with dark blackout areas, water blue, cooling ice blue, class indigo, work slate, health rose, programs green); calmer cards and pills"
   ]
 }

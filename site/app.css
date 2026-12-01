@@ -981,3 +981,25 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 
 /* a scheduled type in the map key: striped like its areas on the map */
 .lg-ann.soon{background-image:repeating-linear-gradient(135deg,rgba(0,0,0,.45) 0 3px,transparent 3px 6px)}
+
+/* ---------- calmer colour: each type tints, it doesn't shout ----------
+   Card headers are dark, lightly tinted with the type's colour, with a stripe and an icon in that colour.
+   Markers, map key dots and chips keep the full colour (small, so they can be strong). The "In effect" pill is
+   quiet white with a green dot; only the heat index and PAGASA warnings use big blocks of colour. */
+.kind-bar{--kc:#5BD077;background:color-mix(in srgb,var(--kc) 22%,#0D1C15) !important;box-shadow:inset 6px 0 0 var(--kc);color:#fff}
+.kind-bar .ic{color:var(--kc)}
+.kind-bar.k-fuel{--kc:#43B878}
+.card.ok .kind-bar{--kc:#5BD077}
+.t3-ann[class*="k-"],.lg-ann[class*="k-"],.kchip[class*="k-"]{background:var(--kc,#A3B1BC) !important;color:var(--kc-ink,#fff)}
+.t3-ann[class*="k-"]{border-color:rgba(6,18,12,.85)}
+.kic[class*="k-"] .ic{color:var(--kc) !important}
+.k-clear{--kc:#5BD077;--kc-ink:#06120C}
+.card .tag{background:rgba(255,255,255,.08);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
+.card .tag .dotw{background:#5BD077}
+.card .tag.up{background:transparent;color:var(--ink-2);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+.card .tag.up .dotw{background:var(--ink-2)}
+.card .tag.ok-tag{background:rgba(91,208,119,.16);color:#BFF0CB;box-shadow:inset 0 0 0 1px rgba(91,208,119,.4)}
+.stage .card .who{border-top-color:rgba(255,255,255,.12);color:var(--ink-2)}
+.stage .card .rows .ic{color:var(--ink-2)}
+/* power in the map key: a dark swatch with a yellow ring, like the dark areas on the map */
+.lg-ann.k-power{background:#0B0F14 !important;box-shadow:inset 0 0 0 2px var(--kc)}

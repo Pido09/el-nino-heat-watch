@@ -1,7 +1,7 @@
 /* Bantayog Watch · core.js · shared by every page (loaded first).
    Towns, heat levels, Philippine time, the "next PAGASA update" countdown, announcement status,
    and the live link to the server. Plain functions only up top, so tests/run.js can check them. */
-var APP_VER = 'v32';
+var APP_VER = 'v33';
 
 /* ---------- towns ---------- */
 /* The 12 towns, A to Z. psgc is the PSA code used in site/data/towns.geojson. */
@@ -191,12 +191,17 @@ function ic(name){ return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true
 /* ---------- shared cards (the stream and the public site draw the same ones) ---------- */
 var KIND_LABEL = { 'class': 'Class suspension', work: 'Work suspension', water: 'Water interruption', power: 'Power interruption', cooling: 'Cooling station', health: 'Health advisory', program: 'Government program', general: 'Announcement' };
 var KIND_ICON = { 'class': 'school', work: 'work', water: 'water', power: 'power', cooling: 'cooling', health: 'health', program: 'program', general: 'general' };
-/* each type has its own colour (never yellow, orange or red: those mean heat). Staff can rename and recolour
-   them, and add types of their own, in Settings; applyKinds() puts those in place on every page. */
-var KIND_COLOR = { 'class': '#1E63C6', work: '#3F46B8', water: '#0A88A8', power: '#7B3FC4', health: '#B4236A', program: '#4D7C1F', cooling: '#0F8577', general: '#4A5D6B' };
+/* each type has a colour that says what it is (staff can change them in Settings; applyKinds() puts them in place):
+   power = electric yellow (and on the map the area goes dark, like a blackout), water = water blue,
+   cooling = light ice blue (relief from the heat, lighter than water), class suspension = indigo,
+   work suspension = office slate, health = rose, government programs = PIO green.
+   Orange and red stay for the heat index and PAGASA's warnings. */
+var KIND_COLOR = { 'class': '#7C83FF', work: '#94A3B8', water: '#3B8EF0', power: '#F2C230', health: '#EC5D8F', program: '#43B878', cooling: '#5FD8EA', general: '#A3B1BC' };
 var KIND_DEFAULT = null, KIND_HIDDEN = {};
 /* the types to offer in a form: every type except those taken off the list (the one already chosen always stays) */
 function kindChoices(cur){ return Object.keys(KIND_LABEL).filter(function(k){ return !KIND_HIDDEN[k] || k === cur; }); }
+/* dark text on light colours (yellow, ice blue), white on the rest */
+function inkOn(hex){ var n = parseInt(String(hex).slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? '#121A14' : '#FFFFFF'; }
 function applyKinds(state){
   if (!KIND_DEFAULT) KIND_DEFAULT = { label: Object.assign({}, KIND_LABEL), icon: Object.assign({}, KIND_ICON), color: Object.assign({}, KIND_COLOR) };
   var K = (state && state.settings && state.settings.kinds) || {}, Hd = (state && state.settings && state.settings.hiddenKinds) || [], sig = JSON.stringify([K, Hd]);
@@ -209,7 +214,7 @@ function applyKinds(state){
   if (typeof document === 'undefined') return;
   var st = document.getElementById('kind-colors'); if (!st){ st = document.createElement('style'); st.id = 'kind-colors'; document.head.appendChild(st); }
   st.textContent = Object.keys(KIND_COLOR).map(function(k){ var c = KIND_COLOR[k];
-    return '.kind-bar.k-' + k + ',.t3-ann.k-' + k + ',.lg-ann.k-' + k + ',.kchip.k-' + k + '{background:' + c + '}.kic.k-' + k + ' .ic{color:color-mix(in srgb,' + c + ' 55%,#fff)}'; }).join('\n');
+    return '.k-' + k + '{--kc:' + c + ';--kc-ink:' + inkOn(c) + '}'; }).join('\n');
 }
 /* the name on cards, lists and the ticker: a class suspension that also covers government work says so */
 /* when a town has several announcements, its map marker shows the most pressing type */
