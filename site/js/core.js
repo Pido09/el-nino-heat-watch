@@ -1,7 +1,7 @@
 /* Bantayog Watch · core.js · shared by every page (loaded first).
    Towns, heat levels, Philippine time, the "next PAGASA update" countdown, announcement status,
    and the live link to the server. Plain functions only up top, so tests/run.js can check them. */
-var APP_VER = 'v38';
+var APP_VER = 'v39';
 
 /* ---------- towns ---------- */
 /* The 12 towns, A to Z. psgc is the PSA code used in site/data/towns.geojson. */
@@ -376,7 +376,7 @@ function nowCard(state, now){
   order.sort(function(a, b){ return (KIND_RANK[a] == null ? 9 : KIND_RANK[a]) - (KIND_RANK[b] == null ? 9 : KIND_RANK[b]); });
   var rows = order.map(function(k){
     var t = Object.keys(by[k].towns), where = by[k].all ? 'All towns' : t.length <= 2 ? t.map(function(id){ return townById(id).name; }).join(', ') : t.length + ' towns';
-    return '<li><i class="lg-ann k-' + esc(k) + '"></i><b>' + esc(NOW_SHORT[k] || KIND_LABEL[k] || 'Announcement') + '</b><em>' + esc(where) + '</em></li>';
+    return '<li><i class="lg-ann k-' + esc(k) + '">' + ic(KIND_ICON[k] || 'general') + '</i><b>' + esc(NOW_SHORT[k] || KIND_LABEL[k] || 'Announcement') + '</b><em>' + esc(where) + '</em></li>';
   });
   if (rain && RAINFALL[rain]) rows.unshift('<li class="rain"><i style="background:' + RAINFALL[rain].color + '"></i><b>' + esc(RAINFALL[rain].name) + '</b><em>Province-wide</em></li>');
   if (signal) rows.unshift('<li class="sig"><i></i><b>Signal No. ' + signal + '</b><em>Province-wide</em></li>');
@@ -436,7 +436,10 @@ function freshness(a, now){
 function announcementCard(a, now, opts){
   opts = opts || {};
   var st = announcementStatus(a, now), clear = st === 'all-clear';
-  var tag = clear ? '<span class="tag ok-tag">' + ic('check') + 'Lifted</span>' : st === 'upcoming' ? '<span class="tag up"><span class="dotw"></span>Upcoming</span>' : '<span class="tag"><span class="dotw"></span>In effect</span>';
+  /* when: in effect now says TODAY; a scheduled one says the day it starts, so the two are never mixed up */
+  var startDay = a.start && dateKey(a.start), today = dateKey(now), tomorrow = dateKey(now + 86400000);
+  var upDay = startDay === today ? 'Later today' : startDay === tomorrow ? 'Tomorrow' : a.start ? fmtDate(a.start) : '';
+  var tag = clear ? '<span class="tag ok-tag">' + ic('check') + 'Lifted</span>' : st === 'upcoming' ? '<span class="tag up">' + ic('clock') + 'Scheduled' + (upDay ? ' · <b>' + esc(upDay) + '</b>' : '') + '</span>' : '<span class="tag now"><span class="dotw"></span><b>Today</b> · In effect</span>';
   var rows = ['<span>' + ic('pin') + '<b>' + esc(areasText(a)) + '</b></span>'];
   if (a.kind === 'class' && a.levels) rows.push('<span>' + ic('school') + esc(a.levels.map(function(l){ return LEVEL_LABEL[l]; }).join(', ')) + ' · ' + esc(SCHOOL_LABEL[a.schools] || '') + '</span>');
   rows.push('<span>' + ic('clock') + esc(whenText(a)) + '</span>');

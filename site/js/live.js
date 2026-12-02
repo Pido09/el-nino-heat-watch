@@ -5,7 +5,8 @@
 /* how long a page of announcements stays up (long enough to read) */
 var ANN_PAGE_MS = 14000, TOUR_SLOT_MS = 15000, CLEAR_ON_MAP_MS = 2 * 3600000;
 /* the map key's name for a type ('clear' is the green check left after a lift) */
-function keyLabel(k){ if (k.indexOf('soon-') === 0) return (KIND_LABEL[k.slice(5)] || 'Announcement') + ' (scheduled)'; if (k.indexOf('wide-') === 0) return (KIND_LABEL[k.slice(5)] || 'Announcement') + ' · all towns'; return k === 'clear' ? 'All clear' : KIND_LABEL[k] || 'Announcement'; }
+function keyLabel(k){ if (k.indexOf('soon-') === 0) return (KIND_LABEL[k.slice(5)] || 'Announcement') + ' · scheduled';
+  if (k === 'power') return 'Power out (dark areas)'; if (k.indexOf('wide-') === 0) return (KIND_LABEL[k.slice(5)] || 'Announcement') + ' · all towns'; return k === 'clear' ? 'All clear' : KIND_LABEL[k] || 'Announcement'; }
 /* The town tour: each town with an announcement in effect (A to Z) for 15 s, then the whole province for 15 s,
    and around again. Spotlight "none" never picks a town; a pinned town is always that town. */
 /* the tour's visits: each town stays 15 s, or longer when it has more cards (14 s a page), then the province */
@@ -260,7 +261,7 @@ function setLegend(keys){
   /* staying and arriving, in rank order */
   keys.forEach(function(k){
     var c = have[k];
-    if (!c){ c = document.createElement('span'); c.dataset.k = k; c.innerHTML = '<i class="lg-ann ' + (k.indexOf('soon-') === 0 ? 'k-' + k.slice(5) + ' soon' : k.indexOf('wide-') === 0 ? 'k-' + k.slice(5) + ' wide' : 'k-' + k) + '"></i><b></b>'; if (animate) c.classList.add('lg-in'); }
+    if (!c){ c = document.createElement('span'); c.dataset.k = k; var kk = /^(soon|wide)-/.test(k) ? k.slice(5) : k; c.innerHTML = '<i class="lg-ann ' + (k.indexOf('soon-') === 0 ? 'k-' + kk + ' soon' : k.indexOf('wide-') === 0 ? 'k-' + kk + ' wide' : 'k-' + k) + '">' + ic(kk === 'clear' ? 'check' : KIND_ICON[kk] || 'general') + '</i><b></b>'; if (animate) c.classList.add('lg-in'); }
     c.querySelector('b').textContent = keyLabel(k);
     box.appendChild(c);
   });

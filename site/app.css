@@ -68,7 +68,8 @@ svg.ic{width:1em;height:1em;flex:none;stroke:currentColor;fill:none;stroke-width
 
 /* barangay names: only when the camera is down at a town; small, quiet, under the town names */
 .t3-bgys{position:absolute;inset:0;opacity:0;transition:opacity .5s var(--ease-out);z-index:0}
-.t3-bgy{position:absolute;left:0;top:0;font:600 13px var(--font);letter-spacing:.02em;color:rgba(233,242,236,.82);white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.6);visibility:hidden}
+.t3-bgy{position:absolute;left:0;top:0;font:600 13px var(--font);letter-spacing:.02em;color:rgba(233,242,236,.82);white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.6);opacity:0;transition:opacity .45s var(--ease-out);will-change:transform}
+.t3-bgy.on{opacity:1}
 .t3-label{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:3px;font:700 17px var(--font);color:var(--map-ink);white-space:nowrap;text-shadow:0 0 4px var(--map-halo),0 0 4px var(--map-halo),0 1px 2px rgba(0,0,0,.7);will-change:transform;transition:opacity .3s var(--ease)}
 .t3-label[data-town]{pointer-events:auto;cursor:pointer;outline:none;border-radius:8px;padding:2px 6px}
 .t3-label[data-town]:hover b,.t3-label[data-town]:focus-visible b{color:#fff;text-decoration:underline;text-underline-offset:3px}
@@ -1001,7 +1002,7 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 /* zoomed in on a town: the barangays an announcement names get a dark tag with a dot in the type's colour */
 .t3-bgy.hit{display:inline-flex;align-items:center;gap:7px;padding:4px 10px 4px 8px;border-radius:999px;font-size:14px;font-weight:700;color:#fff;background:rgba(6,14,10,.82);box-shadow:inset 0 0 0 1.5px var(--kc,#A3B1BC);text-shadow:none;z-index:1}
 .t3-bgy.hit::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--kc,#A3B1BC)}
-.t3-bgy.hit.soon{box-shadow:inset 0 0 0 1.5px var(--kc,#A3B1BC);border:0;opacity:.85}
+.t3-bgy.hit.soon.on{opacity:.85}
 .t3-bgy.hit.soon::before{background:transparent;box-shadow:inset 0 0 0 2px var(--kc,#A3B1BC)}
 
 /* ---------- stream polish ----------
@@ -1021,3 +1022,25 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 .ann-col .pager > i.done > i{transform:none}
 .ann-col .pager > i.now > i{background:var(--mint);animation:tnFill var(--pg-ms,15000ms) linear var(--pg-into,0ms) both}
 .ann-col .pager.leaving{animation:leave 300ms var(--ease-out) both}
+
+/* island and sea names on the map (Calaguas Islands): italic, pale blue-grey, quieter than the town names */
+.t3-place{position:absolute;left:0;top:0;font:italic 600 15px var(--font);letter-spacing:.06em;color:rgba(190,214,226,.82);white-space:nowrap;text-shadow:0 1px 4px rgba(0,0,0,.9),0 0 10px rgba(0,0,0,.55);pointer-events:none;visibility:hidden}
+/* the card's "when" pill: TODAY (in effect) is solid with a green dot; a scheduled one has a dashed edge, a clock
+   and the day it starts, so the two read differently at a glance */
+.card .tag b{font-weight:800;letter-spacing:.06em}
+.card .tag.now b{color:#9BF0B1}
+.card .tag.up{box-shadow:none;border:1.5px dashed rgba(233,242,236,.38);color:#fff}
+.card .tag.up .ic{width:13px;height:13px;color:var(--ink-2)}
+.card .tag.up b{color:#fff}
+/* ---------- one sign per type, everywhere ----------
+   The map key and "Right now" use the same round icon chip as the town markers, so a colour on the map can be
+   matched to its meaning at a glance. In the key: a striped chip is scheduled, a hollow one covers all towns,
+   and power is a dark chip with a yellow ring, like the dark (no power) areas on the map. */
+.legend{font-size:17px;color:var(--ink)}
+.legend span{gap:9px}
+.legend .lg-ann{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:none;box-shadow:0 0 0 2px rgba(6,18,12,.85)}
+.legend .lg-ann .ic,.now-list li .lg-ann .ic{width:14px;height:14px}
+.legend .lg-ann.k-power,.now-list li .lg-ann.k-power{background:#0B0F14 !important;color:var(--kc);box-shadow:inset 0 0 0 2px var(--kc),0 0 0 2px rgba(6,18,12,.85)}
+.legend .lg-ann.wide{color:var(--kc);box-shadow:inset 0 0 0 2.5px var(--kc)}
+.legend .lg-ann.soon{background-image:repeating-linear-gradient(135deg,rgba(0,0,0,.42) 0 3px,transparent 3px 6px)}
+.now-list li .lg-ann{width:26px;height:26px;display:grid;place-items:center;border-radius:50%;box-shadow:none}

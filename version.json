@@ -1,6 +1,6 @@
 {
-  "ver": "v38",
+  "ver": "v39",
   "notes": [
-    "The box under the map's title is gone (the page indicator on the right does its job, and it now names the town the map is at)"
+    "Panning keeps going at a town (gentler there) and barangay names fade instead of blinking; smoother, distance-based glides between towns; the map key and Right now use the same icon chips as the map; power key says 'Power out (dark areas)'; cards say TODAY or SCHEDULED with the day; Calaguas Islands named on the map"
   ]
 }

@@ -14,6 +14,8 @@ const TEX_W = 2048, TEX_H = Math.round(2048 * BOX.h / BOX.w);
 function webglOK(){ try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } }
 function loadImage(src){ return new Promise(function(ok, no){ const i = new Image(); i.onload = function(){ ok(i); }; i.onerror = no; i.src = src; }); }
 const ease = function(t){ return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };   // ease in and out
+/* the camera's glides: smoother still at both ends (no jolt as it sets off or arrives), steady in the middle */
+const glide = function(t){ return t * t * t * (t * (t * 6 - 15) + 10); };
 
 /* heights: metres for each pixel of terrain.png (R*256+G)/4 */
 let HEIGHTS = null;
@@ -420,7 +422,10 @@ function create(el, opts){
       if (opts.interactive){ e.tabIndex = 0; e.setAttribute('role', 'button'); e.setAttribute('aria-label', s.name + ': open town page'); e.setAttribute('data-town', s.id); }
       labels.appendChild(e); labelEls[s.id] = e;
     });
+    /* other places viewers know by name (not towns): written in italics, like names on a sea chart */
+    PLACE_NAMES.forEach(function(p){ const e = document.createElement('div'); e.className = 't3-place'; e.textContent = p.name; labels.appendChild(e); p.el = e; p.at = null; });
   }
+  const PLACE_NAMES = [{ name: 'Calaguas Islands', lonlat: [123.03, 14.505] }];
   const labelAt = {}, labelWas = {}, pv = new THREE.Vector3();
   let boxW = 0, boxH = 0;
   function placeLabels(){
@@ -436,6 +441,15 @@ function create(el, opts){
       if (was.vis !== vis){ was.vis = vis; e.style.visibility = vis ? 'visible' : 'hidden'; }
       if (vis && was.tr !== tr){ was.tr = tr; e.style.transform = tr; }
       const spot = s.id === state.spotlight; if (was.spot !== spot){ was.spot = spot; e.classList.toggle('spot', spot); }
+    });
+    PLACE_NAMES.forEach(function(p){
+      if (!p.el) return;
+      if (!p.at){ const m = pt(p.lonlat); p.at = W(m[0], m[1]); p.at.y = 4; }
+      pv.copy(p.at).project(camera);
+      const vis = pv.z < 1 && pv.x > -1.05 && pv.x < 1.05 && pv.y > -1.05 && pv.y < 1.05;
+      if (p.vis !== vis){ p.vis = vis; p.el.style.visibility = vis ? 'visible' : 'hidden'; }
+      const tr = 'translate(' + ((pv.x + 1) / 2 * w).toFixed(1) + 'px,' + ((1 - pv.y) / 2 * h).toFixed(1) + 'px) translate(-50%,-50%)';
+      if (vis && p.tr !== tr){ p.tr = tr; p.el.style.transform = tr; }
     });
   }
   /* a town's marker: the first drawing just shows them; after that a new one pops in with a ripple (so a new
@@ -567,10 +581,12 @@ function create(el, opts){
       pv.copy(b.at).project(camera);
       const x = (pv.x + 1) / 2 * w, y = (1 - pv.y) / 2 * h;
       let vis = pv.z < 1 && pv.x > -1 && pv.x < 1 && pv.y > -1 && pv.y < 1;
-      if (vis){ const r = [x - b.w / 2, y - 9, x + b.w / 2, y + 9]; vis = !taken.some(function(o){ return r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1]; }); if (vis) taken.push(r); }
-      if (b.vis !== vis){ b.vis = vis; b.el.style.visibility = vis ? 'visible' : 'hidden'; }
-      const tr = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) translate(-50%,-50%)';   // whole pixels: no shimmer
-      if (vis && b.tr !== tr){ b.tr = tr; b.el.style.transform = tr; }
+      /* a name already showing keeps its place unless another truly covers it, and a hidden one waits for some room:
+         so names do not blink on and off as the camera pans */
+      if (vis){ const pad = b.vis ? -4 : 4, r = [x - b.w / 2 - pad, y - 9 - pad, x + b.w / 2 + pad, y + 9 + pad]; vis = !taken.some(function(o){ return r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1]; }); if (vis) taken.push(r); }
+      if (b.vis !== vis){ b.vis = vis; b.el.classList.toggle('on', vis); }   // fades in and out (see .t3-bgy)
+      const tr = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-50%)';   // sub-pixel: glides with the pan instead of stepping
+      if (b.tr !== tr){ b.tr = tr; b.el.style.transform = tr; }
     });
   }
 
@@ -604,7 +620,9 @@ function create(el, opts){
     const from = { target: view.target.clone(), dist: view.dist, polar: view.polar };
     /* between two towns the camera rises in an arc, up through the clouds and down again */
     const across = from.target.distanceTo(g.target), hop = Math.max(0, Math.min(820, across * 1.1) - Math.abs(g.dist - from.dist) * 0.6);
-    fly = { from: from, to: g, hop: hop, t0: performance.now(), ms: o.ms || 2000 };
+    /* longer trips take longer (2.4 s for a near town or a zoom, up to 4 s across the province), so the speed feels even */
+    const ms = o.ms || Math.round(Math.max(2400, Math.min(4000, 2000 + across * 2.4 + Math.abs(g.dist - from.dist) * 0.5)));
+    fly = { from: from, to: g, hop: hop, t0: performance.now(), ms: ms };
     kick();
   }
 
@@ -782,7 +800,7 @@ function create(el, opts){
     let moving = false;
     if (landing){ tickLanding(t); moving = true; }
     if (fly){
-      const k = Math.min(1, (t - fly.t0) / fly.ms), e = ease(k);
+      const k = Math.min(1, (t - fly.t0) / fly.ms), e = glide(k);
       view.target.lerpVectors(fly.from.target, fly.to.target, e);
       view.dist = fly.from.dist + (fly.to.dist - fly.from.dist) * e + Math.sin(Math.PI * e) * fly.hop;
       view.polar = fly.from.polar + (fly.to.polar - fly.from.polar) * e;
@@ -790,9 +808,9 @@ function create(el, opts){
     }
     /* the stream: a slow half orbit. The camera swings from the west, past the south, round to the east and back
        (180° in all), about 2 minutes each way, slowing gently at each end. It keeps going through the glides. */
-    /* Down at a town the swing slows to a stop, so the barangay names hold still and can be read; it picks up
-       again, from where it stopped, as the camera rises back to the province. */
-    if (opts.orbit && !landing && !lessMotion() && !document.hidden){ const pace = 1 - places.near; if (pace > 0.001){ orbitT += dt * pace; view.azim = Math.sin(orbitT / ORBIT_S * Math.PI * 2) * ORBIT_HALF; moving = true; } }
+    /* Down at a town the swing slows to 40% of its pace (a gentle pan, so the barangay names stay easy to read);
+       it speeds up again as the camera rises back to the province. */
+    if (opts.orbit && !landing && !lessMotion() && !document.hidden){ const pace = 1 - places.near * 0.6; if (pace > 0.001){ orbitT += dt * pace; view.azim = Math.sin(orbitT / ORBIT_S * Math.PI * 2) * ORBIT_HALF; moving = true; } }
     applyView();
     const sky = !lessMotion() && !document.hidden && visible;
     if (sky){ tickClouds(dt); tickBirds(t, dt); moving = true; }
