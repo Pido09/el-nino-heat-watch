@@ -34,7 +34,7 @@ export function defaultState(now){
     fuel: { stations: [], weeks: {} },
     live: {
       widgets: { heat: true, next: true, clock: true, ticker: true, announcements: true, bug: true, breaking: false, fuel: true, tips: true },
-      bannerPos: 'above', pageSeconds: 15,
+      bannerPos: 'above', pageSeconds: 15, tickerSpeed: 80,
       scene: 'auto', spotlight: 'tour', signal: 0, rainfall: '', mapStyle: 'simple', ticker: [],
       tickerAuto: { heat: true, next: true, announcements: true, fuel: true },
       breaking: { text: '', kind: 'general' },
@@ -160,6 +160,7 @@ const ACTIONS = {
     }
     if ('onAir' in a) L.onAir = !!a.onAir;
     if ('bannerPos' in a){ if (a.bannerPos !== 'above' && a.bannerPos !== 'below') return no('bannerPos', 'Pick above or below the ticker.'); L.bannerPos = a.bannerPos; }
+    if ('tickerSpeed' in a){ if (!Number.isInteger(a.tickerSpeed) || a.tickerSpeed < 30 || a.tickerSpeed > 200) return no('tickerSpeed', 'Pick a ticker speed from the list.'); L.tickerSpeed = a.tickerSpeed; }
     if ('pageSeconds' in a){ if (!Number.isInteger(a.pageSeconds) || a.pageSeconds < 6 || a.pageSeconds > 120) return no('pageSeconds', 'Pick 6 to 120 seconds.'); L.pageSeconds = a.pageSeconds; }
   },
   /* a gas station: name, town and a small logo (a data: picture made small in the browser) */
@@ -286,6 +287,7 @@ export function migrate(state){
   if (!('tips' in L.widgets)) L.widgets.tips = true;
   if (L.bannerPos !== 'below') L.bannerPos = 'above';
   if (!Number.isInteger(L.pageSeconds)) L.pageSeconds = 15;
+  if (!Number.isInteger(L.tickerSpeed)) L.tickerSpeed = 80;
   /* v17: fuel prices, and the ticker that builds itself */
   if (!s.fuel) s.fuel = { stations: [], weeks: {} };
   if (!('fuel' in L.widgets)) L.widgets.fuel = true;

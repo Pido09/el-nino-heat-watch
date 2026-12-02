@@ -246,6 +246,7 @@ function viewOnAir(s){
     '<form novalidate class="pn" data-form="ticker"><div class="lb">Ticker</div><p class="hint">The ticker writes itself from what is on. Pick what it includes:</p>' +
     '<div class="switches">' + [['heat', 'Heat index'], ['next', 'Next PAGASA update'], ['announcements', 'Announcements'], ['fuel', 'Fuel prices']].map(function(o){ return toggle('ta-' + o[0], o[1], !L.tickerAuto || L.tickerAuto[o[0]] !== false, 'data-tauto="' + o[0] + '"'); }).join('') + '</div>' +
     '<div class="tick-now"><span class="hint">On the ticker now:</span>' + (tickerLines(s, serverNow()).slice(0, 8).map(function(l){ return '<span class="tl">' + esc(l) + '</span>'; }).join('') || '<span class="hint">Nothing yet.</span>') + '</div>' +
+    field('tickerSpeed', 'Speed', '<div class="seg" role="radiogroup">' + [[50, 'Slow'], [80, 'Normal'], [115, 'Fast'], [160, 'Faster']].map(function(o){ return '<label><input type="radio" name="tickerSpeed" value="' + o[0] + '" data-live="tickerSpeed"' + ((L.tickerSpeed || 80) === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>', 'Changes on the stream right away. Slow is easiest to read for longer lines.') +
     field('ticker', 'Your own lines (optional)', '<textarea id="f-ticker" name="ticker" rows="3">' + esc(L.ticker.join('\n')) + '</textarea>', 'Short lines of your own, shown after the automatic ones. One per line, up to 8. Follow the authorities’ advisories.') +
     '<div class="chips sug" role="group" aria-label="Suggestions"><span class="hint">Suggestions:</span>' + suggestions(s, serverNow()).ticker.map(function(t){ return '<button type="button" class="chip" data-act="sugTicker" data-t="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '</div>' +
     '<button class="btn primary" type="submit">Save ticker</button></form>' +
@@ -765,8 +766,8 @@ function onChange(ev){
   if (t.hasAttribute('data-tauto')){ var ta = {}; ta[t.getAttribute('data-tauto')] = t.checked; send({ type: 'live.set', tickerAuto: ta }); return; }
   if (t.hasAttribute('data-widget')){ var w = {}; w[t.getAttribute('data-widget')] = t.checked; send({ type: 'live.set', widgets: w }); return; }
   var k = t.getAttribute('data-live');
-  if (k){ var a = { type: 'live.set' }; a[k] = t.type === 'checkbox' ? t.checked : k === 'signal' || k === 'pageSeconds' ? Number(t.value) : t.value; send(a); return; }
-  if (t.closest('form')) t.closest('form').classList.add('dirty');
+  if (k){ var a = { type: 'live.set' }; a[k] = t.type === 'checkbox' ? t.checked : k === 'signal' || k === 'pageSeconds' || k === 'tickerSpeed' ? Number(t.value) : t.value; send(a); return; }
+  if (t.closest('form') && !t.hasAttribute('data-live')) t.closest('form').classList.add('dirty');   // switches that apply at once (speed, banner place) leave nothing unsaved
   if (t.name === 'kind' && t.closest('[data-form="announce"]')) t.closest('form').setAttribute('data-kind', t.value);
   if (COVERS[t.name] && t.closest('[data-form="announce"]')) syncLevels(t.closest('form'));
   if (t.closest('[data-form="announce"]')) formChanged(t.closest('form'));
@@ -793,7 +794,7 @@ function draftToEditing(f){ var a = formToAction('announce', f); var o = { id: f
 function onInput(ev){
   var t = ev.target;
   if (t.type === 'color' && t.closest('.kind-row')){ var kb = t.closest('.kind-row').querySelector('.icon-btn'); if (kb) kb.style.background = t.value; }
-  if (t.id === 'f-declaredBy'){ t.dataset.touched = '1'; t.classList.remove('auto-filled'); } if (t.closest('form')) t.closest('form').classList.add('dirty');
+  if (t.id === 'f-declaredBy'){ t.dataset.touched = '1'; t.classList.remove('auto-filled'); } if (t.closest('form') && !t.hasAttribute('data-live')) t.closest('form').classList.add('dirty');   // switches that apply at once (speed, banner place) leave nothing unsaved
   if (t.closest('[data-form="announce"]')) formChanged(t.closest('form'));
   if (t.closest('[data-form="fuelPrices"]') && t.type === 'number'){
     var was = t.parentNode.querySelector('.fp-was'); if (was){ var b0 = Number(was.getAttribute('data-was')); was.innerHTML = 'Last week ' + fmtPeso(b0) + fuelDelta(t.value === '' ? null : Number(t.value), b0); }

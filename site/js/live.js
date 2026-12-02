@@ -197,13 +197,13 @@ function renderLive(){
   show('breaking', W.breaking && !!b.text);
 
   var lines = tickerLines(s, now);   // built from what is on, plus any lines staff typed
-  var text = lines.map(esc).join('<em>●</em>');
-  if (text !== LIVE.tickerText){
-    LIVE.tickerText = text;
+  var text = lines.map(esc).join('<em>●</em>'), speed = s.live.tickerSpeed || 80;
+  if (text + speed !== LIVE.tickerText){
+    LIVE.tickerText = text + speed;
     var track = document.getElementById('track');
     track.innerHTML = '<span>' + text + '<em>●</em></span><span aria-hidden="true">' + text + '<em>●</em></span>';
     var w = track.firstChild.getBoundingClientRect().width || 2000;
-    track.style.setProperty('--dur', Math.max(20, w / 80) + 's');   // about 80 px a second
+    track.style.setProperty('--dur', Math.max(8, w / speed) + 's');   // staff pick the speed: pixels a second (80 is normal)
   }
   setRegion('tickbadge', esc(fmtTime(now)));
   show('ticker', W.ticker && lines.length > 0);

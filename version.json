@@ -1,6 +1,6 @@
 {
-  "ver": "v41",
+  "ver": "v42",
   "notes": [
-    "Control panel: Right now summary under the preview (heat, announcements, storm, fuel, banner, each a shortcut), counts on announcement sections, kind chips and scheduled-day pills on rows, live change vs last week and an entered count on fuel prices"
+    "Ticker speed: Slow, Normal, Fast or Faster under On air > Ticker, applied to the stream at once"
   ]
 }
