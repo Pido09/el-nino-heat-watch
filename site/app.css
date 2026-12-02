@@ -1051,3 +1051,41 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 /* titles get up to four lines and details three on the stream (fewer cut long ones short); there is room, since a long card gets a page of its own */
 .stage .card h3.clamp2{-webkit-line-clamp:4}
 .stage .card .rows span{-webkit-line-clamp:3}
+
+/* ---------- control panel: Right now (under the preview), announcement rows, fuel changes ---------- */
+.now-sum{margin-top:20px}
+.now-sum .lb{margin-bottom:12px}
+.ns-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ns-tile{--tc:var(--muted);font:inherit;text-align:left;color:var(--ink);display:flex;flex-direction:column;gap:4px;min-height:96px;padding:14px 16px;border-radius:var(--radius-in);border:0;background:rgba(0,0,0,.22);box-shadow:inset 0 0 0 1px var(--line),inset 4px 0 0 var(--tc);cursor:pointer;transition-property:transform,background-color;transition-duration:.15s;transition-timing-function:var(--ease)}
+.ns-tile:hover{background:rgba(255,255,255,.04)}
+.ns-tile:active{transform:scale(.96)}
+.ns-tile:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.ns-tile.ok{--tc:var(--ok)}.ns-tile.warn{--tc:#F2C230}.ns-tile.alert{--tc:#4FA8FF}.ns-tile.idle{--tc:rgba(143,166,153,.5)}
+.ns-lb{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2)}
+.ns-lb .ic{width:15px;height:15px;color:var(--tc)}
+.ns-tile b{font-size:22px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums}
+.ns-tile.warn b{color:#FFE27A}
+.ns-tile small{font-size:13px;color:var(--muted);line-height:1.35;text-wrap:pretty}
+.ns-banner{display:flex;gap:10px;align-items:flex-start;margin:10px 0 0;padding:12px 14px;border-radius:var(--radius-in);background:var(--decide-soft);box-shadow:inset 0 0 0 1px rgba(55,138,221,.35);font-size:14px}
+.ns-banner .ic{width:18px;height:18px;flex:none;color:var(--decide-ink);margin-top:1px}
+@media (max-width:520px){.ns-grid{grid-template-columns:minmax(0,1fr)}}
+
+.lb-n{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:22px;padding:0 8px;margin-left:8px;border-radius:999px;background:rgba(91,208,119,.16);color:var(--ink);font-size:13px;letter-spacing:0;vertical-align:2px;font-variant-numeric:tabular-nums}
+.al-upcoming .lb{color:var(--decide-ink)}.al-upcoming .lb-n{background:var(--decide-soft)}
+.al-ended .lb{color:var(--muted)}.al-ended .lb-n{background:rgba(255,255,255,.06)}
+.al-ended .ann-list li{opacity:.72}
+.ann-list li{grid-template-columns:40px minmax(0,1fr) auto}
+@media (max-width:720px){.ann-list li{grid-template-columns:40px minmax(0,1fr)}.ann-list li .btns{grid-column:1 / -1}}
+.ann-list .kic{width:40px;height:40px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--kc,#A3B1BC) 18%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--kc,#A3B1BC) 45%,transparent)}
+.ann-list .kic .ic{width:20px;height:20px;margin:0;vertical-align:0}
+.ann-list li > div{min-width:0}
+.ann-list li > div > span{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:4px}
+.wp{display:inline-flex;align-items:center;gap:5px;font-style:normal;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:2px 9px;border-radius:999px;white-space:nowrap}
+.wp.now{background:rgba(91,208,119,.16);color:#9BF0B1}
+.wp.now::before{content:"";width:6px;height:6px;border-radius:50%;background:#5BD077}
+.wp.up{border:1.5px dashed rgba(181,212,244,.5);color:var(--decide-ink);padding:1px 8px}
+.wp.up .ic{width:12px;height:12px;margin:0;color:currentColor}
+.wp.clear{background:rgba(91,208,119,.1);color:var(--ok)}
+
+.fd{display:block;margin-top:2px;font-weight:800;font-variant-numeric:tabular-nums}
+.fd.up{color:#FF8A7A}.fd.down{color:#7FE39A}.fd.same{color:var(--muted);font-weight:600}

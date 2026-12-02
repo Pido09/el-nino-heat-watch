@@ -210,7 +210,27 @@ var WIDGET_LABEL = [['heat', 'Heat index'], ['next', 'Next PAGASA update'], ['cl
 /* the part of On air that stays put: the LIVE switch and the stream preview */
 function previewSection(s){
   return '<section class="pn" id="pv-keep"><div class="lb">On air</div>' + toggle('onAir', 'Show the LIVE sign on the stream', s.live.onAir, 'data-live="onAir"') +
-    '<div class="preview">' + (smallDevice() ? '<button type="button" class="pv-load" data-act="loadPreview">' + ic('radio') + '<b>Show the stream preview</b><small>Off on phones to save data and battery</small></button>' : previewFrame()) + '</div></section>';
+    '<div class="preview">' + (smallDevice() ? '<button type="button" class="pv-load" data-act="loadPreview">' + ic('radio') + '<b>Show the stream preview</b><small>Off on phones to save data and battery</small></button>' : previewFrame()) + '</div>' +
+    '<div id="now-sum" class="now-sum">' + nowSummary(s) + '</div></section>';
+}
+/* Right now, at a glance: what the stream is saying, what is missing, and a way to each */
+function nowSummary(s){
+  var now = serverNow(), hs = heatStatus(s, now), L = s.live;
+  var tile = function(tone, icon, label, big, sub, attrs){ return '<button type="button" class="ns-tile ' + tone + '" ' + attrs + '><span class="ns-lb">' + ic(icon) + label + '</span><b class="num">' + big + '</b><small>' + sub + '</small></button>'; };
+  var heat = hs.today ? tile('ok', 'thermo', 'Heat index', hs.today.value + '°C', esc(heatLevel(hs.today.value).name) + (hs.waiting ? ' · ' + esc(hs.waiting) + ' release not in yet' : ''), 'data-act="goHeat"')
+    : tile('warn', 'thermo', 'Heat index', 'Not entered', hs.shown ? 'Showing ' + hs.shown.value + '°C from ' + esc(fmtDate(hs.shown.releasedAt)) : 'Nothing on the stream yet', 'data-act="goHeat"');
+  var on = 0, up = [];
+  (s.announcements || []).forEach(function(a){ var st = announcementStatus(a, now); if (st === 'in-effect') on++; else if (st === 'upcoming') up.push(a); });
+  up.sort(function(a, b){ return a.start - b.start; });
+  var ann = tile(on ? 'ok' : 'idle', 'general', 'Announcements', on + ' in effect', up.length ? up.length + ' scheduled · next ' + esc(fmtDate(up[0].start)) + ', ' + esc(fmtTime(up[0].start)) : 'None scheduled', 'data-act="goTab" data-to="announcements"');
+  var sig = L.signal || 0, rain = L.rainfall || '';
+  var storm = tile(sig || rain === 'orange' || rain === 'red' ? 'alert' : 'idle', 'typhoon', 'Storm day', sig ? 'Signal No. ' + sig : 'No signal', rain ? esc(rain.charAt(0).toUpperCase() + rain.slice(1)) + ' rainfall warning' : 'No rainfall warning', 'data-act="goStorm"');
+  var F = s.fuel || { stations: [], weeks: {} }, W = F.weeks[fuelWeek(now)] || {};
+  var done = fuelDone(F, W);
+  var fuel = !F.stations.length ? tile('idle', 'fuel', 'Fuel prices', 'No stations', 'Add your gas stations first', 'data-act="goTab" data-to="fuel"')
+    : tile(done === F.stations.length ? 'ok' : 'warn', 'fuel', 'Fuel prices', done + ' of ' + F.stations.length, 'stations entered for Tuesday, ' + esc(fmtWeek(fuelWeek(now))), 'data-act="goTab" data-to="fuel"');
+  return '<div class="lb">Right now</div><div class="ns-grid">' + heat + ann + storm + fuel + '</div>' +
+    (L.breaking && L.breaking.text ? '<p class="ns-banner">' + ic('radio') + '<span><b>Banner on air:</b> ' + esc(L.breaking.text) + '</span></p>' : '');
 }
 function previewFrame(){ return '<iframe src="/live?preview=1" title="Preview of the stream" tabindex="-1"></iframe>'; }
 function smallDevice(){ return innerWidth < 760 || (window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 760); }
@@ -440,6 +460,12 @@ function askInPage(text, yes, no){
 
 /* ---------- Announcements ---------- */
 var STATUS_TITLE = { 'in-effect': 'In effect', upcoming: 'Upcoming', 'all-clear': 'All clear (shown for 12 hours)', ended: 'Ended' };
+/* when a scheduled one starts, in the words the stream's cards use */
+function whenPill(a, k, now){
+  if (k !== 'upcoming') return '';   /* the section title already says In effect, All clear or Ended */
+  var d = dateKey(a.start);
+  return '<em class="wp up">' + ic('clock') + (d === dateKey(now) ? 'Later today' : d === dateKey(now + 86400000) ? 'Tomorrow' : esc(fmtDate(a.start))) + '</em>';
+}
 function viewAnnouncements(s){
   if (ADM.editing) return annForm(typeof ADM.editing === 'object' ? ADM.editing : ADM.editing === 'new' ? null : s.announcements.find(function(a){ return a.id === ADM.editing; }));
   var now = serverNow(), groups = { 'in-effect': [], upcoming: [], 'all-clear': [], ended: [] };
@@ -456,8 +482,8 @@ function viewAnnouncements(s){
   if (!s.announcements.length) html += '<div class="pn empty-start"><h2>No announcements yet</h2><p>Government programs, class and work suspensions, water and power interruptions, cooling stations and health advisories go here. Each one shows on the stream, on the map, and on the pages of the towns it covers.</p><div class="chips tpl" role="group" aria-label="Start a new announcement"><span class="hint">Start one:</span>' + allTemplates().map(function(t){ return '<button type="button" class="chip' + (t.own ? ' own' : '') + '" data-act="newTpl" data-tpl="' + t.id + '">' + ic(KIND_ICON[t.fields.kind]) + esc(t.label) + '</button>'; }).join('') + '</div></div>';
   Object.keys(groups).forEach(function(k){
     if (!groups[k].length) return;
-    html += '<section class="pn"><div class="lb">' + STATUS_TITLE[k] + '</div><ul class="ann-list">' + groups[k].sort(function(a, b){ return b.start - a.start; }).map(function(a){
-      return '<li><div><b title="' + esc(a.title) + '"><span class="kic k-' + esc(a.kind) + '">' + ic(KIND_ICON[a.kind]) + '</span>' + esc(a.title) + '</b><span>' + esc(kindLabel(a)) + ' · ' + esc(townsText(a.towns)) + ' · ' + esc(whenText(a)) + '</span></div><div class="btns">' +
+    html += '<section class="pn al-' + k + '"><div class="lb">' + STATUS_TITLE[k] + ' <span class="lb-n num">' + groups[k].length + '</span></div><ul class="ann-list">' + groups[k].sort(function(a, b){ return k === 'upcoming' ? a.start - b.start : b.start - a.start; }).map(function(a){
+      return '<li><span class="kic k-' + esc(a.kind) + '">' + ic(KIND_ICON[a.kind]) + '</span><div><b title="' + esc(a.title) + '">' + esc(a.title) + '</b><span>' + whenPill(a, k, now) + esc(kindLabel(a)) + ' · ' + esc(townsText(a.towns)) + ' · ' + esc(whenText(a)) + '</span></div><div class="btns">' +
         (k !== 'ended' ? '<button class="btn" type="button" data-act="editAnn" data-id="' + esc(a.id) + '">Edit</button>' : '') +
         (k === 'ended' ? '<button class="btn" type="button" data-act="dupAnn" data-id="' + esc(a.id) + '">Use again</button>' : '') +
         (!a.lifted && k !== 'ended' ? '<button class="btn" type="button" data-act="liftAnn" data-id="' + esc(a.id) + '">Lift</button>' : '') +
@@ -584,6 +610,13 @@ function templatesSection(s){
 }
 
 /* ---------- Fuel prices: this week's prices (by the Tuesday they took effect) and the stations ---------- */
+/* the change against last week, as it will read on the stream */
+function fuelDelta(v, before){
+  if (v == null || v === '' || isNaN(v) || before == null) return '';
+  var d = Math.round((Number(v) - before) * 100) / 100;
+  return d === 0 ? ' <b class="fd same">no change</b>' : ' <b class="fd ' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '▲ +' : '▼ −') + '₱' + Math.abs(d).toFixed(2) + '</b>';
+}
+function fuelDone(F, W){ return F.stations.filter(function(st){ var r = W[st.id]; return r && (r.diesel != null || r.gas91 != null); }).length; }
 function viewFuel(s){
   var F = s.fuel || { stations: [], weeks: {} }, now = serverNow(), cur = fuelWeek(now), weeks = [];
   for (var i = 0; i < 6; i++) weeks.push(fuelWeek(now - i * 7 * 86400000));
@@ -592,13 +625,13 @@ function viewFuel(s){
   var logo = function(st, size){ return st.logo ? '<img class="st-logo" src="' + esc(st.logo) + '" alt="" width="' + size + '" height="' + size + '">' : '<span class="st-logo none">' + ic('fuel') + '</span>'; };
   var html = '';
   if (!F.stations.length) html += '<div class="pn empty-start"><h2>Add your gas stations first</h2><p>Add each station with its town and logo below. Then enter their prices every Tuesday: the stream shows the board with the change since the week before.</p></div>';
-  else html += '<form novalidate class="pn" data-form="fuelPrices"><div class="lb">Prices</div>' +
+  else html += '<form novalidate class="pn" data-form="fuelPrices"><div class="lb">Prices <span class="lb-n num" id="fp-count">' + fuelDone(F, W) + ' of ' + F.stations.length + ' entered</span></div>' +
     field('week', 'Week', '<select id="f-week" name="week" data-fuel-week>' + options(weeks.map(function(w){ return [w, 'Tuesday, ' + fmtWeek(w) + (w === cur ? ' (this week)' : '')]; }), wk) + '</select>', 'Prices change every Tuesday. The stream compares with the Tuesday before.') +
     '<div class="fp-wrap"><table class="fp"><thead><tr><th>Station</th><th>Diesel (₱ per litre)</th><th>Gasoline, RON 91 (₱ per litre)</th></tr></thead><tbody>' + F.stations.map(function(st){
       var cell = function(f){
         var v = W[st.id] && W[st.id][f], before = P[st.id] && P[st.id][f];
         return '<td data-field="p-' + esc(st.id) + '-' + f + '"><input id="f-p-' + esc(st.id) + '-' + f + '" name="p-' + esc(st.id) + '-' + f + '" type="number" inputmode="decimal" step="0.01" min="20" max="250" placeholder="—" value="' + (v == null ? '' : v.toFixed(2)) + '" aria-label="' + esc(st.name) + ', ' + FUEL_LABEL[f] + '">' +
-          (before != null ? '<small class="hint">Last week ' + fmtPeso(before) + '</small>' : '') + '</td>';
+          (before != null ? '<small class="hint fp-was" data-was="' + before + '">Last week ' + fmtPeso(before) + fuelDelta(v, before) + '</small>' : '') + '</td>';
       };
       return '<tr><td><span class="fp-st">' + logo(st, 32) + '<span><b>' + esc(st.name) + '</b>' + (st.town ? '<small>' + esc(townById(st.town).name) + '</small>' : '') + '</span></span></td>' + cell('diesel') + cell('gas91') + '</tr>';
     }).join('') + '</tbody></table></div>' +
@@ -682,6 +715,7 @@ function render(force){
   var view = $('#view'), t = tab();
   document.querySelectorAll('.tabs a').forEach(function(a){ a.setAttribute('aria-current', a.getAttribute('href') === '#' + t ? 'page' : 'false'); });
   if (!force && view.querySelector('form.dirty')){ var hn = document.getElementById('heat-now'); if (hn) hn.outerHTML = heatNow(ADM.state); return; }
+  var sum = document.getElementById('now-sum'); if (sum) sum.innerHTML = nowSummary(ADM.state);
   if (!force && t === 'onair' && ADM.rendered === 'onair'){ syncOnAir(); return; }
   /* if a section ever fails to draw, say so on the page instead of leaving it blank */
   if (!view.querySelector('#pg')) view.innerHTML = previewSection(ADM.state) + '<div id="pg"></div>';
@@ -761,6 +795,12 @@ function onInput(ev){
   if (t.type === 'color' && t.closest('.kind-row')){ var kb = t.closest('.kind-row').querySelector('.icon-btn'); if (kb) kb.style.background = t.value; }
   if (t.id === 'f-declaredBy'){ t.dataset.touched = '1'; t.classList.remove('auto-filled'); } if (t.closest('form')) t.closest('form').classList.add('dirty');
   if (t.closest('[data-form="announce"]')) formChanged(t.closest('form'));
+  if (t.closest('[data-form="fuelPrices"]') && t.type === 'number'){
+    var was = t.parentNode.querySelector('.fp-was'); if (was){ var b0 = Number(was.getAttribute('data-was')); was.innerHTML = 'Last week ' + fmtPeso(b0) + fuelDelta(t.value === '' ? null : Number(t.value), b0); }
+    var rows = t.closest('form').querySelectorAll('tbody tr'), got = 0;
+    rows.forEach(function(r){ if ([].some.call(r.querySelectorAll('input'), function(i){ return i.value !== ''; })) got++; });
+    var c = document.getElementById('fp-count'); if (c) c.textContent = got + ' of ' + rows.length + ' entered';
+  }
   if (t.id === 'f-value'){ var n = Number(t.value), L = heatLevel(n); $('#lvl-out').textContent = t.value === '' ? '' : !(n >= 15 && n <= 70) || n % 1 ? 'Check the number: PAGASA heat index is a whole number from 15 to 70' : (L.level ? L.level + ' · ' : '') + L.name; }
 }
 function onSubmit(ev){
@@ -861,6 +901,8 @@ function onClick(ev){
   if (act === 'unpick') goSign(function(){ SIGN.pick = null; }, true);
   if (act === 'signOut') fetch('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(function(){ location.hash = ''; location.reload(); });
   if (act === 'resetPin'){ var np = prompt('New 6-digit PIN for this person:'); if (np !== null) send({ type: 'people.reset', id: id, pin: np.trim() }).then(function(r){ if (r.ok){ ADM.people = r.people; toast('PIN reset. Their other sessions were signed out.'); render(true); } }); }
+  if (act === 'goTab'){ location.hash = '#' + b.getAttribute('data-to'); return; }
+  if (act === 'goHeat' || act === 'goStorm'){ var tg = document.querySelector(act === 'goHeat' ? 'form[data-form="heat"]' : '.pn.storm'); if (tg){ tg.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); if (act === 'goHeat'){ var fv = document.getElementById('f-value'); if (fv) setTimeout(function(){ fv.focus({ preventScroll: true }); }, 350); } } return; }
   if (act === 'loadPreview'){ b.parentNode.innerHTML = previewFrame(); fitPreview(); return; }
   if (act === 'photoClear'){ setPhoto(id, null); return; }
   if (act === 'removePerson') askInPage('Remove this person? They will be signed out everywhere.', 'Remove', 'Keep them').then(function(ok){ if (ok) send({ type: 'people.remove', id: id }).then(function(r){ if (r.ok){ ADM.people = r.people; render(true); } }); });

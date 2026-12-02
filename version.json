@@ -1,6 +1,6 @@
 {
-  "ver": "v40",
+  "ver": "v41",
   "notes": [
-    "Cards are measured so each page of the right column fits (a long one gets its own page instead of being cut off); titles up to 4 lines, details up to 3; an old heat reading says 'Latest heat index' (not 'today') and the ticker gives its date; ticker says 'Waiting for PAGASA' like the heat card; map key says 'Power interruption'; the count on the map's bottom line is gone (it ran into the key)"
+    "Control panel: Right now summary under the preview (heat, announcements, storm, fuel, banner, each a shortcut), counts on announcement sections, kind chips and scheduled-day pills on rows, live change vs last week and an entered count on fuel prices"
   ]
 }
