@@ -1,7 +1,7 @@
 /* Bantayog Watch · core.js · shared by every page (loaded first).
    Towns, heat levels, Philippine time, the "next PAGASA update" countdown, announcement status,
    and the live link to the server. Plain functions only up top, so tests/run.js can check them. */
-var APP_VER = 'v39';
+var APP_VER = 'v40';
 
 /* ---------- towns ---------- */
 /* The 12 towns, A to Z. psgc is the PSA code used in site/data/towns.geojson. */
@@ -350,7 +350,8 @@ function heatCard(state, now, opts){
     '<div class="scale-l" aria-hidden="true"><span>Caution</span><span>Ext. caution</span><span>Danger</span><span>Ext. danger</span></div>';
   var big = r ? '<div class="big num' + (hs.waiting || !hs.today ? ' stale' : '') + '">' + r.value + '<small>°C</small></div>' : '<div class="big num none">--<small>°C</small></div>';
   var src = r ? esc(r.source || (state.settings || {}).station || '') + '<br>As of ' + (dateKey(r.releasedAt) === dateKey(now) ? '' : fmtDate(r.releasedAt) + ', ') + fmtTime(r.releasedAt) : 'PAGASA hasn’t been entered for today yet.';
-  return '<div class="lb">Heat index today</div>' + big +
+  /* the reading says TODAY only when it is today's; an older one is the latest, with its date underneath */
+  return '<div class="lb">' + (r && !hs.today ? 'Latest heat index' : 'Heat index today') + '</div>' + big +
     '<div class="lvl" style="--heat:' + L.fill + ';--heat-ink:' + L.ink + '">' + (L.level ? '<span class="n">' + L.level + '</span>' : '') + esc(L.name) + '</div>' +
     (opts.compact ? '' : scale) +
     (hs.waiting ? '<p class="wait">Waiting for PAGASA’s ' + hs.waiting + ' release</p>' : '') +
@@ -660,8 +661,10 @@ function fuelBoardHTML(fb){
 function tickerLines(state, now){
   var L = state.live || {}, A = L.tickerAuto || { heat: true, next: true, announcements: true, fuel: true }, out = [];
   var hs = heatStatus(state, now);
-  if (A.heat && hs.shown) out.push('HEAT INDEX · ' + hs.shown.value + '°C' + (hs.level.level ? ' · ' + hs.level.name : ''));
-  if (A.next && hs.next) out.push('NEXT PAGASA UPDATE · ' + fmtTime(hs.next));
+  if (A.heat && hs.shown) out.push('HEAT INDEX · ' + hs.shown.value + '°C' + (hs.level.level ? ' · ' + hs.level.name : '') + (hs.today ? '' : ' · as of ' + fmtDate(hs.shown.releasedAt)));
+  /* the same words as the heat card: while a release is due it says so, instead of naming the one after it */
+  if (A.next && hs.waiting) out.push('WAITING FOR PAGASA · ' + hs.waiting + ' RELEASE');
+  else if (A.next && hs.next) out.push('NEXT PAGASA UPDATE · ' + fmtTime(hs.next));
   if (A.announcements) activeAnnouncements(state, now).forEach(function(a){
     var st = announcementStatus(a, now); if (st !== 'in-effect' && st !== 'upcoming') return;
     var bits = [kindLabel(a).toUpperCase(), townsText(a.towns)];

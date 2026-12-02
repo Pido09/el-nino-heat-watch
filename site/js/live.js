@@ -6,7 +6,7 @@
 var ANN_PAGE_MS = 14000, TOUR_SLOT_MS = 15000, CLEAR_ON_MAP_MS = 2 * 3600000;
 /* the map key's name for a type ('clear' is the green check left after a lift) */
 function keyLabel(k){ if (k.indexOf('soon-') === 0) return (KIND_LABEL[k.slice(5)] || 'Announcement') + ' · scheduled';
-  if (k === 'power') return 'Power out (dark areas)'; if (k.indexOf('wide-') === 0) return (KIND_LABEL[k.slice(5)] || 'Announcement') + ' · all towns'; return k === 'clear' ? 'All clear' : KIND_LABEL[k] || 'Announcement'; }
+  if (k === 'power') return 'Power interruption (dark areas)'; if (k.indexOf('wide-') === 0) return (KIND_LABEL[k.slice(5)] || 'Announcement') + ' · all towns'; return k === 'clear' ? 'All clear' : KIND_LABEL[k] || 'Announcement'; }
 /* The town tour: each town with an announcement in effect (A to Z) for 15 s, then the whole province for 15 s,
    and around again. Spotlight "none" never picks a town; a pinned town is always that town. */
 /* the tour's visits: each town stays 15 s, or longer when it has more cards (14 s a page), then the province */
@@ -14,7 +14,7 @@ function tourPlan(state, now){
   var seen = {};
   (state.announcements || []).forEach(function(a){ if (announcementStatus(a, now) === 'in-effect') (a.towns === 'all' ? [] : a.towns).forEach(function(id){ seen[id] = 1; }); });
   var slots = TOWNS.map(function(t){ return t.id; }).filter(function(id){ return seen[id]; }).map(function(id){
-    var pages = Math.ceil(activeAnnouncements(state, now, id).length / 2);
+    var pages = annPages(sortFresh(activeAnnouncements(state, now, id), now), now, heatStatus(state, now).level).length || 1;
     return { town: id, ms: Math.max(TOUR_SLOT_MS, pages * ANN_PAGE_MS) };
   });
   if (slots.length) slots.push({ town: null, ms: TOUR_SLOT_MS });
@@ -56,13 +56,39 @@ function tourNow(state, now){
   }
   return null;
 }
-/* which announcements are on screen now: 2 at a time, turning every 8 s */
-function pageAnnouncements(list, now, perPage, everyMs){
-  perPage = perPage || 2; everyMs = everyMs || 8000;
-  if (list.length <= perPage) return list.slice();
-  var pages = Math.ceil(list.length / perPage), p = Math.floor(now / everyMs) % pages;
-  return list.slice(p * perPage, p * perPage + perPage);
+/* the newest (or just updated) first */
+function sortFresh(list, now){ return list.slice().sort(function(a, b){ return (freshness(b, now) ? 1 : 0) - (freshness(a, now) ? 1 : 0); }); }
+/* The right column's pages: up to two cards a page, but only as many as fit the column's height. Each card is
+   measured once (drawn out of sight at the column's width), so a long announcement gets a page of its own instead
+   of being cut off at the bottom of the screen. */
+var MEASURE = { cache: {}, n: 0, box: null };
+function cardHeight(html){
+  if (MEASURE.cache[html] != null) return MEASURE.cache[html];
+  var main = document.querySelector('.st-main'); if (!main) return 0;
+  var box = MEASURE.box;
+  if (!box || !box.isConnected){ box = MEASURE.box = document.createElement('section'); box.className = 'col ann-col ann-measure'; box.setAttribute('aria-hidden', 'true'); main.appendChild(box); }
+  box.innerHTML = html; var h = box.firstElementChild ? box.firstElementChild.offsetHeight : 0; box.innerHTML = '';
+  if (++MEASURE.n > 300){ MEASURE.cache = {}; MEASURE.n = 0; }
+  return (MEASURE.cache[html] = h);
 }
+var PAGE_GAP = 24, PAGER_ROOM = 28;   // the gap between cards, and the room the pager takes under them
+function annPages(list, now, level){
+  if (!list.length) return [];
+  var col = document.getElementById('ann'), main = document.querySelector('.st-main');
+  var avail = (col && col.clientHeight > 200 ? col.clientHeight : main ? main.clientHeight - 64 : 0) - PAGER_ROOM;   // the column's own height (the main area less its top and bottom margins)
+  if (!avail || avail < 200){ var out = []; for (var i = 0; i < list.length; i += 2) out.push(list.slice(i, i + 2)); return out; }   // not laid out yet: two a page
+  var pages = [], cur = [], used = 0;
+  list.forEach(function(a){
+    var h = cardHeight(announcementCard(a, now, { level: level }));
+    if (cur.length && (cur.length >= 2 || used + PAGE_GAP + h > avail)){ pages.push(cur); cur = []; used = 0; }
+    used = cur.length ? used + PAGE_GAP + h : h; cur.push(a);
+  });
+  if (cur.length) pages.push(cur);
+  return pages;
+}
+/* fonts arriving or the window changing size change the heights: measure again */
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(function(){ MEASURE.cache = {}; MEASURE.n = 0; });
+addEventListener('resize', function(){ MEASURE.cache = {}; MEASURE.n = 0; });
 
 var LIVE = { state: null, geo: null, last: {}, tickerText: '' };
 
@@ -123,23 +149,21 @@ function renderLive(){
     (a.towns === 'all' ? TOWNS.map(function(t){ return t.id; }) : a.towns || []).forEach(function(id){ if (!marked[id]) marked[id] = 'clear'; });
   });
   var tp = LIVE.geo ? tourPage(s, now) : { town: null, page: null }, target = tp.town;
-  var byFresh = function(list){ return list.slice().sort(function(a, b){ return (freshness(b, now) ? 1 : 0) - (freshness(a, now) ? 1 : 0); }); };
-  var pool = byFresh(target ? activeAnnouncements(s, now, target) : active);
-  var shown = tp.page !== null ? pool.slice(tp.page * 2, tp.page * 2 + 2) : pageAnnouncements(pool, now, 2, ANN_PAGE_MS);
-  if (!shown.length) shown = pool.slice(0, 2);   /* keeps turning with Reduce motion too: it changes content, it is not decoration */
+  var pool = sortFresh(target ? activeAnnouncements(s, now, target) : active, now);
+  var pg = annPages(pool, now, L);   /* keeps turning with Reduce motion too: it changes content, it is not decoration */
+  var pi = !pg.length ? 0 : tp.page !== null ? Math.min(tp.page, pg.length - 1) : Math.floor(now / ANN_PAGE_MS) % pg.length;
+  var shown = pg.length ? pg[pi] : [];
   /* fuel prices take turns in this column: one 15 s slot in four, or all the time when there are no announcements */
   var fb = W.fuel !== false ? fuelBoard(s, now) : null, fuelTurn = !!fb && !severe && (!shown.length || !W.announcements || Math.floor(now / ANN_PAGE_MS) % 4 === 3);
   /* the pager under the cards: one segment per page of cards; the current one fills up until the cards turn.
      Only while the column will change (more cards waiting, fuel prices taking a turn, or the tour moving on). */
   var tnow = LIVE.geo ? tourNow(s, now) : null;
-  var turning = pool.length > 2 || (!!fb && !severe && W.announcements && shown.length > 0) || !!tnow;
+  var turning = pg.length > 1 || (!!fb && !severe && W.announcements && shown.length > 0) || !!tnow;
   var into = tnow && tp.page !== null ? tnow.into % ANN_PAGE_MS : now % ANN_PAGE_MS;
-  var pages = fuelTurn ? 1 : Math.max(1, Math.ceil(pool.length / 2)), cur = fuelTurn ? 0 : tp.page !== null ? Math.min(tp.page, pages - 1) : Math.floor(now / ANN_PAGE_MS) % pages;
+  var pages = fuelTurn ? 1 : Math.max(1, pg.length), cur = fuelTurn ? 0 : pi;
   var pager = turning && (fuelTurn || shown.length > 0) ? '<div class="pager" aria-hidden="true">' + (target ? '<b class="pg-town">' + ic('pin') + esc(townById(target).name) + '</b>' : '') + Array.apply(null, Array(pages)).map(function(_, i){ return '<i class="' + (i < cur ? 'done' : i === cur ? 'now' : '') + '"><i></i></i>'; }).join('') + '</div>' : '';
   if (fuelTurn) setAnn(fuelBoardHTML(fb) + pager); else setAnn(shown.length ? shown.map(function(a){ return announcementCard(a, now, { level: L }); }).join('') + pager : '');
-  /* how many there are: on the map's bottom line, level with the key (the column itself is full of cards) */
-  var many = !fuelTurn && W.announcements && pool.length > 2;
-  setRegion('mapcount', many ? '<b>' + pool.length + '</b> announcements · taking turns' : '');
+  setRegion('mapcount', '');   // the pager under the cards shows how many pages there are
   show('ann', fuelTurn || (W.announcements && shown.length > 0));
   /* the time left on this page: a thin line along the top of the first card, like the one in the town box. Only
      while the column will change (more cards waiting, fuel prices taking a turn, or the tour moving on). */

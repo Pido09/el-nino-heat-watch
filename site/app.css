@@ -1044,3 +1044,10 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 .legend .lg-ann.wide{color:var(--kc);box-shadow:inset 0 0 0 2.5px var(--kc)}
 .legend .lg-ann.soon{background-image:repeating-linear-gradient(135deg,rgba(0,0,0,.42) 0 3px,transparent 3px 6px)}
 .now-list li .lg-ann{width:26px;height:26px;display:grid;place-items:center;border-radius:50%;box-shadow:none}
+
+/* the right column's cards are measured out of sight, at the column's width, to plan the pages */
+.st-main > .ann-measure{position:absolute;top:0;right:0;width:var(--rw,460px);height:auto;visibility:hidden;pointer-events:none;overflow:visible;z-index:-1}
+.ann-measure .card{animation:none !important}
+/* titles get up to four lines and details three on the stream (fewer cut long ones short); there is room, since a long card gets a page of its own */
+.stage .card h3.clamp2{-webkit-line-clamp:4}
+.stage .card .rows span{-webkit-line-clamp:3}

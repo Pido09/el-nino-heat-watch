@@ -1,6 +1,6 @@
 {
-  "ver": "v39",
+  "ver": "v40",
   "notes": [
-    "Panning keeps going at a town (gentler there) and barangay names fade instead of blinking; smoother, distance-based glides between towns; the map key and Right now use the same icon chips as the map; power key says 'Power out (dark areas)'; cards say TODAY or SCHEDULED with the day; Calaguas Islands named on the map"
+    "Cards are measured so each page of the right column fits (a long one gets its own page instead of being cut off); titles up to 4 lines, details up to 3; an old heat reading says 'Latest heat index' (not 'today') and the ticker gives its date; ticker says 'Waiting for PAGASA' like the heat card; map key says 'Power interruption'; the count on the map's bottom line is gone (it ran into the key)"
   ]
 }

@@ -311,12 +311,10 @@ const liveChecks = (async function(){
 (function(){
   const LV = loadBrowser(['core.js', 'map.js', 'live.js']);
   const five = [0, 1, 2, 3, 4].map(function(i){ return { id: 'a' + i }; });
-  const ids = function(t){ return LV.pageAnnouncements(five, t, 2, 8000).map(function(a){ return a.id; }).join(); };
-  check('rotation: first page', ids(0) === 'a0,a1', ids(0));
-  check('rotation: second page after 8 s', ids(8000) === 'a2,a3', ids(8000));
-  check('rotation: last page has the one left', ids(16000) === 'a4', ids(16000));
-  check('rotation: back to the start', ids(24000) === 'a0,a1', ids(24000));
-  check('rotation: two or fewer never rotate', LV.pageAnnouncements(five.slice(0, 2), 8000, 2, 8000).length === 2);
+  /* pages of the right column: with no screen to measure (here) two a page, in order; on air each card is measured */
+  const pg = LV.annPages(five, 0, { level: 0 }).map(function(p){ return p.map(function(a){ return a.id; }).join(); }).join('|');
+  check('pages: two a page when nothing can be measured', pg === 'a0,a1|a2,a3|a4', pg);
+  check('pages: none for no announcements', LV.annPages([], 0, {}).length === 0);
   check('scene auto at Danger is extreme heat', LV.sceneFor({ live: { scene: 'auto' } }, 3) === 'extreme-heat');
   check('scene auto at Extreme Caution is clear and hot', LV.sceneFor({ live: { scene: 'auto' } }, 2) === 'clear-hot');
   check('a locked scene wins over auto', LV.sceneFor({ live: { scene: 'clear-hot' } }, 4) === 'clear-hot');
