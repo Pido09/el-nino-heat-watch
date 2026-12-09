@@ -10,10 +10,15 @@ function keyLabel(k){ if (k.indexOf('soon-') === 0) return (KIND_LABEL[k.slice(5
 /* The town tour: each town with an announcement in effect (A to Z) for 15 s, then the whole province for 15 s,
    and around again. Spotlight "none" never picks a town; a pinned town is always that town. */
 /* the tour's visits: each town stays 15 s, or longer when it has more cards (14 s a page), then the province */
-function tourPlan(state, now){
-  var seen = {};
-  (state.announcements || []).forEach(function(a){ if (announcementStatus(a, now) === 'in-effect') (a.towns === 'all' ? [] : a.towns).forEach(function(id){ seen[id] = 1; }); });
-  var slots = TOWNS.map(function(t){ return t.id; }).filter(function(id){ return seen[id]; }).map(function(id){
+function tourPlan(state, now, sp){
+  var seen = {}, list;
+  if (sp === 'all-tour'){
+    list = TOWNS.map(function(t){ return t.id; });
+  } else {
+    (state.announcements || []).forEach(function(a){ if (announcementStatus(a, now) === 'in-effect') (a.towns === 'all' ? [] : a.towns).forEach(function(id){ seen[id] = 1; }); });
+    list = TOWNS.map(function(t){ return t.id; }).filter(function(id){ return seen[id]; });
+  }
+  var slots = list.map(function(id){
     var pages = annPages(sortFresh(activeAnnouncements(state, now, id), now), now, heatStatus(state, now).level).length || 1;
     return { town: id, ms: Math.max(TOUR_SLOT_MS, pages * ANN_PAGE_MS) };
   });
@@ -24,8 +29,8 @@ function tourPlan(state, now){
 function tourPage(state, now){
   var sp = (state.live && state.live.spotlight) || 'tour';
   if (sp === 'none') return { town: null, page: null };
-  if (sp !== 'tour') return { town: sp, page: null };
-  var plan = tourPlan(state, now); if (!plan.cycle) return { town: null, page: null };
+  if (sp !== 'tour' && sp !== 'all-tour') return { town: sp, page: null };
+  var plan = tourPlan(state, now, sp); if (!plan.cycle) return { town: null, page: null };
   var t = now % plan.cycle;
   for (var i = 0; i < plan.slots.length; i++){ if (t < plan.slots[i].ms) return { town: plan.slots[i].town, page: plan.slots[i].town ? Math.floor(t / ANN_PAGE_MS) : null }; t -= plan.slots[i].ms; }
   return { town: null, page: null };
@@ -46,8 +51,9 @@ function areaFills(state, now){
 }
 /* where the tour is, for the little line under the map's title: which stop, how many, how long it stays */
 function tourNow(state, now){
-  if (((state.live && state.live.spotlight) || 'tour') !== 'tour') return null;
-  var plan = tourPlan(state, now); if (!plan.cycle) return null;
+  var sp = (state.live && state.live.spotlight) || 'tour';
+  if (sp !== 'tour' && sp !== 'all-tour') return null;
+  var plan = tourPlan(state, now, sp); if (!plan.cycle) return null;
   var t = now % plan.cycle, at = now - t, towns = plan.slots.length - 1;
   for (var i = 0; i < plan.slots.length; i++){
     var sl = plan.slots[i];

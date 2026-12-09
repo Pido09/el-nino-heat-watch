@@ -141,7 +141,7 @@ const ACTIONS = {
   'live.set': function(s, a){
     const L = s.live;
     if ('scene' in a){ if (SCENES.indexOf(a.scene) < 0) return no('scene', 'That scene isn’t available yet.'); L.scene = a.scene; }
-    if ('spotlight' in a){ if (a.spotlight !== 'tour' && a.spotlight !== 'none' && TOWN_IDS.indexOf(a.spotlight) < 0) return no('spotlight', 'Pick Town tour, Off, or a town.'); L.spotlight = a.spotlight; }
+    if ('spotlight' in a){ if (a.spotlight !== 'tour' && a.spotlight !== 'all-tour' && a.spotlight !== 'none' && TOWN_IDS.indexOf(a.spotlight) < 0) return no('spotlight', 'Pick Town tour, Towns with announcements, Off, or a town.'); L.spotlight = a.spotlight; }
     if ('rainfall' in a){ if (RAIN_LEVELS.indexOf(a.rainfall) < 0) return no('rainfall', 'Pick no warning, yellow, orange or red.'); L.rainfall = a.rainfall; }
     if ('signal' in a){ if (!Number.isInteger(a.signal) || a.signal < 0 || a.signal > 5) return no('signal', 'The wind signal is 0 (none) to 5.'); L.signal = a.signal; }
     if ('mapStyle' in a){ if (a.mapStyle !== 'simple' && a.mapStyle !== 'satellite') return no('mapStyle', 'Pick Simple or Satellite.'); L.mapStyle = a.mapStyle; }

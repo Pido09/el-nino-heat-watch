@@ -731,8 +731,8 @@ const liveChecks = (async function(){
     check('hazards.json has 4 layers, 12 towns, 282 barangays', !!hzJson && hzJson.layers.length === 4 && Object.keys(hzJson.towns).length === 12 && hzJson.barangays.length === 282);
     const L = await loadModule('worker/logic.js');
     const st0 = L.defaultState(Date.now());
-    const okHz = L.applyAction(st0, { type: 'live.set', hazardLayer: 'flood', hazardLifelines: true }, 'test', Date.now());
-    check('live.set accepts valid hazardLayer and hazardLifelines', okHz.ok && okHz.state.live.hazardLayer === 'flood' && okHz.state.live.hazardLifelines === true);
+    const okHz = L.applyAction(st0, { type: 'live.set', hazardLayer: 'flood', hazardLifelines: true, spotlight: 'all-tour' }, 'test', Date.now());
+    check('live.set accepts valid hazardLayer, hazardLifelines, and all-tour spotlight', okHz.ok && okHz.state.live.hazardLayer === 'flood' && okHz.state.live.hazardLifelines === true && okHz.state.live.spotlight === 'all-tour');
     const badHz = L.applyAction(st0, { type: 'live.set', hazardLayer: 'volcano' }, 'test', Date.now());
     check('live.set rejects unknown hazardLayer', !badHz.ok && badHz.field === 'hazardLayer');
     const M2 = loadBrowser(['core.js', 'map.js']);
