@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="app.css?v=v42">
+<link rel="stylesheet" href="app.css?v=v43">
 </head>
 <body class="is-admin">
 <div class="aurora" aria-hidden="true"></div>
@@ -26,6 +26,7 @@
     <div class="side-brand"><img src="assets/pio-logo.webp" alt="" width="40" height="40"><div class="sb-text"><small>PIO Bantayog Watch</small><b>Control panel</b></div><button type="button" class="side-toggle" data-act="sideToggle" aria-label="Collapse the menu" aria-expanded="true"></button></div>
     <a href="#onair" data-ic="radio">On air</a>
     <a href="#announcements" data-ic="general">Announcements</a>
+    <a href="#hazards" data-ic="shield">Hazards</a>
     <a href="#fuel" data-ic="fuel">Fuel prices</a>
     <a href="#settings" data-ic="gear">Settings</a>
     <div class="side-foot"><span class="me" id="who"></span><button type="button" class="btn ghost" data-act="signOut">Sign out</button></div>
@@ -41,8 +42,9 @@
 <div id="signin" class="signin" hidden></div>
 <div id="liveview" class="liveview" role="dialog" aria-modal="true" aria-label="Live view of the stream" hidden><button type="button" class="back-btn" data-act="liveView">Back to control panel <kbd>Esc</kbd></button></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="js/core.js?v=v42"></script>
-<script src="js/map.js?v=v42"></script>
-<script src="js/admin.js?v=v42"></script>
+<script type="module" src="js/terrain3d.js?v=v43"></script>
+<script src="js/core.js?v=v43"></script>
+<script src="js/map.js?v=v43"></script>
+<script src="js/admin.js?v=v43"></script>
 </body>
 </html>

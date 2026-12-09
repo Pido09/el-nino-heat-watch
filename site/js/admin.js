@@ -242,7 +242,9 @@ function viewOnAir(s){
     '<div class="row2">' + field('scene', 'Weather scene', '<select id="f-scene" data-live="scene">' + options(Object.keys(SCENE_NAMES).map(function(k){ return [k, k === 'auto' ? 'Auto (time, weather and heat level)' : SCENE_NAMES[k]]; }), L.scene) + '</select>', 'Auto is showing: ' + esc(SCENE_NAMES[sceneFor(Object.assign({}, s, { live: Object.assign({}, L, { scene: 'auto' }) }), heatStatus(s, serverNow()).level.level, serverNow())]) + (s.weather ? ' (weather read at ' + esc(fmtTime(s.weather.at)) + ')' : ' (no weather reading yet)')) +
     field('spotlight', 'Spotlight', '<select id="f-spotlight" data-live="spotlight">' + options([['tour', 'Town tour (towns with announcements)'], ['none', 'Off (whole province)']].concat(TOWNS.map(function(t){ return [t.id, 'Pin: ' + t.name]; })), L.spotlight || 'tour') + '</select>', 'The tour visits each town with an announcement, about 15 s each.') + '</div>' +
     '<div class="row2">' + field('pageSeconds', 'Each page stays on screen', '<select id="f-pageSeconds" data-live="pageSeconds">' + options([8, 10, 12, 15, 20, 30, 45, 60].map(function(n){ return [String(n), n + ' seconds']; }), String(L.pageSeconds || 15)) + '</select>', 'How long each page of announcements (and each town on the tour) stays before the next.') + '</div>' +
-    '<div class="row2">' + field('mapStyle', 'Map', '<div class="seg" role="radiogroup">' + [['simple', 'Simple'], ['satellite', 'Satellite']].map(function(o){ return '<label><input type="radio" name="mapStyle" value="' + o[0] + '" data-live="mapStyle"' + ((L.mapStyle || 'simple') === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>') + '</div></section>' +
+    '<div class="row2">' + field('mapStyle', 'Map', '<div class="seg" role="radiogroup">' + [['simple', 'Simple'], ['satellite', 'Satellite']].map(function(o){ return '<label><input type="radio" name="mapStyle" value="' + o[0] + '" data-live="mapStyle"' + ((L.mapStyle || 'simple') === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>') +
+    field('hazardLayer', 'Hazard layer (2D & 3D)', '<div class="seg" role="radiogroup">' + [['', 'None'], ['flood', 'Flood'], ['landslide', 'Landslide'], ['liquefaction', 'Liquefaction'], ['tsunami', 'Tsunami']].map(function(o){ return '<label><input type="radio" name="hazardLayer" value="' + o[0] + '" data-live="hazardLayer"' + ((L.hazardLayer || '') === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>') + '</div>' +
+    '<div class="switches">' + toggle('hazardLifelines', 'Show lifeline roads on hazard map', !!L.hazardLifelines, 'data-live="hazardLifelines"') + '</div></section>' +
     '<form novalidate class="pn" data-form="ticker"><div class="lb">Ticker</div><p class="hint">The ticker writes itself from what is on. Pick what it includes:</p>' +
     '<div class="switches">' + [['heat', 'Heat index'], ['next', 'Next PAGASA update'], ['announcements', 'Announcements'], ['fuel', 'Fuel prices']].map(function(o){ return toggle('ta-' + o[0], o[1], !L.tickerAuto || L.tickerAuto[o[0]] !== false, 'data-tauto="' + o[0] + '"'); }).join('') + '</div>' +
     '<div class="tick-now"><span class="hint">On the ticker now:</span>' + (tickerLines(s, serverNow()).slice(0, 8).map(function(l){ return '<span class="tl">' + esc(l) + '</span>'; }).join('') || '<span class="hint">Nothing yet.</span>') + '</div>' +
@@ -283,10 +285,13 @@ function syncOnAir(){
   document.querySelectorAll('[data-live="rainfall"]').forEach(function(r){ r.checked = r.value === (L.rainfall || ''); });
   document.querySelectorAll('[data-live="signal"]').forEach(function(r){ r.checked = Number(r.value) === (L.signal || 0); });
   document.querySelectorAll('[data-live="mapStyle"]').forEach(function(r){ r.checked = r.value === (L.mapStyle || 'simple'); });
+  document.querySelectorAll('[data-live="hazardLayer"]').forEach(function(r){ r.checked = r.value === (L.hazardLayer || ''); });
+  var hl = document.querySelector('[data-live="hazardLifelines"]'); if (hl) hl.checked = !!L.hazardLifelines;
   var hn = document.getElementById('heat-now'); if (hn) hn.outerHTML = heatNow(ADM.state);
 }
 /* the mini map and the live preview of the announcement form */
 function afterDraw(){
+  if (tab() === 'hazards'){ drawHazardView(); return; }
   var form = document.querySelector('[data-form="announce"]'); if (!form) return;
   syncLevels(form); drawPickMap(form); drawPreview(form); drawAreas(form);
 }
@@ -704,9 +709,117 @@ function viewPeople(s){
 }
 function loadPeople(){ return fetch('/api/auth/profiles').then(function(r){ return r.json(); }).then(function(p){ ADM.people = p.profiles || []; }, function(){}); }
 
+/* ---------- Hazards & Exposure (2D / 3D map + municipality & barangay exposure) ---------- */
+ADM.hz = { layer: 'flood', lifelines: false, view3d: false, sat: false, town: '', q: '', data: null, loading: null, t3: null };
+function loadHazards(){
+  if (ADM.hz.data) return Promise.resolve(ADM.hz.data);
+  if (!ADM.hz.loading) ADM.hz.loading = fetch('data/hazards.json?v=' + APP_VER).then(function(r){ return r.json(); }).then(function(d){ ADM.hz.data = d; return d; }).catch(function(){ return null; });
+  return ADM.hz.loading;
+}
+function hzStat(obj, layer){
+  if (!obj) return { exposed: 0, high: 0, score: 0 };
+  if (layer && obj[layer]) return obj[layer];
+  var maxE = 0, maxH = 0, sumS = 0;
+  HAZARD_IDS.forEach(function(k){ var x = obj[k]; if (!x) return; if (x.exposed > maxE) maxE = x.exposed; if (x.high > maxH) maxH = x.high; sumS += x.score; });
+  return { exposed: maxE, high: maxH, score: Math.round(sumS * 10) / 10 };
+}
+function viewHazards(s){
+  var h = ADM.hz, m = h.layer ? HAZARD_META[h.layer] : null;
+  var layerOpts = [['', 'None']].concat(HAZARD_IDS.map(function(id){ return [id, HAZARD_META[id].short]; }));
+  var leg = m ? m.classes.map(function(c){ return '<span class="hz-k"><i style="background:' + c.color + '"></i>' + esc(c.label) + '</span>'; }).join('') : '<span class="hint">Select a hazard layer to view susceptibility zones on the map.</span>';
+  if (h.lifelines) leg += '<span class="hz-k"><i class="hz-line"></i>National road</span>';
+  return '<section class="pn hz-map-pn">' +
+    '<div class="hz-bar">' +
+      '<div class="hz-ctrl"><span class="flabel">Hazard layer</span><div class="seg" role="radiogroup">' +
+        layerOpts.map(function(o){ return '<button type="button" class="chip' + (h.layer === o[0] ? ' on' : '') + '" data-act="hzLayer" data-v="' + o[0] + '" aria-pressed="' + (h.layer === o[0]) + '">' + esc(o[1]) + '</button>'; }).join('') +
+      '</div></div>' +
+      '<div class="hz-ctrl"><span class="flabel">View</span><div class="seg small" role="radiogroup">' +
+        '<button type="button" data-act="hzView" data-v="2d" aria-checked="' + (!h.view3d) + '">2D</button>' +
+        '<button type="button" data-act="hzView" data-v="3d" aria-checked="' + (!!h.view3d) + '">3D</button>' +
+      '</div></div>' +
+      '<div class="hz-ctrl"><span class="flabel">Base map</span><div class="seg small" role="radiogroup">' +
+        '<button type="button" data-act="hzSat" data-v="0" aria-checked="' + (!h.sat) + '">Simple</button>' +
+        '<button type="button" data-act="hzSat" data-v="1" aria-checked="' + (!!h.sat) + '">Satellite</button>' +
+      '</div></div>' +
+      '<label class="switch"><input type="checkbox" data-act="hzLife"' + (h.lifelines ? ' checked' : '') + '><span class="knob" aria-hidden="true"></span><span>Lifeline roads</span></label>' +
+    '</div>' +
+    '<div class="hz-stage" id="hz-map"><p class="hint">Loading map…</p></div>' +
+    '<div class="hz-leg-bar"><div class="hz-lk">' + leg + '</div><span class="hint">Source: CN-PPDO / PDRRMO (2025, 1:50,000) · NAMRIA · GeoRiskPH</span></div>' +
+  '</section>' +
+  '<section class="pn hz-table-pn" id="hz-tables"><div class="lb">Disaster-prone municipalities & barangays</div><p class="hint">Loading exposure data…</p></section>';
+}
+function drawHazardView(){
+  var box = document.getElementById('hz-map'); if (!box) return;
+  var h = ADM.hz;
+  loadGeo().then(function(g){
+    if (!document.getElementById('hz-map')) return;
+    if (h.view3d && use3D()){
+      if (!h.t3 || !box.contains(h.t3.el)){
+        if (h.t3){ h.t3.destroy(); h.t3 = null; }
+        box.innerHTML = '';
+        h.t3 = Terrain3D.create(box, { towns: g.towns, orbit: true, seeThrough: false, intro: false, satellite: h.sat, hazard: h.layer, lifelines: h.lifelines });
+      }
+      h.t3.set({ satellite: h.sat, hazard: h.layer, lifelines: h.lifelines, spotlight: h.town || null, heat: '#5BD077', scene: 'clear-hot', night: false, signal: 0 });
+      h.t3.fly(h.town || null);
+    } else {
+      if (h.t3){ h.t3.destroy(); h.t3 = null; }
+      var sel = {}; if (h.town) sel[h.town] = true;
+      box.innerHTML = mapSVG(g.towns, g.neighbors, { hazard: h.layer, lifelines: h.lifelines, satellite: h.sat, spotlight: h.town || null, selected: sel, labels: 'full', interactive: true });
+    }
+  }, function(){ box.innerHTML = '<p class="hint">Map data unavailable.</p>'; });
+  loadHazards().then(renderHazardTables);
+}
+function renderHazardTables(d){
+  var wrap = document.getElementById('hz-tables'); if (!wrap) return;
+  if (!d){ wrap.innerHTML = '<div class="lb">Disaster-prone municipalities & barangays</div><p class="hint">Exposure data unavailable.</p>'; return; }
+  var h = ADM.hz, layer = h.layer, metricLabel = layer ? HAZARD_META[layer].short + ' exposed' : 'Peak hazard exposed';
+  var towns = TOWNS.map(function(t){
+    var st = hzStat(d.towns[t.id], layer);
+    return { id: t.id, name: t.name, exposed: st.exposed, high: st.high, score: st.score };
+  }).sort(function(a, b){ return b.high - a.high || b.exposed - a.exposed; });
+  var townCards = towns.map(function(t){
+    var on = h.town === t.id;
+    return '<button type="button" class="hz-town' + (on ? ' on' : '') + '" data-act="hzTown" data-id="' + t.id + '">' +
+      '<div class="hz-th"><b>' + esc(t.name) + '</b><span class="num">' + t.exposed.toFixed(1) + '%</span></div>' +
+      '<div class="hz-bar-bg"><i style="width:' + Math.min(100, t.exposed) + '%"></i>' + (t.high > 0 ? '<b style="width:' + Math.min(100, t.high) + '%"></b>' : '') + '</div>' +
+      '<small class="num">' + (t.high > 0 ? t.high.toFixed(1) + '% high/very high' : 'Low/moderate only') + '</small>' +
+    '</button>';
+  }).join('');
+  var q = (h.q || '').trim().toLowerCase();
+  var bgys = d.barangays.filter(function(b){
+    if (h.town && b.town !== h.town) return false;
+    if (q && b.name.toLowerCase().indexOf(q) < 0 && townById(b.town).name.toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  }).map(function(b){
+    var st = hzStat(b.hazards, layer);
+    var topH = '', topV = 0;
+    HAZARD_IDS.forEach(function(k){ var v = b.hazards[k] ? b.hazards[k].exposed : 0; if (v > topV){ topV = v; topH = k; } });
+    return { town: b.town, name: b.name, exposed: st.exposed, high: st.high, score: st.score, top: topH, topV: topV, hazards: b.hazards };
+  }).sort(function(a, b){ return layer ? (b.high - a.high || b.exposed - a.exposed) : (b.score - a.score); });
+  var rows = bgys.slice(0, 60).map(function(b){
+    var tn = townById(b.town).name;
+    var badges = HAZARD_IDS.map(function(k){
+      var v = b.hazards[k] ? b.hazards[k].exposed : 0;
+      return v >= 10 ? '<span class="hz-pill hz-' + k + '">' + esc(HAZARD_META[k].short) + ' ' + Math.round(v) + '%</span>' : '';
+    }).filter(Boolean).join('') || '<span class="hint">Minimal</span>';
+    return '<tr><td><b>' + esc(b.name) + '</b></td><td>' + esc(tn) + '</td><td class="num">' + b.exposed.toFixed(1) + '%</td><td class="num">' + b.high.toFixed(1) + '%</td><td class="hz-pills">' + badges + '</td></tr>';
+  }).join('');
+  wrap.innerHTML = '<div class="lb">Municipalities prone to ' + esc(layer ? HAZARD_META[layer].name.toLowerCase() : 'disasters') + '</div>' +
+    '<p class="hint">Click a municipality to inspect its barangays and focus the map. Bar shows total % exposed (bright = high / very high).</p>' +
+    '<div class="hz-towns">' + townCards + '</div>' +
+    '<div class="hz-bgy-head"><div class="lb">Barangays (' + bgys.length + (bgys.length > 60 ? ', top 60 shown' : '') + ')</div>' +
+      '<div class="hz-filters">' +
+        (h.town ? '<button type="button" class="btn ghost" data-act="hzTown" data-id="">All towns</button>' : '') +
+        '<input type="search" id="hz-q" placeholder="Filter barangay or town…" value="' + esc(h.q) + '">' +
+      '</div></div>' +
+    '<div class="hz-tbl-wrap"><table class="hz-tbl"><thead><tr><th>Barangay</th><th>Municipality</th><th>' + esc(metricLabel) + '</th><th>High / Very High</th><th>Notable hazards (≥10%)</th></tr></thead><tbody>' +
+      (rows || '<tr><td colspan="5" class="hint">No matching barangays.</td></tr>') +
+    '</tbody></table></div>';
+}
+
 /* ---------- drawing ---------- */
-var TABS = { onair: viewOnAir, heat: viewHeat, announcements: viewAnnouncements, fuel: viewFuel, people: viewPeople, settings: viewSettings };
-var TAB_TITLE = { onair: 'On air', heat: 'Heat index', announcements: 'Announcements', fuel: 'Fuel prices', people: 'People', settings: 'Settings' };   // People is part of Settings now
+var TABS = { onair: viewOnAir, heat: viewHeat, announcements: viewAnnouncements, hazards: viewHazards, fuel: viewFuel, people: viewPeople, settings: viewSettings };
+var TAB_TITLE = { onair: 'On air', heat: 'Heat index', announcements: 'Announcements', hazards: 'Hazards', fuel: 'Fuel prices', people: 'People', settings: 'Settings' };   // People is part of Settings now
 function tab(){ var t = location.hash.slice(1); if (t === 'people') return 'settings'; if (t === 'heat') return 'onair'; return TABS[t] ? t : 'onair'; }
 /* Redraws the current tab when new data arrives, but never under someone who is typing in a form there.
    On the On air tab only the switches are updated, so the preview keeps playing. */
@@ -719,6 +832,7 @@ function render(force){
   var sum = document.getElementById('now-sum'); if (sum) sum.innerHTML = nowSummary(ADM.state);
   if (!force && t === 'onair' && ADM.rendered === 'onair'){ syncOnAir(); return; }
   /* if a section ever fails to draw, say so on the page instead of leaving it blank */
+  if (t !== 'hazards' && ADM.hz && ADM.hz.t3){ ADM.hz.t3.destroy(); ADM.hz.t3 = null; }
   if (!view.querySelector('#pg')) view.innerHTML = previewSection(ADM.state) + '<div id="pg"></div>';
   var pg = view.querySelector('#pg'); view.querySelector('#pv-keep').hidden = t !== 'onair';
   try { pg.innerHTML = TABS[t](ADM.state); } catch (e) { pg.innerHTML = '<div class="pn"><p><b>This section could not be shown.</b> Reload the page; if it keeps happening, send this to whoever maintains Bantayog Watch:</p><p class="hint">' + esc(t + ': ' + (e && e.message)) + '</p></div>'; if (window.console) console.error(e); }
@@ -802,6 +916,7 @@ function onInput(ev){
     rows.forEach(function(r){ if ([].some.call(r.querySelectorAll('input'), function(i){ return i.value !== ''; })) got++; });
     var c = document.getElementById('fp-count'); if (c) c.textContent = got + ' of ' + rows.length + ' entered';
   }
+  if (t.id === 'hz-q'){ ADM.hz.q = t.value; if (ADM.hz.data) renderHazardTables(ADM.hz.data); return; }
   if (t.id === 'f-value'){ var n = Number(t.value), L = heatLevel(n); $('#lvl-out').textContent = t.value === '' ? '' : !(n >= 15 && n <= 70) || n % 1 ? 'Check the number: PAGASA heat index is a whole number from 15 to 70' : (L.level ? L.level + ' · ' : '') + L.name; }
 }
 function onSubmit(ev){
@@ -840,8 +955,15 @@ function onClick(ev){
   if (opener){ var rr = opener.getBoundingClientRect(); document.documentElement.style.setProperty('--zx', (rr.left + rr.width / 2) + 'px'); document.documentElement.style.setProperty('--zy', (rr.top + rr.height / 2) + 'px'); }
   var town = ev.target.closest('#pick-map [data-town]');
   if (town){ var fm = town.closest('form'), cb = fm.querySelector('[name="towns"][value="' + town.getAttribute('data-town') + '"]'); if (cb){ fm.querySelector('[name="allTowns"]').checked = false; cb.checked = !cb.checked; formChanged(fm); } return; }
+  var hzTown = ev.target.closest('#hz-map [data-town]');
+  if (hzTown){ var tid = hzTown.getAttribute('data-town'); ADM.hz.town = ADM.hz.town === tid ? '' : tid; drawHazardView(); return; }
   var b = ev.target.closest('[data-act]'); if (!b) return;
   var act = b.getAttribute('data-act'), id = b.getAttribute('data-id');
+  if (act === 'hzLayer'){ ADM.hz.layer = b.getAttribute('data-v'); render(true); return; }
+  if (act === 'hzView'){ ADM.hz.view3d = b.getAttribute('data-v') === '3d'; render(true); return; }
+  if (act === 'hzSat'){ ADM.hz.sat = b.getAttribute('data-v') === '1'; render(true); return; }
+  if (act === 'hzLife'){ ADM.hz.lifelines = b.checked; drawHazardView(); return; }
+  if (act === 'hzTown'){ ADM.hz.town = ADM.hz.town === id ? '' : id; drawHazardView(); return; }
   if (act === 'reload') location.reload();
   if (act === 'liveView'){ liveView(); return; }
   if (act === 'sideToggle'){ setSide(!document.documentElement.classList.contains('side-min')); return; }

@@ -1,6 +1,6 @@
 {
-  "ver": "v42",
+  "ver": "v43",
   "notes": [
-    "Ticker speed: Slow, Normal, Fast or Faster under On air > Ticker, applied to the stream at once"
+    "Hazard layers (flood, landslide, liquefaction, tsunami) & barangay exposure"
   ]
 }

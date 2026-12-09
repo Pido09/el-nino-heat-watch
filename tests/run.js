@@ -581,7 +581,7 @@ const liveChecks = (async function(){
     check('an announcement remembers when it first went on air', (function(){ const a = W.applyAction(s0, { type: 'announce.save', kind: 'water', title: 'W', towns: ['daet'], start: new Date(now).toISOString(), end: '', reason: 'other' }, 'x', now); const id = a.state.announcements[0].id; const b = W.applyAction(a.state, { type: 'announce.save', id: id, kind: 'water', title: 'W2', towns: ['daet'], start: new Date(now).toISOString(), end: '', reason: 'other' }, 'x', now + 60000); return b.state.announcements[0].created === now && b.state.announcements[0].at === now + 60000; })());
     check('banner above or below, page time 6 to 120 s, ticker speed 30 to 200', W.applyAction(s0, { type: 'live.set', bannerPos: 'below', pageSeconds: 20, tickerSpeed: 115 }, 'x', now).ok && !W.applyAction(s0, { type: 'live.set', tickerSpeed: 5 }, 'x', now).ok && !W.applyAction(s0, { type: 'live.set', bannerPos: 'side' }, 'x', now).ok && !W.applyAction(s0, { type: 'live.set', pageSeconds: 3 }, 'x', now).ok);
     check('typhoon scene can be locked', W.applyAction(s0, { type: 'live.set', scene: 'typhoon' }, 'x', now).ok);
-    check('older saved state moves to the town tour once', (function(){ const o = JSON.parse(JSON.stringify(s0)); o.live.spotlight = 'daet'; delete o.live.signal; delete o.live.mapStyle; o.live.breaking = { text: 'x', family: 'hazard' }; delete o.v; const m = W.migrate(o); return m.live.spotlight === 'tour' && m.live.signal === 0 && m.live.mapStyle === 'simple' && m.live.breaking.kind === 'general' && m.v === 19 && m.live.rainfall === '' && m.live.widgets.tips === true && m.live.bannerPos === 'above' && m.live.pageSeconds === 15 && m.live.tickerSpeed === 80 && Array.isArray(m.fuel.stations) && m.live.widgets.fuel === true && m.live.tickerAuto.fuel === true && W.migrate(Object.assign({}, m, { live: Object.assign({}, m.live, { spotlight: 'labo' }) })).live.spotlight === 'labo'; })());
+    check('older saved state moves to the town tour once', (function(){ const o = JSON.parse(JSON.stringify(s0)); o.live.spotlight = 'daet'; delete o.live.signal; delete o.live.mapStyle; o.live.breaking = { text: 'x', family: 'hazard' }; delete o.v; const m = W.migrate(o); return m.live.spotlight === 'tour' && m.live.signal === 0 && m.live.mapStyle === 'simple' && m.live.breaking.kind === 'general' && m.v === 20 && m.live.hazardLayer === '' && m.live.hazardLifelines === false && m.live.rainfall === '' && m.live.widgets.tips === true && m.live.bannerPos === 'above' && m.live.pageSeconds === 15 && m.live.tickerSpeed === 80 && Array.isArray(m.fuel.stations) && m.live.widgets.fuel === true && m.live.tickerAuto.fuel === true && W.migrate(Object.assign({}, m, { live: Object.assign({}, m.live, { spotlight: 'labo' }) })).live.spotlight === 'labo'; })());
     check('live.set refuses an unknown banner type', !W.applyAction(s0, { type: 'live.set', breaking: { text: 'x', kind: 'party' } }, 'x', now).ok);
     const se = W.applyAction(s0, { type: 'settings.set', releaseTimes: ['17:00', '05:00', '17:00'] }, 'x', now);
     check('settings.set sorts and de-duplicates release times', se.ok && JSON.stringify(se.state.settings.releaseTimes) === '["05:00","17:00"]');
@@ -723,6 +723,22 @@ const liveChecks = (async function(){
     const res415 = await WK.default.fetch(formPost, { ALLOW_DEV_ADMIN: 'yes' }, { waitUntil(){} });
     check('a change sent as a plain form (cross-site trick) is refused before anything else', res415.status === 415, res415.status);
     check('worker: login passes the device address to the Board', read('worker/worker.js').indexOf("CF-Connecting-IP") > 0);
+
+    /* ---------- 7. hazard layers & barangay exposure ---------- */
+    const hzFiles = ['flood', 'landslide', 'liquefaction', 'tsunami', 'lifelines'];
+    check('hazard PNG overlays are present', hzFiles.every(function(k){ return exists('site/data/hazard-' + k + '.png'); }));
+    const hzJson = exists('site/data/hazards.json') ? JSON.parse(read('site/data/hazards.json')) : null;
+    check('hazards.json has 4 layers, 12 towns, 282 barangays', !!hzJson && hzJson.layers.length === 4 && Object.keys(hzJson.towns).length === 12 && hzJson.barangays.length === 282);
+    const L = await loadModule('worker/logic.js');
+    const st0 = L.defaultState(Date.now());
+    const okHz = L.applyAction(st0, { type: 'live.set', hazardLayer: 'flood', hazardLifelines: true }, 'test', Date.now());
+    check('live.set accepts valid hazardLayer and hazardLifelines', okHz.ok && okHz.state.live.hazardLayer === 'flood' && okHz.state.live.hazardLifelines === true);
+    const badHz = L.applyAction(st0, { type: 'live.set', hazardLayer: 'volcano' }, 'test', Date.now());
+    check('live.set rejects unknown hazardLayer', !badHz.ok && badHz.field === 'hazardLayer');
+    const M2 = loadBrowser(['core.js', 'map.js']);
+    const tGeo = JSON.parse(read('site/data/towns.geojson')), nGeo = JSON.parse(read('site/data/neighbors.geojson'));
+    const svgHz = M2.mapSVG(tGeo, nGeo, { hazard: 'landslide', lifelines: true });
+    check('mapSVG renders hazard and lifeline image overlays', svgHz.indexOf('data/hazard-landslide.png') > 0 && svgHz.indexOf('data/hazard-lifelines.png') > 0);
   } catch (e) { check('async checks ran without crashing', false, e.stack); }
   if (fail){ console.log(pass + ' passed, ' + fail + ' failed:\n  ' + fails.join('\n  ')); process.exit(1); }
   console.log(pass + ' passed');

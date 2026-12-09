@@ -1,7 +1,7 @@
 /* Bantayog Watch · core.js · shared by every page (loaded first).
    Towns, heat levels, Philippine time, the "next PAGASA update" countdown, announcement status,
    and the live link to the server. Plain functions only up top, so tests/run.js can check them. */
-var APP_VER = 'v42';
+var APP_VER = 'v43';
 
 /* ---------- towns ---------- */
 /* The 12 towns, A to Z. psgc is the PSA code used in site/data/towns.geojson. */
@@ -184,9 +184,53 @@ var ICONS = {
   lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   sat: '<path d="m13 7 4-4 4 4-4 4zM3 17l4-4 4 4-4 4zM9.5 9.5l5 5M14 14l3 3M5 5l2 2"/>',
   map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
-  share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>'
+  share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4M12 16h.01"/>',
+  layers: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/>'
 };
 function ic(name){ return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || '') + '</svg>'; }
+
+/* ---------- hazard layers (from CN-PPDO / PDRRMO 2025 maps & GeoRiskPH) ---------- */
+var HAZARD_META = {
+  flood: {
+    id: 'flood', name: 'Flood', short: 'Flood', category: 'Hydrometeorologic',
+    classes: [
+      { key: 'veryHigh', label: 'Very High', color: '#003691' },
+      { key: 'high', label: 'High', color: '#3683CC' },
+      { key: 'moderate', label: 'Moderate', color: '#7836B8' },
+      { key: 'low', label: 'Low', color: '#837F86' }
+    ]
+  },
+  landslide: {
+    id: 'landslide', name: 'Rain-Induced Landslide', short: 'Landslide', category: 'Hydrometeorologic',
+    classes: [
+      { key: 'veryHigh', label: 'Very High', color: '#8E282A' },
+      { key: 'high', label: 'High', color: '#A8101A' },
+      { key: 'moderate', label: 'Moderate', color: '#0E5910' },
+      { key: 'low', label: 'Low', color: '#ECDE57' },
+      { key: 'debrisFlow', label: 'Debris Flow', color: '#E2E2E2' }
+    ]
+  },
+  liquefaction: {
+    id: 'liquefaction', name: 'Liquefaction', short: 'Liquefaction', category: 'Seismic',
+    classes: [
+      { key: 'susceptible', label: 'Generally Susceptible', color: '#FEB024' }
+    ]
+  },
+  tsunami: {
+    id: 'tsunami', name: 'Tsunami', short: 'Tsunami', category: 'Seismic',
+    classes: [
+      { key: 'gt6m', label: '> 6 m', color: '#A80000' },
+      { key: '5to6m', label: '5–6 m', color: '#FF0000' },
+      { key: '4to5m', label: '4–5 m', color: '#A900E6' },
+      { key: '3to4m', label: '3–4 m', color: '#FF73DF' },
+      { key: '2to3m', label: '2–3 m', color: '#FFAA00' },
+      { key: '1to2m', label: '1–2 m', color: '#FFFF00' },
+      { key: 'lt1m', label: '< 1 m', color: '#FFEABE' }
+    ]
+  }
+};
+var HAZARD_IDS = ['flood', 'landslide', 'liquefaction', 'tsunami'];
 
 /* ---------- shared cards (the stream and the public site draw the same ones) ---------- */
 var KIND_LABEL = { 'class': 'Class suspension', work: 'Work suspension', water: 'Water interruption', power: 'Power interruption', cooling: 'Cooling station', health: 'Health advisory', program: 'Government program', general: 'Announcement' };

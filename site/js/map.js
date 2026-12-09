@@ -58,9 +58,12 @@ function mapSVG(towns, neighbors, opts){
       (marked[town.id] ? markerSVG(marked[town.id]) : '') +
       '<circle class="dot" r="' + (hot ? 6 : 4.5) + '"/><text class="tl' + (hot ? ' tl-hot' : '') + '" y="20">' + esc(label) + '</text></g>';
   });
-  return '<svg class="map-svg' + (opts.lift ? ' zoomed' : '') + (opts.satellite ? ' sat' : '') + '" viewBox="0 0 ' + MAP_W + ' ' + MAP_H + '" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of the 12 towns of Camarines Norte">' +
-    (opts.satellite ? '<image href="data/satellite.jpg?v=' + (typeof APP_VER === 'string' ? APP_VER : '') + '" x="' + SAT_BOX.x + '" y="' + SAT_BOX.y + '" width="' + SAT_BOX.w + '" height="' + SAT_BOX.h + '" preserveAspectRatio="none"/>' : '') +
-    others + '<g class="land">' + shapes + '</g>' + (opts.props ? propsSVG(towns, pt) : '') + (opts.lift ? liftSVG(towns, opts.lift, pt) : '') + labels + '</svg>';
+  var ver = typeof APP_VER === 'string' ? APP_VER : '';
+  var hzImg = opts.hazard ? '<image class="hz-img" href="data/hazard-' + esc(opts.hazard) + '.png?v=' + ver + '" x="' + SAT_BOX.x + '" y="' + SAT_BOX.y + '" width="' + SAT_BOX.w + '" height="' + SAT_BOX.h + '" preserveAspectRatio="none"/>' : '';
+  var lifeImg = opts.lifelines ? '<image class="hz-img hz-life" href="data/hazard-lifelines.png?v=' + ver + '" x="' + SAT_BOX.x + '" y="' + SAT_BOX.y + '" width="' + SAT_BOX.w + '" height="' + SAT_BOX.h + '" preserveAspectRatio="none"/>' : '';
+  return '<svg class="map-svg' + (opts.lift ? ' zoomed' : '') + (opts.satellite ? ' sat' : '') + (opts.hazard ? ' hz-on' : '') + '" viewBox="0 0 ' + MAP_W + ' ' + MAP_H + '" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of the 12 towns of Camarines Norte">' +
+    (opts.satellite ? '<image href="data/satellite.jpg?v=' + ver + '" x="' + SAT_BOX.x + '" y="' + SAT_BOX.y + '" width="' + SAT_BOX.w + '" height="' + SAT_BOX.h + '" preserveAspectRatio="none"/>' : '') +
+    others + '<g class="land">' + shapes + '</g>' + hzImg + lifeImg + (opts.hazard || opts.lifelines ? '<g class="land-edges" aria-hidden="true">' + shapes + '</g>' : '') + (opts.props ? propsSVG(towns, pt) : '') + (opts.lift ? liftSVG(towns, opts.lift, pt) : '') + labels + '</svg>';
 }
 
 /* ---------- satellite ----------

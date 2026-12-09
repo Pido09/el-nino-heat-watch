@@ -96,7 +96,14 @@ function create(el, opts){
     ag.putImageData(img, 0, 0); groundMat.alphaMap = new THREE.CanvasTexture(ac); groundMat.transparent = true;
   }
 
-  let ground = null, H = null, sat = null, state = { spotlight: null, marked: {}, satellite: !!opts.satellite, signal: 0, heat: '#8FA699' };
+  let ground = null, H = null, sat = null, state = { spotlight: null, marked: {}, satellite: !!opts.satellite, hazard: opts.hazard || '', lifelines: !!opts.lifelines, signal: 0, heat: '#8FA699' };
+  const hzImgs = {}, hzLoading = {};
+  function ensureHazardImg(key){
+    if (!key || hzImgs[key] || hzLoading[key]) return;
+    hzLoading[key] = loadImage('data/hazard-' + key + '.png?v=' + APP_VER).then(function(img){ hzImgs[key] = img; if (H) paintGround(); }).catch(function(){});
+  }
+  if (state.hazard) ensureHazardImg(state.hazard);
+  if (state.lifelines) ensureHazardImg('lifelines');
   const labelEls = {};
 
   /* hillshade: how much each slope faces a sun low in the north-west, as grey (flat ground = middle grey).
@@ -198,6 +205,8 @@ function create(el, opts){
     const tracePolys = function(list){ list.forEach(function(poly){ poly.forEach(function(r){ r.forEach(function(p, i){ const q = toTex(p); if (i) tg.lineTo(q[0], q[1]); else tg.moveTo(q[0], q[1]); }); tg.closePath(); }); }); };
     tg.drawImage(baseFor(state.satellite && sat ? 'satellite' : 'simple'), 0, 0);
     paintFills(toTex); blackout();
+    if (state.hazard && hzImgs[state.hazard]){ tg.save(); tg.globalAlpha = 0.84; tg.drawImage(hzImgs[state.hazard], 0, 0, TEX_W, TEX_H); tg.restore(); }
+    if (state.lifelines && hzImgs.lifelines){ tg.save(); tg.globalAlpha = 0.92; tg.drawImage(hzImgs.lifelines, 0, 0, TEX_W, TEX_H); tg.restore(); }
     /* the spotlight town a touch brighter; all borders as fine light lines */
     shapes.forEach(function(s){
       tg.beginPath(); tracePolys(s.polys);
@@ -881,8 +890,10 @@ function create(el, opts){
     /* { spotlight, marked {town: kind}, satellite, signal, heat: '#hex' } — repaints only what changed */
     set: function(next){
       const was = state; state = Object.assign({}, state, next);
+      if (state.hazard) ensureHazardImg(state.hazard);
+      if (state.lifelines) ensureHazardImg('lifelines');
       if (!H) return;
-      if (was.satellite !== state.satellite || was.spotlight !== state.spotlight || JSON.stringify(was.fills || []) !== JSON.stringify(state.fills || [])) paintGround();
+      if (was.satellite !== state.satellite || was.spotlight !== state.spotlight || was.hazard !== state.hazard || was.lifelines !== state.lifelines || JSON.stringify(was.fills || []) !== JSON.stringify(state.fills || [])) paintGround();
       if (JSON.stringify(was.marked) !== JSON.stringify(state.marked) || was.heat !== state.heat) paintLabels();
       if (was.night !== state.night || was.scene !== state.scene) paintPlaces();
       kick();
