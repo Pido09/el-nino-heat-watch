@@ -661,7 +661,35 @@ function create(el, opts){
     const s = shapes.find(function(x){ return x.id === id; }); if (!s) return goal(null);
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; s.big.forEach(function(p){ x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
     const size = Math.max((x1 - x0) / fitAspect(), y1 - y0, 55) * 1.05;
-    return { target: W((x0 + x1) / 2, (y0 + y1) / 2).setY(H ? lift(metresAt(H, (x0 + x1) / 2, (y0 + y1) / 2)) * 0.6 : 0), dist: fit(size), polar: opts.flat ? 0 : (opts.tilt || 0.72) };
+    const g = { target: W((x0 + x1) / 2, (y0 + y1) / 2).setY(H ? lift(metresAt(H, (x0 + x1) / 2, (y0 + y1) / 2)) * 0.6 : 0), dist: fit(size), polar: opts.flat ? 0 : (opts.tilt || 0.72) };
+    g.dist = Math.max(fit(55) * 0.7, closeFit(s, g));   // never so close that the ground turns to mush
+    return g;
+  }
+  /* A town fills the open map between the panels, header and ticker: the camera is set by where the town's outline really
+     lands on screen (tilt and hills included), checked at the turns the slow orbit swings through, so no turn pushes it off */
+  const fitCam = new THREE.PerspectiveCamera(), fitV = new THREE.Vector3();
+  function closeFit(s, g){
+    const w = el.clientWidth || 1, h = el.clientHeight || 1, fw = Math.max(80, w - insetL - insetR), fh = Math.max(80, h - insetT - insetB);
+    const cx = insetL + fw / 2, cy = insetT + fh / 2, FILL = 1;   // at the widest orbit turn the outline just meets the panels; most of the time it sits inside
+    const step = Math.max(1, Math.floor(s.big.length / 160)), pts = [];
+    for (let i = 0; i < s.big.length; i += step){ const p = s.big[i], v = W(p[0], p[1]); v.y = H ? lift(metresAt(H, p[0], p[1])) : 0; pts.push(v); }
+    const turns = opts.orbit ? [-ORBIT_HALF, -ORBIT_HALF / 2, 0, ORBIT_HALF / 2, ORBIT_HALF] : [view.azim];
+    fitCam.copy(camera);
+    let d = g.dist;
+    for (let k = 0; k < 4; k++){
+      let worst = 0;
+      turns.forEach(function(az){
+        const sp = Math.sin(g.polar), cp = Math.cos(g.polar);
+        fitCam.position.set(g.target.x + d * sp * Math.sin(az), g.target.y + d * cp, g.target.z + d * sp * Math.cos(az));
+        fitCam.lookAt(g.target); fitCam.updateMatrixWorld(); fitCam.updateProjectionMatrix();
+        pts.forEach(function(v){ fitV.copy(v).project(fitCam); const x = (fitV.x + 1) / 2 * w, y = (1 - fitV.y) / 2 * h;
+          worst = Math.max(worst, Math.abs(x - cx) / (fw / 2), Math.abs(y - cy) / (fh / 2)); });
+      });
+      if (!(worst > 0)) break;
+      const next = d * (0.35 + 0.65 * worst / FILL);   // the eased step settles in a few rounds (perspective is not linear)
+      if (Math.abs(next - d) < d * 0.01) break; d = next;
+    }
+    return d;
   }
   function applyView(){
     const v = view, sp = Math.sin(v.polar), cp = Math.cos(v.polar);
@@ -893,7 +921,7 @@ function create(el, opts){
   function kick(){ if (!raf) raf = requestAnimationFrame(frame); }
   /* side panels covering the map (in px from the left and right edges): the province is framed in the open
      space between them, and the picture's centre moves there too */
-  let insetL = 0, insetR = 0;
+  let insetL = 0, insetR = 0, insetT = 0, insetB = 0;
   function fitAspect(){ const w = el.clientWidth || 1, h = el.clientHeight || 1; return Math.max(0.3, (w - insetL - insetR) / h); }
   function applyOffset(){
     const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return;
@@ -960,7 +988,7 @@ function create(el, opts){
     fly: function(id, o){ o = o || {}; if (id === state.flyTarget && !o.instant) return; state.flyTarget = id; if (H) flyTo(id, o); },
     el: el,
     /* how much of the left and right edges is covered (px); the view glides to the new framing */
-    inset: function(l, r){ if (l === insetL && r === insetR) return; insetL = l; insetR = r; applyOffset(); if (H) flyTo(state.flyTarget || null, { ms: 700 }); },
+    inset: function(l, r, t, b){ t = t || 0; b = b || 0; if (l === insetL && r === insetR && t === insetT && b === insetB) return; insetL = l; insetR = r; insetT = t; insetB = b; places.refFor = null; applyOffset(); if (H) flyTo(state.flyTarget || null, { ms: 700 }); },
     destroy: destroy
   };
 }

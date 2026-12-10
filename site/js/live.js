@@ -179,7 +179,7 @@ function renderLive(){
     var sat = s.live.mapStyle === 'satellite', hz = s.live.hazardLayer || '', life = !!s.live.hazardLifelines;
     if (use3D()){
       /* the 3D terrain: built once, then only told what changed; it glides to the tour's town by itself */
-      if (!LIVE.t3){ var box = document.getElementById('map'); box.innerHTML = ''; LIVE.mapSvg = null; LIVE.t3 = Terrain3D.create(box, { towns: LIVE.geo.towns, orbit: true, seeThrough: true, intro: location.search.indexOf('preview') < 0, preview: location.search.indexOf('preview') >= 0, lite: /[?&]lite=1/.test(location.search) ? true : /[?&]lite=0/.test(location.search) ? false : undefined }); if (LIVE.insets) LIVE.t3.inset(LIVE.insets[0], LIVE.insets[1]); }
+      if (!LIVE.t3){ var box = document.getElementById('map'); box.innerHTML = ''; LIVE.mapSvg = null; LIVE.t3 = Terrain3D.create(box, { towns: LIVE.geo.towns, orbit: true, seeThrough: true, intro: location.search.indexOf('preview') < 0, preview: location.search.indexOf('preview') >= 0, lite: /[?&]lite=1/.test(location.search) ? true : /[?&]lite=0/.test(location.search) ? false : undefined }); if (LIVE.insets) LIVE.t3.inset(LIVE.insets[0], LIVE.insets[1], LIVE.insets[2], LIVE.insets[3]); }
       LIVE.t3.set({ scene: LIVE.scene, night: isNight(now), spotlight: target, marked: marked, fills: areaFills(s, now), satellite: sat, hazard: hz, lifelines: life, signal: s.live.signal || 0, heat: L.fill });
       LIVE.t3.fly(target);
     } else drawMap(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: target, lift: target, marked: marked, labels: 'full', satellite: sat, hazard: hz, lifelines: life }));
@@ -228,8 +228,8 @@ function layoutStage(left, right, ticker, banner, below){
   st.style.setProperty('--lw', left ? '460px' : '0px'); st.style.setProperty('--gl', left ? '32px' : '0px');
   st.style.setProperty('--rw', right ? '460px' : '0px'); st.style.setProperty('--gr', right ? '32px' : '0px');
   st.style.setProperty('--tk', ticker ? '72px' : '0px');
-  LIVE.insets = [44 + (left ? 460 + 32 : 0), 44 + (right ? 460 + 32 : 0)];   // stage px covered on each side (padding + column + gap)
-  if (LIVE.t3) LIVE.t3.inset(LIVE.insets[0], LIVE.insets[1]);
+  LIVE.insets = [44 + (left ? 460 + 32 : 0), 44 + (right ? 460 + 32 : 0), 96, (ticker ? 72 : 0) + (banner ? 72 : 0)];   // stage px covered on each side (padding + column + gap), the header and the ticker/banner rows
+  if (LIVE.t3) LIVE.t3.inset(LIVE.insets[0], LIVE.insets[1], LIVE.insets[2], LIVE.insets[3]);
 }
 
 /* The camera is built once; only the map inside it is redrawn, so a change mid-flight never makes it jump. */

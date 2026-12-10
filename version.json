@@ -1,6 +1,6 @@
 {
-  "ver": "v54",
+  "ver": "v55",
   "notes": [
-    "Hazards: the barangay filter keeps the cursor while you type; announcement area picker no longer redraws on every keystroke and keeps keyboard focus; Right now tiles keep keyboard focus when data arrives"
+    "Stream town view zooms closer: each town fills the open map between the panels, header and ticker (checked across the slow orbit), so more barangay names fit at the same size"
   ]
 }
