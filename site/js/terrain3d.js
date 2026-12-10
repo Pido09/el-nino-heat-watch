@@ -566,9 +566,11 @@ function create(el, opts){
   const bgyBox = document.createElement('div'); bgyBox.className = 't3-bgys'; labels.appendChild(bgyBox);
   function tickPlaces(){
     if (!places.bgy) return;
-    const near = Math.min(1, Math.max(0, (1000 - view.dist) / 450)), town = near > 0 ? state.flyTarget : null;
+    const town = state.flyTarget || null;
+    const refDist = town ? goal(town).dist : 0;
+    const near = town ? Math.min(1, Math.max(0, 1 - Math.max(0, view.dist - refDist) / 350)) : 0;
     places.near = near;
-    places.bgyMat.opacity = near * 0.5; places.bgy.visible = near > 0.01;
+    places.bgyMat.opacity = near * 0.55; places.bgy.visible = near > 0.01;
     const hitKey = town ? JSON.stringify((state.fills || []).filter(function(f){ return f.town === town && f.mode === 'some'; })) : '';
     if (town !== places.town || hitKey !== places.hitKey){
       places.town = town; places.hitKey = hitKey; bgyBox.innerHTML = '';
@@ -579,10 +581,10 @@ function create(el, opts){
       places.names = (town && places.byTown[town] || []).slice().sort(function(a, b){ return (hit[normBgy(b.name)] ? 1 : 0) - (hit[normBgy(a.name)] ? 1 : 0) || b.area - a.area; }).map(function(b){
         const h = hit[normBgy(b.name)];
         const e = document.createElement('span'); e.className = 't3-bgy' + (h ? ' hit k-' + h.kind + (h.soon ? ' soon' : '') : ''); e.textContent = b.name; bgyBox.appendChild(e);
-        return { el: e, at: b.at, w: b.name.length * (h ? 8.4 : 7.4) + (h ? 30 : 10), tr: '', vis: null };
+        return { el: e, at: b.at, w: b.name.length * (h ? 7.6 : 6.4) + (h ? 26 : 8), tr: '', vis: null };
       });
     }
-    const op = near > 0.6 ? String(Math.min(1, (near - 0.6) / 0.3)) : '0';
+    const op = near > 0.45 ? String(Math.min(1, (near - 0.45) / 0.3)) : '0';
     if (bgyBox.style.opacity !== op) bgyBox.style.opacity = op;
     if (op === '0') return;
     const w = boxW || el.clientWidth, h = boxH || el.clientHeight, taken = [];
@@ -592,7 +594,7 @@ function create(el, opts){
       let vis = pv.z < 1 && pv.x > -1 && pv.x < 1 && pv.y > -1 && pv.y < 1;
       /* a name already showing keeps its place unless another truly covers it, and a hidden one waits for some room:
          so names do not blink on and off as the camera pans */
-      if (vis){ const pad = b.vis ? -4 : 4, r = [x - b.w / 2 - pad, y - 9 - pad, x + b.w / 2 + pad, y + 9 + pad]; vis = !taken.some(function(o){ return r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1]; }); if (vis) taken.push(r); }
+      if (vis){ const pad = b.vis ? -5 : 1, r = [x - b.w / 2 - pad, y - 8 - pad, x + b.w / 2 + pad, y + 8 + pad]; vis = !taken.some(function(o){ return r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1]; }); if (vis) taken.push(r); }
       if (b.vis !== vis){ b.vis = vis; b.el.classList.toggle('on', vis); }   // fades in and out (see .t3-bgy)
       const tr = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-50%)';   // sub-pixel: glides with the pan instead of stepping
       if (b.tr !== tr){ b.tr = tr; b.el.style.transform = tr; }
@@ -610,7 +612,7 @@ function create(el, opts){
     if (!id){ const h = home(); return { target: W(h.cx, h.cy).setY(10), dist: fit(h.size) * (opts.orbit ? 0.9 : 1), polar: opts.flat ? 0 : 0.5 }; }   // the stream: the province a little bigger in the open space
     const s = shapes.find(function(x){ return x.id === id; }); if (!s) return goal(null);
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; s.big.forEach(function(p){ x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
-    const size = Math.max((x1 - x0) / fitAspect(), y1 - y0, 70) * 1.3;
+    const size = Math.max((x1 - x0) / fitAspect(), y1 - y0, 55) * 1.05;
     return { target: W((x0 + x1) / 2, (y0 + y1) / 2).setY(H ? lift(metresAt(H, (x0 + x1) / 2, (y0 + y1) / 2)) * 0.6 : 0), dist: fit(size), polar: opts.flat ? 0 : (opts.tilt || 0.72) };
   }
   function applyView(){
