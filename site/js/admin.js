@@ -81,15 +81,46 @@ var $ = function(sel){ return document.querySelector(sel); };
 /* sends one change; shows the reason under the field when it's refused */
 function send(action, form){
   if (form) form.querySelectorAll('.err').forEach(function(e){ e.remove(); });
+  var undo = optimistic(action);
   return fetch('/api/admin/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action) })
     .then(function(r){
       if (r.status === 403) { signInNeeded(); return { ok: false }; }
       return r.json();
     }, function(){ toast('Couldn’t reach the server. Check the connection and try again.'); return { ok: false }; })
     .then(function(res){
+      if (!res.ok && undo) undo();
       if (!res.ok && res.error) showError(form, res.field, res.error);
       return res;
     });
+}
+/* On air switches and choices show on the panel at once; the server's answer follows a moment later
+   (and if it says no, the panel goes back to how it was) */
+function optimistic(a){
+  if (!a || a.type !== 'live.set' || !ADM.state || !ADM.state.live) return null;
+  var L = ADM.state.live, was = JSON.stringify(L);
+  Object.keys(a).forEach(function(k){
+    if (k === 'type') return; var v = a[k];
+    if (v && typeof v === 'object' && !Array.isArray(v) && L[k] && typeof L[k] === 'object') Object.keys(v).forEach(function(j){ L[k][j] = v[j]; });
+    else L[k] = v;
+  });
+  try { render(); } catch (e) {}
+  return function(){ if (ADM.state){ ADM.state.live = JSON.parse(was); render(); } };
+}
+/* a new tab appears at once: a short fade, nothing that holds up clicks */
+function tabFade(){
+  var v = document.getElementById('view'); if (!v || !v.animate || lessMotion()) return;
+  v.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 140, easing: 'cubic-bezier(.22,1,.36,1)' });
+}
+/* the 3D map (three.js, about 170 KB) loads only when it is wanted: quietly after sign-in, or when Hazards opens in 3D */
+var T3_LOAD = null;
+function load3D(){
+  if (window.Terrain3D) return Promise.resolve();
+  if (!T3_LOAD) T3_LOAD = new Promise(function(ok){
+    document.addEventListener('terrain3d-ready', function(){ ok(); }, { once: true });
+    var sc = document.createElement('script'); sc.type = 'module'; sc.src = 'js/terrain3d.js?v=' + APP_VER;
+    sc.onerror = function(){ T3_LOAD = null; ok(); }; document.head.appendChild(sc);
+  });
+  return T3_LOAD;
 }
 function showError(form, field, msg){
   var box = form && field && form.querySelector('[data-field="' + field + '"]');
@@ -807,6 +838,7 @@ function drawHazardView(){
   var h = ADM.hz;
   loadGeo().then(function(g){
     if (!document.getElementById('hz-map')) return;
+    if (h.view3d && !window.Terrain3D) load3D().then(function(){ if (window.Terrain3D && document.getElementById('hz-map')) drawHazardView(); });   // the flat map shows until 3D arrives
     if (h.view3d && use3D()){
       if (!h.t3 || !box.contains(h.t3.el)){
         if (h.t3){ h.t3.destroy(); h.t3 = null; }
@@ -1121,7 +1153,8 @@ function start(){
   fetch('/api/admin/whoami').then(function(r){ return r.status === 403 ? null : r.json(); }).then(function(w){
     if (!w){ signInNeeded(); return; }
     ADM.me = w; drawWho();
-    loadPeople().then(function(){ if (ADM.started) return; ADM.started = true; connect({ live: true, onLink: setLink, onState: function(s){ ADM.state = s; render(); } }); });
+    loadPeople().then(function(){ if (ADM.started) return; ADM.started = true; connect({ live: true, onLink: setLink, onState: function(s){ ADM.state = s; render(); } });
+      if (window.requestIdleCallback) requestIdleCallback(function(){ load3D(); }, { timeout: 6000 }); else setTimeout(load3D, 3000); });
   }, function(){ toast('Couldn’t reach the server.'); });
 }
 
@@ -1142,7 +1175,7 @@ if (document.getElementById('view')){
     /* no "leave without saving?": an announcement being written is kept as a draft (Resume brings it back) */
     if (document.querySelector('form.dirty[data-form="announce"]')) toast('Draft kept. Resume it from Announcements.');
     lastHash = location.hash; unfocusTile();
-    ADM.editing = null; softSwap(function(){ render(true); }); var h = $('#view .lb'); if (h){ h.setAttribute('tabindex', '-1'); h.focus(); } });
+    ADM.editing = null; render(true); tabFade(); var h = $('#view .lb'); if (h){ h.setAttribute('tabindex', '-1'); h.focus(); } });
   addEventListener('pagehide', flushDelete);
   addEventListener('resize', function(){ fitPreview(); moveTabInd(); });
   document.addEventListener('keydown', function(ev){

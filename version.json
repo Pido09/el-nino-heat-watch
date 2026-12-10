@@ -1,6 +1,6 @@
 {
-  "ver": "v55",
+  "ver": "v56",
   "notes": [
-    "Stream town view zooms closer: each town fills the open map between the panels, header and ticker (checked across the slow orbit), so more barangay names fit at the same size"
+    "Control panel feels faster: tabs switch at once (short fade, no click lock); On air switches show on the panel before the server answers; the 3D map loads only after sign-in or when Hazards opens in 3D; the preview's camera moves take about a second"
   ]
 }

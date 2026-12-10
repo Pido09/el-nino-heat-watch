@@ -708,7 +708,8 @@ function create(el, opts){
     /* between two towns the camera rises in an arc, up through the clouds and down again */
     const across = from.target.distanceTo(g.target), hop = Math.max(0, Math.min(820, across * 1.1) - Math.abs(g.dist - from.dist) * 0.6);
     /* longer trips take longer (2.4 s for a near town or a zoom, up to 4 s across the province), so the speed feels even */
-    const ms = o.ms || Math.round(Math.max(2400, Math.min(4000, 2000 + across * 2.4 + Math.abs(g.dist - from.dist) * 0.5)));
+    let ms = o.ms || Math.round(Math.max(2400, Math.min(4000, 2000 + across * 2.4 + Math.abs(g.dist - from.dist) * 0.5)));
+    if (opts.preview && !o.ms) ms = Math.min(1200, Math.round(ms * 0.45));   // the control panel's small preview shows a change at once; the stream keeps its slow glide
     fly = { from: from, to: g, hop: hop, t0: performance.now(), ms: ms };
     kick();
   }
