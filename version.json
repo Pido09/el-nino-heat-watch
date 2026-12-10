@@ -1,6 +1,6 @@
 {
-  "ver": "v52",
+  "ver": "v53",
   "notes": [
-    "On air: the right column has tabs (Screen, Map, Storm, Ticker, Banner) so one group shows at a time; Storm day moved there (it was squeezed under the preview); dots mark a raised signal or a banner on air"
+    "Saved data updates no longer reset the all-towns tour or a pinned town to Towns with announcements"
   ]
 }

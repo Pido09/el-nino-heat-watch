@@ -298,7 +298,9 @@ export function migrate(state){
   if (!s.fuel) s.fuel = { stations: [], weeks: {} };
   if (!('fuel' in L.widgets)) L.widgets.fuel = true;
   if (!L.tickerAuto) L.tickerAuto = { heat: true, next: true, announcements: true, fuel: true };
-  if (L.spotlight !== 'none' && L.spotlight !== 'tour') L.spotlight = 'tour';
+  /* v17 moved a pinned town to the tour once. Only data from before v17 gets that; later choices (all-towns tour, a pinned town) stay */
+  if ((state.v || 0) < 17 && L.spotlight !== 'none' && L.spotlight !== 'tour') L.spotlight = 'tour';
+  if (L.spotlight !== 'none' && L.spotlight !== 'tour' && L.spotlight !== 'all-tour' && TOWN_IDS.indexOf(L.spotlight) < 0) L.spotlight = 'tour';
   if (!Number.isInteger(L.signal)) L.signal = 0;
   if (L.mapStyle !== 'satellite') L.mapStyle = 'simple';
   if (!L.breaking || !L.breaking.kind) L.breaking = { text: (L.breaking && L.breaking.text) || '', kind: 'general' };
