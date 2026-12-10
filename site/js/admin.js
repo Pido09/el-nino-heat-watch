@@ -236,29 +236,48 @@ function previewFrame(){ return '<iframe src="/live?preview=1" title="Preview of
 function smallDevice(){ return innerWidth < 760 || (window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 760); }
 function viewOnAir(s){
   var L = s.live;
-  /* wide screens: the heat index on the left, the stream preview with storm day under it in the middle, what shows on screen,
-     the ticker and the banner on the right; each side scrolls on its own, so nothing is far away */
+  /* wide screens: the heat index on the left, the stream preview in the middle, and on the right one group at a time
+     (On screen, Map, Storm, Ticker, Banner) behind tabs, so nothing needs a long scroll. Narrow screens show them all, stacked. */
+  var pane = function(id){ return '<div class="oa-pane' + (oaTab() === id ? ' on' : '') + '" id="oa-' + id + '" role="tabpanel" aria-labelledby="oat-' + id + '">'; };
   return '<div class="oa-col oa-left">' + viewHeat(s) +   // the heat index is the thing changed most, so it is right here too
-    '</div><div class="oa-col oa-mid">' + stormSection(s) + '</div><div class="oa-col oa-right">' +
+    '</div><div class="oa-col oa-right">' + oaTabs(s) + pane('screen') +
     '<section class="pn"><div class="on-screen-head"><div class="lb">On screen</div><div class="btns"><button type="button" class="btn ghost" data-act="widgetsAll" data-on="1">Turn all on</button><button type="button" class="btn ghost" data-act="widgetsAll" data-on="0">Turn all off</button></div></div><div class="switches">' + WIDGET_LABEL.map(function(w){ return toggle('w-' + w[0], w[1], L.widgets[w[0]], 'data-widget="' + w[0] + '"'); }).join('') + '</div>' +
+    '</section></div>' + pane('map') + '<section class="pn"><div class="lb">Map and scene</div>' +
     '<div class="row2">' + field('scene', 'Weather scene', '<select id="f-scene" data-live="scene">' + options(Object.keys(SCENE_NAMES).map(function(k){ return [k, k === 'auto' ? 'Auto (time, weather and heat level)' : SCENE_NAMES[k]]; }), L.scene) + '</select>', 'Auto is showing: ' + esc(SCENE_NAMES[sceneFor(Object.assign({}, s, { live: Object.assign({}, L, { scene: 'auto' }) }), heatStatus(s, serverNow()).level.level, serverNow())]) + (s.weather ? ' (weather read at ' + esc(fmtTime(s.weather.at)) + ')' : ' (no weather reading yet)')) +
     field('spotlight', 'Spotlight', '<select id="f-spotlight" data-live="spotlight">' + options([['all-tour', 'Town tour (all 12 municipalities)'], ['tour', 'Towns with announcements'], ['none', 'Off (whole province)']].concat(TOWNS.map(function(t){ return [t.id, 'Pin: ' + t.name]; })), L.spotlight || 'tour') + '</select>', 'Town tour visits all 12 municipalities; Towns with announcements visits only active ones.') + '</div>' +
     '<div class="row2">' + field('pageSeconds', 'Each page stays on screen', '<select id="f-pageSeconds" data-live="pageSeconds">' + options([8, 10, 12, 15, 20, 30, 45, 60].map(function(n){ return [String(n), n + ' seconds']; }), String(L.pageSeconds || 15)) + '</select>', 'How long each page of announcements (and each town on the tour) stays before the next.') + '</div>' +
     '<div class="row2">' + field('mapStyle', 'Map', '<div class="seg" role="radiogroup">' + [['simple', 'Simple'], ['satellite', 'Satellite']].map(function(o){ return '<label><input type="radio" name="mapStyle" value="' + o[0] + '" data-live="mapStyle"' + ((L.mapStyle || 'simple') === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>') +
     field('hazardLayer', 'Hazard layer (2D & 3D)', '<div class="seg" role="radiogroup">' + [['', 'None'], ['flood', 'Flood'], ['landslide', 'Landslide'], ['liquefaction', 'Liquefaction'], ['tsunami', 'Tsunami']].map(function(o){ return '<label><input type="radio" name="hazardLayer" value="' + o[0] + '" data-live="hazardLayer"' + ((L.hazardLayer || '') === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>') + '</div>' +
-    '<div class="switches">' + toggle('hazardLifelines', 'Show lifeline roads on hazard map', !!L.hazardLifelines, 'data-live="hazardLifelines"') + '</div></section>' +
-    '<form novalidate class="pn" data-form="ticker"><div class="lb">Ticker</div><p class="hint">The ticker writes itself from what is on. Pick what it includes:</p>' +
+    '<div class="switches">' + toggle('hazardLifelines', 'Show lifeline roads on hazard map', !!L.hazardLifelines, 'data-live="hazardLifelines"') + '</div></section></div>' +
+    pane('storm') + stormSection(s) + '</div>' +
+    pane('ticker') + '<form novalidate class="pn" data-form="ticker"><div class="lb">Ticker</div><p class="hint">The ticker writes itself from what is on. Pick what it includes:</p>' +
     '<div class="switches">' + [['heat', 'Heat index'], ['next', 'Next PAGASA update'], ['announcements', 'Announcements'], ['fuel', 'Fuel prices']].map(function(o){ return toggle('ta-' + o[0], o[1], !L.tickerAuto || L.tickerAuto[o[0]] !== false, 'data-tauto="' + o[0] + '"'); }).join('') + '</div>' +
     '<div class="tick-now"><span class="hint">On the ticker now:</span>' + (tickerLines(s, serverNow()).slice(0, 8).map(function(l){ return '<span class="tl">' + esc(l) + '</span>'; }).join('') || '<span class="hint">Nothing yet.</span>') + '</div>' +
     field('tickerSpeed', 'Speed', '<div class="seg" role="radiogroup">' + [[50, 'Slow'], [80, 'Normal'], [115, 'Fast'], [160, 'Faster']].map(function(o){ return '<label><input type="radio" name="tickerSpeed" value="' + o[0] + '" data-live="tickerSpeed"' + ((L.tickerSpeed || 80) === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>', 'Changes on the stream right away. Slow is easiest to read for longer lines.') +
     field('ticker', 'Your own lines (optional)', '<textarea id="f-ticker" name="ticker" rows="3">' + esc(L.ticker.join('\n')) + '</textarea>', 'Short lines of your own, shown after the automatic ones. One per line, up to 8. Follow the authorities’ advisories.') +
     '<div class="chips sug" role="group" aria-label="Suggestions"><span class="hint">Suggestions:</span>' + suggestions(s, serverNow()).ticker.map(function(t){ return '<button type="button" class="chip" data-act="sugTicker" data-t="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '</div>' +
-    '<button class="btn primary" type="submit">Save ticker</button></form>' +
-    '<form novalidate class="pn" data-form="breaking"><div class="lb">Breaking banner</div>' + field('breaking', 'Banner text', '<input id="f-breaking" name="text" maxlength="120" value="' + esc(L.breaking.text) + '">') +
+    '<button class="btn primary" type="submit">Save ticker</button></form></div>' +
+    pane('banner') + '<form novalidate class="pn" data-form="breaking"><div class="lb">Breaking banner</div>' + field('breaking', 'Banner text', '<input id="f-breaking" name="text" maxlength="120" value="' + esc(L.breaking.text) + '">') +
     field('kind', 'Type of message', '<select id="f-kind" name="kind">' + options(kindChoices(L.breaking.kind).filter(function(k){ return k !== 'general'; }).map(function(k){ return [k, KIND_LABEL[k]]; }).concat([['typhoon', 'Typhoon']]).concat(!KIND_HIDDEN.general || L.breaking.kind === 'general' ? [['general', KIND_LABEL.general]] : []), L.breaking.kind || 'general') + '</select>') +
     (function(){ var b = suggestions(s, serverNow()).banner; return b.length ? '<div class="chips sug" role="group" aria-label="Suggestions"><span class="hint">Suggestions:</span>' + b.map(function(x){ return '<button type="button" class="chip" data-act="sugBanner" data-k="' + esc(x.kind) + '" data-t="' + esc(x.text) + '">' + ic(x.kind === 'typhoon' ? 'typhoon' : KIND_ICON[x.kind]) + esc(x.text) + '</button>'; }).join('') + '</div>' : ''; })() +
     field('bannerPos', 'Where it shows', '<div class="seg" role="radiogroup">' + [['above', 'Above the ticker'], ['below', 'Below the ticker']].map(function(o){ return '<label><input type="radio" name="bannerPos" value="' + o[0] + '" data-live="bannerPos"' + ((L.bannerPos || 'above') === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>') +
-    '<div class="btns"><button class="btn primary" type="submit">Show banner</button><button class="btn" type="button" data-act="clearBanner">Clear banner</button></div></form></div>';
+    '<div class="btns"><button class="btn primary" type="submit">Show banner</button><button class="btn" type="button" data-act="clearBanner">Clear banner</button></div></form></div></div>';
+}
+var OA_TABS = [['screen', 'Screen', 'radio'], ['map', 'Map', 'map'], ['storm', 'Storm', 'typhoon'], ['ticker', 'Ticker', 'general'], ['banner', 'Banner', 'share']];
+function oaTab(){ var t = ADM.oaTab; if (!t){ try { t = localStorage.getItem('bw_oatab'); } catch (e) {} } return OA_TABS.some(function(x){ return x[0] === t; }) ? t : 'screen'; }
+/* the tabs say when something in them is on (a signal raised, a banner showing), so nothing on air hides behind a tab */
+function oaTabs(s){
+  var L = s.live, lit = { storm: !!(L.signal || L.rainfall), banner: !!(L.breaking && L.breaking.text) };
+  return '<div class="oa-tabs" role="tablist" aria-label="On air settings">' + OA_TABS.map(function(t){
+    var on = oaTab() === t[0];
+    return '<button type="button" role="tab" id="oat-' + t[0] + '" aria-controls="oa-' + t[0] + '" aria-selected="' + on + '" tabindex="' + (on ? 0 : -1) + '" data-act="oaTab" data-t="' + t[0] + '">' + ic(t[2]) + '<span>' + t[1] + '</span>' + (lit[t[0]] ? '<i class="oa-dot" aria-label="on"></i>' : '') + '</button>';
+  }).join('') + '</div>';
+}
+function setOaTab(t){
+  ADM.oaTab = t; try { localStorage.setItem('bw_oatab', t); } catch (e) {}
+  document.querySelectorAll('.oa-tabs [role="tab"]').forEach(function(b){ var on = b.getAttribute('data-t') === t; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
+  document.querySelectorAll('.oa-pane').forEach(function(p){ p.classList.toggle('on', p.id === 'oa-' + t); });
+  var col = document.querySelector('.oa-right'); if (col) col.scrollTop = 0;
 }
 /* Storm day: the wind signal and the actions a typhoon morning needs, in one place */
 function stormSection(s){
@@ -290,6 +309,7 @@ function syncOnAir(){
   document.querySelectorAll('[data-live="hazardLayer"]').forEach(function(r){ r.checked = r.value === (L.hazardLayer || ''); });
   var hl = document.querySelector('[data-live="hazardLifelines"]'); if (hl) hl.checked = !!L.hazardLifelines;
   var hn = document.getElementById('heat-now'); if (hn) hn.outerHTML = heatNow(ADM.state);
+  var ot = document.querySelector('.oa-tabs'); if (ot && !ot.contains(document.activeElement)) ot.outerHTML = oaTabs(ADM.state);   // the "on" dots
 }
 /* the mini map and the live preview of the announcement form */
 function afterDraw(){
@@ -1056,6 +1076,8 @@ function onClick(ev){
   if (act === 'signOut') fetch('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(function(){ location.hash = ''; location.reload(); });
   if (act === 'resetPin'){ var np = prompt('New 6-digit PIN for this person:'); if (np !== null) send({ type: 'people.reset', id: id, pin: np.trim() }).then(function(r){ if (r.ok){ ADM.people = r.people; toast('PIN reset. Their other sessions were signed out.'); render(true); } }); }
   if (act === 'goTab'){ location.hash = '#' + b.getAttribute('data-to'); return; }
+  if (act === 'oaTab'){ setOaTab(b.getAttribute('data-t')); return; }
+  if (act === 'goStorm') setOaTab('storm');
   if (act === 'goHeat' || act === 'goStorm'){ var tg = document.querySelector(act === 'goHeat' ? 'form[data-form="heat"]' : '.pn.storm'); if (tg){ tg.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); if (act === 'goHeat'){ var fv = document.getElementById('f-value'); if (fv) setTimeout(function(){ fv.focus({ preventScroll: true }); }, 350); } } return; }
   if (act === 'loadPreview'){ b.parentNode.innerHTML = previewFrame(); fitPreview(); return; }
   if (act === 'photoClear'){ setPhoto(id, null); return; }
@@ -1120,3 +1142,10 @@ if (document.getElementById('view')){
   document.addEventListener('keydown', function(ev){ if (ev.key === 'Escape' && !$('#signin').hidden && SIGN.pick) goSign(function(){ SIGN.pick = null; }, true); });
   start();
 }
+
+/* arrow keys move between the On air tabs */
+document.addEventListener('keydown', function(ev){
+  var t = ev.target.closest && ev.target.closest('.oa-tabs [role="tab"]'); if (!t || (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft')) return;
+  var all = [].slice.call(document.querySelectorAll('.oa-tabs [role="tab"]')), i = all.indexOf(t) + (ev.key === 'ArrowRight' ? 1 : -1);
+  var n = all[(i + all.length) % all.length]; ev.preventDefault(); setOaTab(n.getAttribute('data-t')); n.focus();
+});

@@ -1,6 +1,6 @@
 {
-  "ver": "v51",
+  "ver": "v52",
   "notes": [
-    "Hazards 2D: a new layer fades in over the old one once its picture is ready; hazard layers no longer blink when the map redraws (town clicks, tour stops)"
+    "On air: the right column has tabs (Screen, Map, Storm, Ticker, Banner) so one group shows at a time; Storm day moved there (it was squeezed under the preview); dots mark a raised signal or a banner on air"
   ]
 }

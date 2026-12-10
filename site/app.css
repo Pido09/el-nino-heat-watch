@@ -1156,13 +1156,14 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 @media (min-width: 1280px){
   .pnl-main.v-onair{max-width:none;display:grid;grid-template-columns:minmax(330px,1fr) minmax(460px,1.5fr) minmax(330px,1fr);align-items:stretch;
     height:calc(100dvh - var(--oa-top,73px));padding-top:20px;padding-bottom:20px;gap:20px;overflow:hidden}
-  .pnl-main.v-onair{grid-template-rows:auto minmax(0,1fr)}
-  .pnl-main.v-onair > :first-child{grid-column:2;grid-row:1;position:static;align-self:start}
+  .pnl-main.v-onair > :first-child{grid-column:2;grid-row:1;position:static;align-self:start;max-height:100%;overflow-y:auto;scrollbar-width:thin}
   .pnl-main.v-onair .oa-col{display:flex;flex-direction:column;gap:20px;grid-row:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
     padding:2px 6px 24px 2px;margin-right:-6px;scrollbar-width:thin;scrollbar-color:rgba(91,208,119,.35) transparent;scrollbar-gutter:stable}
-  .pnl-main.v-onair .oa-left{grid-column:1;grid-row:1 / span 2}
-  .pnl-main.v-onair .oa-right{grid-column:3;grid-row:1 / span 2}
-  .pnl-main.v-onair .oa-mid{grid-column:2;grid-row:2}
+  .pnl-main.v-onair .oa-left{grid-column:1}
+  .pnl-main.v-onair .oa-right{grid-column:3}
+  /* the right column: tabs, one group showing */
+  .oa-tabs{display:flex;position:sticky;top:0;z-index:3;gap:2px;padding:4px;border-radius:14px;background:#0B1D14;box-shadow:inset 0 0 0 1px var(--line),0 8px 18px rgba(6,18,12,.9)}
+  .oa-pane{display:none}.oa-pane.on{display:flex;flex-direction:column;gap:20px}
   .pnl-main.v-onair .oa-col > .pn{flex:none}
   /* a soft fade at the bottom of each side says there is more below */
   .pnl-main.v-onair .oa-col{-webkit-mask-image:linear-gradient(#000 calc(100% - 28px),transparent);mask-image:linear-gradient(#000 calc(100% - 28px),transparent)}
@@ -1175,3 +1176,18 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 /* Hazards tab, 2D: a new map fades in over the old one (only once its pictures are ready), then the old one goes */
 .hz-stage .map-svg.hz-swap{position:absolute;inset:0;opacity:0;transition:opacity .28s var(--ease-out)}
 .hz-stage .map-svg.hz-swap.on{opacity:1}
+
+/* On air tabs (wide screens only; narrow screens show every group stacked) */
+@media (max-width:1279px){ .oa-tabs{display:none} .oa-pane{display:contents} }
+.oa-tabs [role="tab"]{flex:1 1 0;min-width:0;min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;position:relative;
+  font:inherit;font-size:12px;font-weight:700;color:var(--ink-2);background:transparent;border:0;border-radius:10px;cursor:pointer;padding:6px 4px;
+  transition-property:background-color,color,transform;transition-duration:.15s;transition-timing-function:var(--ease)}
+.oa-tabs [role="tab"] span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.oa-tabs [role="tab"] .ic{width:18px;height:18px}
+.oa-tabs [role="tab"]:hover{background:rgba(255,255,255,.05);color:var(--ink)}
+.oa-tabs [role="tab"]:active{transform:scale(.96)}
+.oa-tabs [role="tab"][aria-selected="true"]{background:rgba(91,208,119,.18);color:#fff;box-shadow:inset 0 0 0 1px rgba(91,208,119,.45)}
+.oa-tabs [role="tab"][aria-selected="true"] .ic{color:var(--mint)}
+.oa-tabs [role="tab"]:focus-visible{outline:2px solid var(--mint);outline-offset:1px}
+.oa-dot{position:absolute;top:6px;right:calc(50% - 16px);width:8px;height:8px;border-radius:50%;background:#FF8A3D;box-shadow:0 0 0 2px #0B1D14}
+@media (min-width:1280px){ .v-onair .oa-right .switches{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px 14px} }
