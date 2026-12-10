@@ -112,7 +112,7 @@ body.is-live{background:#000;overflow:hidden;height:100vh}
 .stage{width:1920px;height:1080px;position:absolute;left:50%;top:50%;transform-origin:center;overflow:hidden;display:grid;grid-template-rows:96px 1fr var(--bn,0px) var(--tk,72px);grid-template-areas:"head" "main" "r3" "r4";background:radial-gradient(900px 600px at 50% 55%,color-mix(in srgb,var(--heat) 13%,transparent),transparent 70%),radial-gradient(1200px 500px at 85% -10%,rgba(91,208,119,.10),transparent 70%),var(--bg);transition-property:background,grid-template-rows;transition-duration:1.5s,.6s}
 .stage::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 160px rgba(0,0,0,.35);transition-property:box-shadow;transition-duration:1.5s;transition-timing-function:var(--ease)}
 .off{opacity:0 !important;transform:translateY(8px);pointer-events:none}
-.stage .pn,.stage .ticker,.stage .live-pill,.stage #clock,.stage #logo{transition-property:opacity,transform;transition-duration:.25s;transition-timing-function:var(--ease)}
+.stage .pn,.stage .ticker,.stage .live-pill,.stage #clock,.stage #logo,.stage .hz-legend{transition-property:opacity,transform;transition-duration:var(--d-panel);transition-timing-function:var(--ease-out)}
 
 .st-head{display:flex;align-items:center;justify-content:space-between;padding:0 44px;border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:18px}
@@ -1092,12 +1092,15 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 .fd.up{color:#FF8A7A}.fd.down{color:#7FE39A}.fd.same{color:var(--muted);font-weight:600}
 
 /* ---------- Hazard layers (2D SVG, 3D WebGL, stream legend & Hazards tab) ---------- */
-.map-svg .hz-img{opacity:.82;pointer-events:none}
+.map-svg .hz-img{opacity:.82;pointer-events:none;animation:hzIn var(--d-panel) var(--ease-out) both}
 .map-svg .hz-img.hz-life{opacity:.92}
+@keyframes hzIn{from{opacity:0}}
 .map-svg .land-edges{pointer-events:none}
 .map-svg .land-edges .town{fill:none;stroke:rgba(233,242,236,.85);stroke-width:1.6;vector-effect:non-scaling-stroke}
 .map-svg .land-edges .town.spot,.map-svg .land-edges .town.sel{stroke:#fff;stroke-width:2.6}
 .hz-legend{position:static;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;max-width:100%;padding:8px 14px;border-radius:12px;background:rgba(6,18,12,.82);backdrop-filter:blur(8px);box-shadow:inset 0 0 0 1px rgba(233,242,236,.16);font-size:14px;color:var(--ink)}
+.hz-legend.off{max-height:0;padding-top:0;padding-bottom:0;margin:0;overflow:hidden;border:0;box-shadow:none}
+.hz-legend.turn > *{animation:tipsIn var(--d-panel) var(--ease-out) both}
 .on-screen-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-bottom:14px}
 .on-screen-head .lb{margin-bottom:0}
 .on-screen-head .btns{gap:8px}

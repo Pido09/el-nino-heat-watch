@@ -1,6 +1,6 @@
 {
-  "ver": "v47",
+  "ver": "v48",
   "notes": [
-    "Clip barangay border lines cleanly at municipal borders and coastlines"
+    "Smooth cross-fade and fade-in/out transitions on live view"
   ]
 }

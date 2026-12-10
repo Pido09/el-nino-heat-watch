@@ -273,15 +273,20 @@ function setAnn(html){
   clearTimeout(LIVE.annT); LIVE.annT = setTimeout(function(){ col.innerHTML = LIVE.annHtml; }, 320);
 }
 
-/* the hazard layer key: shows the active hazard's severity swatches and optional lifelines */
+/* the hazard layer key: fades in/out smoothly and pulses gently when switching hazard types */
 function setHazardLegend(hz, life){
   var box = document.getElementById('hzlegend'); if (!box) return;
+  var key = (hz || '') + ':' + (life ? 1 : 0);
+  if (box.dataset.k === key) return;
+  box.dataset.k = key;
   var m = hz && typeof HAZARD_META === 'object' ? HAZARD_META[hz] : null;
-  if (!m && !life){ box.hidden = true; box.innerHTML = ''; return; }
+  if (!m && !life){ box.classList.add('off'); return; }
   var items = m ? m.classes.map(function(c){ return '<span class="hz-k"><i style="background:' + c.color + '"></i>' + esc(c.label) + '</span>'; }).join('') : '';
   if (life) items += '<span class="hz-k"><i class="hz-line"></i>National road</span>';
   box.innerHTML = '<div class="hz-lt">' + ic('shield') + '<span>' + esc(m ? m.name : 'Lifelines') + '</span></div><div class="hz-lk">' + items + '</div>';
-  box.hidden = false;
+  var wasOff = box.classList.contains('off');
+  box.classList.remove('off');
+  if (!wasOff && !lessMotion()){ box.classList.remove('turn'); void box.offsetWidth; box.classList.add('turn'); }
 }
 
 /* the map key, kept in step with the markers: a new type fades in where it belongs, an ended one fades out,

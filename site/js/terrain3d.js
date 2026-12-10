@@ -86,6 +86,9 @@ function create(el, opts){
   /* the ground texture (painted on a canvas) */
   const tex = document.createElement('canvas'); tex.width = TEX_W; tex.height = TEX_H;
   const tg = tex.getContext('2d');
+  const prevTex = document.createElement('canvas'); prevTex.width = TEX_W; prevTex.height = TEX_H;
+  const nextTex = document.createElement('canvas'); nextTex.width = TEX_W; nextTex.height = TEX_H;
+  let texBlend = null;
   const texture = new THREE.CanvasTexture(tex); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const groundMat = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.95, metalness: 0 });
   /* see-through mode: the ground fades out towards its edges (no straight cut where the picture ends) */
@@ -100,7 +103,7 @@ function create(el, opts){
   const hzImgs = {}, hzLoading = {};
   function ensureHazardImg(key){
     if (!key || hzImgs[key] || hzLoading[key]) return;
-    hzLoading[key] = loadImage('data/hazard-' + key + '.png?v=' + APP_VER).then(function(img){ hzImgs[key] = img; if (H) paintGround(); }).catch(function(){});
+    hzLoading[key] = loadImage('data/hazard-' + key + '.png?v=' + APP_VER).then(function(img){ hzImgs[key] = img; if (H) paintGround(true); }).catch(function(){});
   }
   if (state.hazard) ensureHazardImg(state.hazard);
   if (state.lifelines) ensureHazardImg('lifelines');
@@ -199,23 +202,37 @@ function create(el, opts){
       tg.globalAlpha = f.wide ? 0.12 : f.soon ? 0.45 : dark ? 0.62 : f.mode === 'some' ? 0.5 : 0.34; tg.drawImage(fillLayer, 0, 0); tg.globalAlpha = 1;
     });
   }
-  function paintGround(){
+  function paintGround(crossfade){
     if (!H) return;
+    const animate = crossfade && !lessMotion() && ground;
+    if (animate){ prevTex.getContext('2d').drawImage(tex, 0, 0); }
+    const out = animate ? nextTex.getContext('2d') : tg;
     const sx = TEX_W / BOX.w, sy = TEX_H / BOX.h, toTex = function(p){ return [(p[0] - BOX.x) * sx, (p[1] - BOX.y) * sy]; };
-    const tracePolys = function(list){ list.forEach(function(poly){ poly.forEach(function(r){ r.forEach(function(p, i){ const q = toTex(p); if (i) tg.lineTo(q[0], q[1]); else tg.moveTo(q[0], q[1]); }); tg.closePath(); }); }); };
-    tg.drawImage(baseFor(state.satellite && sat ? 'satellite' : 'simple'), 0, 0);
+    const tracePolys = function(list){ list.forEach(function(poly){ poly.forEach(function(r){ r.forEach(function(p, i){ const q = toTex(p); if (i) out.lineTo(q[0], q[1]); else out.moveTo(q[0], q[1]); }); out.closePath(); }); }); };
+    out.drawImage(baseFor(state.satellite && sat ? 'satellite' : 'simple'), 0, 0);
+    /* paintFills and blackout draw onto tg; if animating, copy into nextTex via out */
+    if (animate){ tg.drawImage(nextTex, 0, 0); }
     paintFills(toTex); blackout();
     if (state.hazard && hzImgs[state.hazard]){ tg.save(); tg.globalAlpha = 0.84; tg.drawImage(hzImgs[state.hazard], 0, 0, TEX_W, TEX_H); tg.restore(); }
     if (state.lifelines && hzImgs.lifelines){ tg.save(); tg.globalAlpha = 0.92; tg.drawImage(hzImgs.lifelines, 0, 0, TEX_W, TEX_H); tg.restore(); }
     /* the spotlight town a touch brighter; all borders cased (dark halo + crisp light line) so they read over hazards */
     shapes.forEach(function(s){
       const spot = s.id === state.spotlight;
-      tg.beginPath(); tracePolys(s.polys);
+      tg.beginPath();
+      s.polys.forEach(function(poly){ poly.forEach(function(r){ r.forEach(function(p, i){ const q = toTex(p); if (i) tg.lineTo(q[0], q[1]); else tg.moveTo(q[0], q[1]); }); tg.closePath(); }); });
       if (spot){ tg.fillStyle = 'rgba(255,255,255,.10)'; tg.fill('evenodd'); }
       tg.lineJoin = 'round';
       tg.strokeStyle = 'rgba(6,18,12,.58)'; tg.lineWidth = spot ? 5.0 : 3.4; tg.stroke();
       tg.strokeStyle = spot ? 'rgba(255,255,255,.96)' : 'rgba(233,242,236,.85)'; tg.lineWidth = spot ? 3.0 : 2.0; tg.stroke();
     });
+    if (animate){
+      nextTex.getContext('2d').drawImage(tex, 0, 0);
+      tg.drawImage(prevTex, 0, 0);
+      texBlend = { t0: performance.now(), ms: 460 };
+      kick();
+    } else {
+      texBlend = null;
+    }
     texture.needsUpdate = true;
   }
 
@@ -846,6 +863,13 @@ function create(el, opts){
     if (sky){ tickClouds(dt); tickBirds(t, dt); moving = true; }
     else { tickClouds(1); birds.visible = false; }
     if (tickLights(lessMotion() ? 1 : dt)) moving = true;
+    if (texBlend){
+      const k = Math.min(1, (t - texBlend.t0) / texBlend.ms), a = ease(k);
+      tg.globalAlpha = 1; tg.drawImage(prevTex, 0, 0);
+      tg.globalAlpha = a; tg.drawImage(nextTex, 0, 0);
+      tg.globalAlpha = 1; texture.needsUpdate = true;
+      if (k >= 1) texBlend = null; else moving = true;
+    }
     /* the white-out: strongest when the gliding camera is in the middle of the cloud layer */
     const camY = camera.position.y, mid = (CLOUD_LOW + CLOUD_HIGH) / 2, half = (CLOUD_HIGH - CLOUD_LOW) / 2 + 60;
     const vo = el.classList.contains('t3-landing') ? 0 : Math.max(0, 1 - Math.abs(camY - mid) / half) * skyNow.op * 0.55 * cloudFly;
@@ -914,7 +938,7 @@ function create(el, opts){
       if (state.hazard) ensureHazardImg(state.hazard);
       if (state.lifelines) ensureHazardImg('lifelines');
       if (!H) return;
-      if (was.satellite !== state.satellite || was.spotlight !== state.spotlight || was.hazard !== state.hazard || was.lifelines !== state.lifelines || JSON.stringify(was.fills || []) !== JSON.stringify(state.fills || [])) paintGround();
+      if (was.satellite !== state.satellite || was.spotlight !== state.spotlight || was.hazard !== state.hazard || was.lifelines !== state.lifelines || JSON.stringify(was.fills || []) !== JSON.stringify(state.fills || [])) paintGround(true);
       if (JSON.stringify(was.marked) !== JSON.stringify(state.marked) || was.heat !== state.heat) paintLabels();
       if (was.night !== state.night || was.scene !== state.scene) paintPlaces();
       kick();
