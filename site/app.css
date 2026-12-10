@@ -1092,7 +1092,7 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 .fd.up{color:#FF8A7A}.fd.down{color:#7FE39A}.fd.same{color:var(--muted);font-weight:600}
 
 /* ---------- Hazard layers (2D SVG, 3D WebGL, stream legend & Hazards tab) ---------- */
-.map-svg .hz-img{opacity:.82;pointer-events:none;animation:hzIn var(--d-panel) var(--ease-out) both}
+.map-svg .hz-img{opacity:.82;pointer-events:none}   /* no fade-in here: a redrawn map (town click, tour stop) would blink the layer; a new layer cross-fades instead */
 .map-svg .hz-img.hz-life{opacity:.92}
 @keyframes hzIn{from{opacity:0}}
 .map-svg .land-edges{pointer-events:none}
@@ -1171,3 +1171,7 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 #view.has-focus .oa-col > .pn:not(.is-focus){opacity:.28;filter:saturate(.6);transition:opacity .3s var(--ease-out),filter .3s}
 .oa-col > .pn{transition:opacity .3s var(--ease-out),filter .3s}
 .oa-col > .pn.is-focus{position:relative;z-index:6;box-shadow:0 0 0 2px var(--mint),0 30px 80px rgba(0,0,0,.6)}
+
+/* Hazards tab, 2D: a new map fades in over the old one (only once its pictures are ready), then the old one goes */
+.hz-stage .map-svg.hz-swap{position:absolute;inset:0;opacity:0;transition:opacity .28s var(--ease-out)}
+.hz-stage .map-svg.hz-swap.on{opacity:1}

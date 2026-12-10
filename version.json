@@ -1,6 +1,6 @@
 {
-  "ver": "v50",
+  "ver": "v51",
   "notes": [
-    "On air: stream preview in the middle with storm day under it, heat index on the left, on-screen, ticker and banner on the right, each side scrolls on its own; Hazards: switching layers keeps the 3D map and cross-fades, and new data no longer redraws the tab"
+    "Hazards 2D: a new layer fades in over the old one once its picture is ready; hazard layers no longer blink when the map redraws (town clicks, tour stops)"
   ]
 }

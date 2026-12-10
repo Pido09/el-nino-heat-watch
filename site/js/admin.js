@@ -761,6 +761,21 @@ function hzRefresh(){
 function preloadHazards(){
   if (ADM.hz.pre) return; ADM.hz.pre = HAZARD_IDS.concat(['lifelines']).map(function(k){ var im = new Image(); im.src = 'data/hazard-' + k + '.png?v=' + APP_VER; return im; });
 }
+/* 2D: the new map waits until its pictures are decoded, then fades in over the old one (no blank moment between layers).
+   A newer change cancels an older one still waiting. */
+function hzSwap2D(box, html){
+  var old = box.querySelector('svg.map-svg');
+  if (!old || lessMotion()){ box.innerHTML = html; return; }
+  var h = ADM.hz, token = h.swap = (h.swap || 0) + 1, v = '.png?v=' + APP_VER;
+  var srcs = [h.layer ? 'data/hazard-' + h.layer + v : '', h.lifelines ? 'data/hazard-lifelines' + v : '', h.sat ? 'data/satellite.jpg?v=' + APP_VER : ''].filter(Boolean);
+  Promise.all(srcs.map(function(u){ var im = new Image(); im.src = u; return im.decode ? im.decode().catch(function(){}) : Promise.resolve(); })).then(function(){
+    if (token !== h.swap || !box.isConnected) return;
+    var tmp = document.createElement('div'); tmp.innerHTML = html; var nw = tmp.firstElementChild; if (!nw) return;
+    nw.classList.add('hz-swap'); box.appendChild(nw);
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){ nw.classList.add('on'); }); });
+    setTimeout(function(){ if (token !== h.swap) return; box.querySelectorAll('svg.map-svg').forEach(function(x){ if (x !== nw) x.remove(); }); nw.classList.remove('hz-swap', 'on'); }, 320);
+  });
+}
 function drawHazardView(){
   preloadHazards();
   var box = document.getElementById('hz-map'); if (!box) return;
@@ -778,7 +793,7 @@ function drawHazardView(){
     } else {
       if (h.t3){ h.t3.destroy(); h.t3 = null; }
       var sel = {}; if (h.town) sel[h.town] = true;
-      box.innerHTML = mapSVG(g.towns, g.neighbors, { hazard: h.layer, lifelines: h.lifelines, satellite: h.sat, spotlight: h.town || null, selected: sel, labels: 'full', interactive: true });
+      hzSwap2D(box, mapSVG(g.towns, g.neighbors, { hazard: h.layer, lifelines: h.lifelines, satellite: h.sat, spotlight: h.town || null, selected: sel, labels: 'full', interactive: true }));
     }
   }, function(){ box.innerHTML = '<p class="hint">Map data unavailable.</p>'; });
   loadHazards().then(renderHazardTables);
