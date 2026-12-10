@@ -214,7 +214,7 @@ function renderLive(){
   }
   setRegion('tickbadge', esc(fmtTime(now)));
   show('ticker', W.ticker && lines.length > 0);
-  layoutStage(W.heat || !!tipsHtml, fuelTurn || (W.announcements && shown.length > 0), W.ticker && lines.length > 0, W.breaking && !!b.text, s.live.bannerPos === 'below');
+  layoutStage(W.heat || !!pick, fuelTurn || (W.announcements && shown.length > 0), W.ticker && lines.length > 0, W.breaking && !!b.text, s.live.bannerPos === 'below');
 }
 
 /* Whatever is switched off gives its room to the map: the side columns and the ticker row close up
