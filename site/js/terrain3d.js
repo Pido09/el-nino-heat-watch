@@ -495,7 +495,7 @@ function create(el, opts){
   function groundY(mx, my){ if (!H) return 0; const m = metresAt(H, mx, my) * (opts.seeThrough ? edgeFade(mx, my) : 1); return m > 0.5 ? lift(m) + 0.12 : 0; }
   /* a line of points (map units) laid on the ground: long steps are split so the line follows the hills */
   /* inside the province or not, from a small picture of the towns (quicker than testing each point against each town) */
-  let inMask = null;
+  let inMask = null, bgyMask = null;
   function inside(x, y){
     if (!inMask){
       const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
@@ -505,12 +505,25 @@ function create(el, opts){
     const X = Math.floor((x - BOX.x) / BOX.w * inMask.S), Y = Math.floor((y - BOX.y) / BOX.h * inMask.S);
     return X >= 0 && Y >= 0 && X < inMask.S && Y < inMask.S && inMask.d[(Y * inMask.S + X) * 4] > 128;
   }
-  function drape(points, alpha, pos, col, dimOutside, yOff){
+  /* strictly inside a municipality, clear of town borders and coastlines (so barangay lines stop at the border) */
+  function strictlyInside(x, y){
+    if (!bgyMask){
+      const W2 = 1024, H2 = Math.round(1024 * BOX.h / BOX.w), c = document.createElement('canvas'); c.width = W2; c.height = H2; const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.beginPath(); shapes.forEach(function(sh){ sh.polys.forEach(function(p){ p.forEach(function(r){ r.forEach(function(q, i){ const X = (q[0] - BOX.x) / BOX.w * W2, Y = (q[1] - BOX.y) / BOX.h * H2; if (i) g.lineTo(X, Y); else g.moveTo(X, Y); }); g.closePath(); }); }); }); g.fill('evenodd');
+      g.strokeStyle = '#000'; g.lineWidth = 4; g.lineJoin = 'round'; g.stroke();
+      bgyMask = { w: W2, h: H2, d: g.getImageData(0, 0, W2, H2).data };
+    }
+    const X = Math.floor((x - BOX.x) / BOX.w * bgyMask.w), Y = Math.floor((y - BOX.y) / BOX.h * bgyMask.h);
+    return X >= 0 && Y >= 0 && X < bgyMask.w && Y < bgyMask.h && bgyMask.d[(Y * bgyMask.w + X) * 4] > 128;
+  }
+  function drape(points, alpha, pos, col, dimOutside, yOff, clipTown){
     const liftY = yOff || 0.7;
     for (let i = 1; i < points.length; i++){
       const a = points[i - 1], b = points[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3));
       for (let j = 0; j < n; j++){
         const t0 = j / n, t1 = (j + 1) / n;
+        const mx = a[0] + (b[0] - a[0]) * ((t0 + t1) / 2), my = a[1] + (b[1] - a[1]) * ((t0 + t1) / 2);
+        if (clipTown && !strictlyInside(mx, my)) continue;
         [t0, t1].forEach(function(t){
           const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, w = W(x, y);
           pos.push(w.x, groundY(x, y) + liftY, w.z); col.push(1, 1, 1, alpha * (opts.seeThrough ? edgeFade(x, y) : 1) * (dimOutside && !inside(x, y) ? 0.22 : 1));
@@ -532,10 +545,12 @@ function create(el, opts){
     (data.roads || []).forEach(function(r){ jobs.push(function(){ drape(unpack(r.p), r.c === 0 ? 1 : r.c === 1 ? 0.7 : 0.45, rp, rc, true); }); });
     (data.bgy || []).forEach(function(b){ jobs.push(function(){
       let big = null, bigA = 0;
-      b.p.forEach(function(f){ const ring = unpack(f); drape(ring, 1, bp, bc, false, 0.95); const a = mapArea(ring); if (a > bigA){ bigA = a; big = ring; } });
+      const rings = b.p.map(unpack);
+      rings.forEach(function(ring){ const a = mapArea(ring); if (a > bigA){ bigA = a; big = ring; } });
       const id = idOf[b.m]; if (!id || !big) return;
-      (bgyPolys[id] = bgyPolys[id] || {})[normBgy(b.n)] = b.p.map(unpack);   // for colouring barangays
-      const c = mapCentroid(big);
+      const c = mapCentroid(big), clip = inside(c[0], c[1]);
+      rings.forEach(function(ring){ drape(ring, 1, bp, bc, false, 0.95, clip); });
+      (bgyPolys[id] = bgyPolys[id] || {})[normBgy(b.n)] = rings;   // for colouring barangays
       (byTown[id] = byTown[id] || []).push({ name: b.n, at: W(c[0], c[1]).setY(groundY(c[0], c[1]) + 2), area: bigA });
     }); });
     let i = 0;

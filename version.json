@@ -1,6 +1,6 @@
 {
-  "ver": "v46",
+  "ver": "v47",
   "notes": [
-    "Sharpen municipal and barangay border lines in 3D and 2D"
+    "Clip barangay border lines cleanly at municipal borders and coastlines"
   ]
 }
