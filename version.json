@@ -1,6 +1,6 @@
 {
-  "ver": "v49",
+  "ver": "v50",
   "notes": [
-    "Sharp municipal borders drawn as 3D lines (no grey casing); barangay lines only for the town on screen, softer, meeting the town border; stream no longer stops when the Heat index widget is off"
+    "On air: stream preview in the middle with storm day under it, heat index on the left, on-screen, ticker and banner on the right, each side scrolls on its own; Hazards: switching layers keeps the 3D map and cross-fades, and new data no longer redraws the tab"
   ]
 }

@@ -1149,3 +1149,25 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 .hz-pill.hz-landslide{background:rgba(168,16,26,.28);color:#FCA5A5}
 .hz-pill.hz-liquefaction{background:rgba(254,176,36,.22);color:#FCD34D}
 .hz-pill.hz-tsunami{background:rgba(169,0,230,.24);color:#E9D5FF}
+
+/* ---------- On air on wide screens: the stream preview in the middle, the controls either side ----------
+   The page itself does not scroll; each side scrolls on its own, so the preview and every control stay close. */
+.oa-col{display:contents}
+@media (min-width: 1280px){
+  .pnl-main.v-onair{max-width:none;display:grid;grid-template-columns:minmax(330px,1fr) minmax(460px,1.5fr) minmax(330px,1fr);align-items:stretch;
+    height:calc(100dvh - var(--oa-top,73px));padding-top:20px;padding-bottom:20px;gap:20px;overflow:hidden}
+  .pnl-main.v-onair{grid-template-rows:auto minmax(0,1fr)}
+  .pnl-main.v-onair > :first-child{grid-column:2;grid-row:1;position:static;align-self:start}
+  .pnl-main.v-onair .oa-col{display:flex;flex-direction:column;gap:20px;grid-row:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+    padding:2px 6px 24px 2px;margin-right:-6px;scrollbar-width:thin;scrollbar-color:rgba(91,208,119,.35) transparent;scrollbar-gutter:stable}
+  .pnl-main.v-onair .oa-left{grid-column:1;grid-row:1 / span 2}
+  .pnl-main.v-onair .oa-right{grid-column:3;grid-row:1 / span 2}
+  .pnl-main.v-onair .oa-mid{grid-column:2;grid-row:2}
+  .pnl-main.v-onair .oa-col > .pn{flex:none}
+  /* a soft fade at the bottom of each side says there is more below */
+  .pnl-main.v-onair .oa-col{-webkit-mask-image:linear-gradient(#000 calc(100% - 28px),transparent);mask-image:linear-gradient(#000 calc(100% - 28px),transparent)}
+  .v-onair .oa-col .row2{grid-template-columns:minmax(0,1fr)}
+}
+#view.has-focus .oa-col > .pn:not(.is-focus){opacity:.28;filter:saturate(.6);transition:opacity .3s var(--ease-out),filter .3s}
+.oa-col > .pn{transition:opacity .3s var(--ease-out),filter .3s}
+.oa-col > .pn.is-focus{position:relative;z-index:6;box-shadow:0 0 0 2px var(--mint),0 30px 80px rgba(0,0,0,.6)}

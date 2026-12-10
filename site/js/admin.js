@@ -236,8 +236,10 @@ function previewFrame(){ return '<iframe src="/live?preview=1" title="Preview of
 function smallDevice(){ return innerWidth < 760 || (window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 760); }
 function viewOnAir(s){
   var L = s.live;
-  return viewHeat(s) +   // the heat index is the thing changed most, so it is right here too
-    stormSection(s) +
+  /* wide screens: the heat index on the left, the stream preview with storm day under it in the middle, what shows on screen,
+     the ticker and the banner on the right; each side scrolls on its own, so nothing is far away */
+  return '<div class="oa-col oa-left">' + viewHeat(s) +   // the heat index is the thing changed most, so it is right here too
+    '</div><div class="oa-col oa-mid">' + stormSection(s) + '</div><div class="oa-col oa-right">' +
     '<section class="pn"><div class="on-screen-head"><div class="lb">On screen</div><div class="btns"><button type="button" class="btn ghost" data-act="widgetsAll" data-on="1">Turn all on</button><button type="button" class="btn ghost" data-act="widgetsAll" data-on="0">Turn all off</button></div></div><div class="switches">' + WIDGET_LABEL.map(function(w){ return toggle('w-' + w[0], w[1], L.widgets[w[0]], 'data-widget="' + w[0] + '"'); }).join('') + '</div>' +
     '<div class="row2">' + field('scene', 'Weather scene', '<select id="f-scene" data-live="scene">' + options(Object.keys(SCENE_NAMES).map(function(k){ return [k, k === 'auto' ? 'Auto (time, weather and heat level)' : SCENE_NAMES[k]]; }), L.scene) + '</select>', 'Auto is showing: ' + esc(SCENE_NAMES[sceneFor(Object.assign({}, s, { live: Object.assign({}, L, { scene: 'auto' }) }), heatStatus(s, serverNow()).level.level, serverNow())]) + (s.weather ? ' (weather read at ' + esc(fmtTime(s.weather.at)) + ')' : ' (no weather reading yet)')) +
     field('spotlight', 'Spotlight', '<select id="f-spotlight" data-live="spotlight">' + options([['all-tour', 'Town tour (all 12 municipalities)'], ['tour', 'Towns with announcements'], ['none', 'Off (whole province)']].concat(TOWNS.map(function(t){ return [t.id, 'Pin: ' + t.name]; })), L.spotlight || 'tour') + '</select>', 'Town tour visits all 12 municipalities; Towns with announcements visits only active ones.') + '</div>' +
@@ -256,7 +258,7 @@ function viewOnAir(s){
     field('kind', 'Type of message', '<select id="f-kind" name="kind">' + options(kindChoices(L.breaking.kind).filter(function(k){ return k !== 'general'; }).map(function(k){ return [k, KIND_LABEL[k]]; }).concat([['typhoon', 'Typhoon']]).concat(!KIND_HIDDEN.general || L.breaking.kind === 'general' ? [['general', KIND_LABEL.general]] : []), L.breaking.kind || 'general') + '</select>') +
     (function(){ var b = suggestions(s, serverNow()).banner; return b.length ? '<div class="chips sug" role="group" aria-label="Suggestions"><span class="hint">Suggestions:</span>' + b.map(function(x){ return '<button type="button" class="chip" data-act="sugBanner" data-k="' + esc(x.kind) + '" data-t="' + esc(x.text) + '">' + ic(x.kind === 'typhoon' ? 'typhoon' : KIND_ICON[x.kind]) + esc(x.text) + '</button>'; }).join('') + '</div>' : ''; })() +
     field('bannerPos', 'Where it shows', '<div class="seg" role="radiogroup">' + [['above', 'Above the ticker'], ['below', 'Below the ticker']].map(function(o){ return '<label><input type="radio" name="bannerPos" value="' + o[0] + '" data-live="bannerPos"' + ((L.bannerPos || 'above') === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>') +
-    '<div class="btns"><button class="btn primary" type="submit">Show banner</button><button class="btn" type="button" data-act="clearBanner">Clear banner</button></div></form>';
+    '<div class="btns"><button class="btn primary" type="submit">Show banner</button><button class="btn" type="button" data-act="clearBanner">Clear banner</button></div></form></div>';
 }
 /* Storm day: the wind signal and the actions a typhoon morning needs, in one place */
 function stormSection(s){
@@ -748,7 +750,19 @@ function viewHazards(s){
   '</section>' +
   '<section class="pn hz-table-pn" id="hz-tables"><div class="lb">Disaster-prone municipalities & barangays</div><p class="hint">Loading exposure data…</p></section>';
 }
+/* the bar and the key are swapped for fresh copies; the map (2D or 3D) is only told what changed */
+function hzRefresh(){
+  var pn = document.querySelector('.hz-map-pn'); if (!pn){ render(true); return; }
+  var tmp = document.createElement('div'); tmp.innerHTML = viewHazards(ADM.state);
+  ['.hz-bar', '.hz-leg-bar'].forEach(function(sel){ var a = pn.querySelector(sel), b = tmp.querySelector(sel); if (a && b) a.replaceWith(b); });
+  drawHazardView();
+}
+/* the five overlay pictures are fetched once, so the first switch to each layer is not a blank moment */
+function preloadHazards(){
+  if (ADM.hz.pre) return; ADM.hz.pre = HAZARD_IDS.concat(['lifelines']).map(function(k){ var im = new Image(); im.src = 'data/hazard-' + k + '.png?v=' + APP_VER; return im; });
+}
 function drawHazardView(){
+  preloadHazards();
   var box = document.getElementById('hz-map'); if (!box) return;
   var h = ADM.hz;
   loadGeo().then(function(g){
@@ -831,6 +845,7 @@ function render(force){
   if (!force && view.querySelector('form.dirty')){ var hn = document.getElementById('heat-now'); if (hn) hn.outerHTML = heatNow(ADM.state); return; }
   var sum = document.getElementById('now-sum'); if (sum) sum.innerHTML = nowSummary(ADM.state);
   if (!force && t === 'onair' && ADM.rendered === 'onair'){ syncOnAir(); return; }
+  if (!force && t === 'hazards' && ADM.rendered === 'hazards') return;
   /* if a section ever fails to draw, say so on the page instead of leaving it blank */
   if (t !== 'hazards' && ADM.hz && ADM.hz.t3){ ADM.hz.t3.destroy(); ADM.hz.t3 = null; }
   if (!view.querySelector('#pg')) view.innerHTML = previewSection(ADM.state) + '<div id="pg"></div>';
@@ -960,10 +975,10 @@ function onClick(ev){
   var b = ev.target.closest('[data-act]'); if (!b) return;
   var act = b.getAttribute('data-act'), id = b.getAttribute('data-id');
   if (act === 'widgetsAll'){ var w = {}, on = b.getAttribute('data-on') === '1'; WIDGET_LABEL.forEach(function(x){ w[x[0]] = on; }); send({ type: 'live.set', widgets: w }); return; }
-  if (act === 'hzLayer'){ ADM.hz.layer = b.getAttribute('data-v'); render(true); return; }
+  if (act === 'hzLayer'){ ADM.hz.layer = b.getAttribute('data-v'); hzRefresh(); return; }
   if (act === 'hzView'){ ADM.hz.view3d = b.getAttribute('data-v') === '3d'; render(true); return; }
-  if (act === 'hzSat'){ ADM.hz.sat = b.getAttribute('data-v') === '1'; render(true); return; }
-  if (act === 'hzLife'){ ADM.hz.lifelines = b.checked; drawHazardView(); return; }
+  if (act === 'hzSat'){ ADM.hz.sat = b.getAttribute('data-v') === '1'; hzRefresh(); return; }
+  if (act === 'hzLife'){ ADM.hz.lifelines = b.checked; hzRefresh(); return; }
   if (act === 'hzTown'){ ADM.hz.town = ADM.hz.town === id ? '' : id; drawHazardView(); return; }
   if (act === 'reload') location.reload();
   if (act === 'liveView'){ liveView(); return; }

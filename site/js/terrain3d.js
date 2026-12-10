@@ -100,10 +100,10 @@ function create(el, opts){
   }
 
   let ground = null, H = null, sat = null, state = { spotlight: null, marked: {}, satellite: !!opts.satellite, hazard: opts.hazard || '', lifelines: !!opts.lifelines, signal: 0, heat: '#8FA699' };
-  const hzImgs = {}, hzLoading = {};
+  const hzImgs = {}, hzLoading = {}, hzFailed = {};
   function ensureHazardImg(key){
     if (!key || hzImgs[key] || hzLoading[key]) return;
-    hzLoading[key] = loadImage('data/hazard-' + key + '.png?v=' + APP_VER).then(function(img){ hzImgs[key] = img; if (H) paintGround(true); }).catch(function(){});
+    hzLoading[key] = loadImage('data/hazard-' + key + '.png?v=' + APP_VER).then(function(img){ hzImgs[key] = img; if (H) paintGround(true); }).catch(function(){ hzFailed[key] = 1; if (H) paintGround(true); });
   }
   if (state.hazard) ensureHazardImg(state.hazard);
   if (state.lifelines) ensureHazardImg('lifelines');
@@ -950,7 +950,8 @@ function create(el, opts){
       if (state.hazard) ensureHazardImg(state.hazard);
       if (state.lifelines) ensureHazardImg('lifelines');
       if (!H) return;
-      if (was.satellite !== state.satellite || was.spotlight !== state.spotlight || was.hazard !== state.hazard || was.lifelines !== state.lifelines || JSON.stringify(was.fills || []) !== JSON.stringify(state.fills || [])) paintGround(true);
+      const waiting = (state.hazard && !hzImgs[state.hazard] && !hzFailed[state.hazard]) || (state.lifelines && !hzImgs.lifelines && !hzFailed.lifelines);   // ensureHazardImg repaints when it arrives
+      if (!waiting && (was.satellite !== state.satellite || was.spotlight !== state.spotlight || was.hazard !== state.hazard || was.lifelines !== state.lifelines || JSON.stringify(was.fills || []) !== JSON.stringify(state.fills || []))) paintGround(true);
       if (JSON.stringify(was.marked) !== JSON.stringify(state.marked) || was.heat !== state.heat) paintLabels();
       if (was.night !== state.night || was.scene !== state.scene) paintPlaces();
       kick();
