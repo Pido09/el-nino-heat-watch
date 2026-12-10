@@ -332,11 +332,16 @@ function writeAreas(form, ar){ form.querySelector('#f-areas').value = JSON.strin
 function drawAreas(form){
   var box = form.querySelector('#area-box'); if (!box) return;
   var f = readForm(form);
-  if (f.allTowns){ box.innerHTML = '<p class="hint">All towns: the whole province.</p>'; return; }
+  if (f.allTowns){ box.dataset.k = ''; box.innerHTML = '<p class="hint">All towns: the whole province.</p>'; return; }
   var towns = f.towns || [];
-  if (!towns.length){ box.innerHTML = '<p class="hint">Pick towns above, then choose barangays here if only some are affected.</p>'; return; }
+  if (!towns.length){ box.dataset.k = ''; box.innerHTML = '<p class="hint">Pick towns above, then choose barangays here if only some are affected.</p>'; return; }
   if (!BGY){ box.innerHTML = '<p class="hint">Loading the barangays\u2026</p>'; loadBgys().then(function(){ drawAreas(form); }); return; }
   var ar = readAreas(form);
+  /* typing the title or details does not touch the picker (redrawing it on every key lost keyboard focus and was slow) */
+  var key = JSON.stringify([towns, ar]); if (box.dataset.k === key && box.firstElementChild) return; box.dataset.k = key;
+  /* the button that was pressed keeps keyboard focus across the redraw (matched by its data- attributes) */
+  var fa = box.contains(document.activeElement) ? document.activeElement : null, fsel = fa ? [].filter.call(fa.attributes, function(x){ return /^data-/.test(x.name); }).map(function(x){ return '[' + x.name + '="' + String(x.value).replace(/["\\]/g, '\\$&') + '"]'; }).join('') : '';
+  setTimeout(function(){ if (!fsel) return; try { var n = box.querySelector(fsel); if (n) n.focus({ preventScroll: true }); } catch (e) {} }, 0);
   box.innerHTML = towns.map(function(id){
     var z = ar[id] || { mode: 'all' }, list = BGY[id] || [], name = townById(id).name;
     var count = z.mode === 'some' ? (z.in.length + ' barangay' + (z.in.length === 1 ? '' : 's') + (z.part.length ? ', part of ' + z.part.length : '')) : z.mode === 'except' ? 'all except ' + z.out.length : 'whole town';
@@ -853,17 +858,27 @@ function renderHazardTables(d){
     }).filter(Boolean).join('') || '<span class="hint">Minimal</span>';
     return '<tr><td><b>' + esc(b.name) + '</b></td><td>' + esc(tn) + '</td><td class="num">' + b.exposed.toFixed(1) + '%</td><td class="num">' + b.high.toFixed(1) + '%</td><td class="hz-pills">' + badges + '</td></tr>';
   }).join('');
-  wrap.innerHTML = '<div class="lb">Municipalities prone to ' + esc(layer ? HAZARD_META[layer].name.toLowerCase() : 'disasters') + '</div>' +
-    '<p class="hint">Click a municipality to inspect its barangays and focus the map. Bar shows total % exposed (bright = high / very high).</p>' +
-    '<div class="hz-towns">' + townCards + '</div>' +
-    '<div class="hz-bgy-head"><div class="lb">Barangays (' + bgys.length + (bgys.length > 60 ? ', top 60 shown' : '') + ')</div>' +
-      '<div class="hz-filters">' +
-        (h.town ? '<button type="button" class="btn ghost" data-act="hzTown" data-id="">All towns</button>' : '') +
-        '<input type="search" id="hz-q" placeholder="Filter barangay or town…" value="' + esc(h.q) + '">' +
-      '</div></div>' +
-    '<div class="hz-tbl-wrap"><table class="hz-tbl"><thead><tr><th>Barangay</th><th>Municipality</th><th>' + esc(metricLabel) + '</th><th>High / Very High</th><th>Notable hazards (≥10%)</th></tr></thead><tbody>' +
-      (rows || '<tr><td colspan="5" class="hint">No matching barangays.</td></tr>') +
-    '</tbody></table></div>';
+  /* the filter box is drawn once and never replaced while it is on the page: replacing it took the cursor out after one letter.
+     Everything around it (heading, town cards, count, table) is refreshed in place. */
+  var parts = {
+    'hz-title': 'Municipalities prone to ' + esc(layer ? HAZARD_META[layer].name.toLowerCase() : 'disasters'),
+    'hz-towns': townCards,
+    'hz-bgy-lb': 'Barangays (' + bgys.length + (bgys.length > 60 ? ', top 60 shown' : '') + ')',
+    'hz-all': h.town ? '<button type="button" class="btn ghost" data-act="hzTown" data-id="">All towns</button>' : '',
+    'hz-metric': esc(metricLabel),
+    'hz-rows': rows || '<tr><td colspan="5" class="hint">No matching barangays.</td></tr>'
+  };
+  if (!wrap.querySelector('#hz-q')){
+    wrap.innerHTML = '<div class="lb" id="hz-title"></div>' +
+      '<p class="hint">Click a municipality to inspect its barangays and focus the map. Bar shows total % exposed (bright = high / very high).</p>' +
+      '<div class="hz-towns" id="hz-towns"></div>' +
+      '<div class="hz-bgy-head"><div class="lb" id="hz-bgy-lb" aria-live="polite"></div>' +
+        '<div class="hz-filters"><span id="hz-all"></span>' +
+          '<input type="search" id="hz-q" placeholder="Filter barangay or town…" aria-label="Filter barangays by barangay or town name" value="' + esc(h.q) + '">' +
+        '</div></div>' +
+      '<div class="hz-tbl-wrap"><table class="hz-tbl"><thead><tr><th>Barangay</th><th>Municipality</th><th id="hz-metric"></th><th>High / Very High</th><th>Notable hazards (≥10%)</th></tr></thead><tbody id="hz-rows"></tbody></table></div>';
+  }
+  Object.keys(parts).forEach(function(id){ var el = document.getElementById(id); if (el && el.innerHTML !== parts[id]) el.innerHTML = parts[id]; });
 }
 
 /* ---------- drawing ---------- */
@@ -878,7 +893,9 @@ function render(force){
   var view = $('#view'), t = tab();
   document.querySelectorAll('.tabs a').forEach(function(a){ a.setAttribute('aria-current', a.getAttribute('href') === '#' + t ? 'page' : 'false'); });
   if (!force && view.querySelector('form.dirty')){ var hn = document.getElementById('heat-now'); if (hn) hn.outerHTML = heatNow(ADM.state); return; }
-  var sum = document.getElementById('now-sum'); if (sum) sum.innerHTML = nowSummary(ADM.state);
+  var sum = document.getElementById('now-sum'), sumHtml = sum && nowSummary(ADM.state);
+  if (sum && sum.innerHTML !== sumHtml){ var fa = document.activeElement, fi = sum.contains(fa) ? fa.getAttribute('data-act') + (fa.getAttribute('data-to') || '') : null; sum.innerHTML = sumHtml;
+    if (fi) [].some.call(sum.querySelectorAll('[data-act]'), function(b){ if (b.getAttribute('data-act') + (b.getAttribute('data-to') || '') === fi){ b.focus({ preventScroll: true }); return true; } }); }
   if (!force && t === 'onair' && ADM.rendered === 'onair'){ syncOnAir(); return; }
   if (!force && t === 'hazards' && ADM.rendered === 'hazards') return;
   /* if a section ever fails to draw, say so on the page instead of leaving it blank */

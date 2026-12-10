@@ -1,6 +1,6 @@
 {
-  "ver": "v53",
+  "ver": "v54",
   "notes": [
-    "Saved data updates no longer reset the all-towns tour or a pinned town to Towns with announcements"
+    "Hazards: the barangay filter keeps the cursor while you type; announcement area picker no longer redraws on every keystroke and keeps keyboard focus; Right now tiles keep keyboard focus when data arrives"
   ]
 }
