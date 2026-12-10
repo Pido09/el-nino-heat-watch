@@ -207,11 +207,14 @@ function create(el, opts){
     paintFills(toTex); blackout();
     if (state.hazard && hzImgs[state.hazard]){ tg.save(); tg.globalAlpha = 0.84; tg.drawImage(hzImgs[state.hazard], 0, 0, TEX_W, TEX_H); tg.restore(); }
     if (state.lifelines && hzImgs.lifelines){ tg.save(); tg.globalAlpha = 0.92; tg.drawImage(hzImgs.lifelines, 0, 0, TEX_W, TEX_H); tg.restore(); }
-    /* the spotlight town a touch brighter; all borders as fine light lines */
+    /* the spotlight town a touch brighter; all borders cased (dark halo + crisp light line) so they read over hazards */
     shapes.forEach(function(s){
+      const spot = s.id === state.spotlight;
       tg.beginPath(); tracePolys(s.polys);
-      if (s.id === state.spotlight){ tg.fillStyle = 'rgba(255,255,255,.10)'; tg.fill('evenodd'); }
-      tg.lineJoin = 'round'; tg.strokeStyle = s.id === state.spotlight ? 'rgba(255,255,255,.95)' : 'rgba(233,242,236,.62)'; tg.lineWidth = s.id === state.spotlight ? 2.6 : 1.3; tg.stroke();
+      if (spot){ tg.fillStyle = 'rgba(255,255,255,.10)'; tg.fill('evenodd'); }
+      tg.lineJoin = 'round';
+      tg.strokeStyle = 'rgba(6,18,12,.58)'; tg.lineWidth = spot ? 5.0 : 3.4; tg.stroke();
+      tg.strokeStyle = spot ? 'rgba(255,255,255,.96)' : 'rgba(233,242,236,.85)'; tg.lineWidth = spot ? 3.0 : 2.0; tg.stroke();
     });
     texture.needsUpdate = true;
   }
@@ -502,22 +505,23 @@ function create(el, opts){
     const X = Math.floor((x - BOX.x) / BOX.w * inMask.S), Y = Math.floor((y - BOX.y) / BOX.h * inMask.S);
     return X >= 0 && Y >= 0 && X < inMask.S && Y < inMask.S && inMask.d[(Y * inMask.S + X) * 4] > 128;
   }
-  function drape(points, alpha, pos, col, dimOutside){
+  function drape(points, alpha, pos, col, dimOutside, yOff){
+    const liftY = yOff || 0.7;
     for (let i = 1; i < points.length; i++){
       const a = points[i - 1], b = points[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3));
       for (let j = 0; j < n; j++){
         const t0 = j / n, t1 = (j + 1) / n;
         [t0, t1].forEach(function(t){
           const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, w = W(x, y);
-          pos.push(w.x, groundY(x, y) + 0.7, w.z); col.push(1, 1, 1, alpha * (opts.seeThrough ? edgeFade(x, y) : 1) * (dimOutside && !inside(x, y) ? 0.22 : 1));
+          pos.push(w.x, groundY(x, y) + liftY, w.z); col.push(1, 1, 1, alpha * (opts.seeThrough ? edgeFade(x, y) : 1) * (dimOutside && !inside(x, y) ? 0.22 : 1));
         });
       }
     }
   }
-  function lineMesh(pos, col, mat){
+  function lineMesh(pos, col, mat, order){
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
-    const m = new THREE.LineSegments(g, mat); m.renderOrder = 1; scene.add(m); return m;
+    const m = new THREE.LineSegments(g, mat); m.renderOrder = order || 1; scene.add(m); return m;
   }
   const later = window.requestIdleCallback ? function(fn){ requestIdleCallback(fn, { timeout: 120 }); } : function(fn){ setTimeout(fn, 16); };
   function buildPlaces(data){
@@ -528,7 +532,7 @@ function create(el, opts){
     (data.roads || []).forEach(function(r){ jobs.push(function(){ drape(unpack(r.p), r.c === 0 ? 1 : r.c === 1 ? 0.7 : 0.45, rp, rc, true); }); });
     (data.bgy || []).forEach(function(b){ jobs.push(function(){
       let big = null, bigA = 0;
-      b.p.forEach(function(f){ const ring = unpack(f); drape(ring, 1, bp, bc); const a = mapArea(ring); if (a > bigA){ bigA = a; big = ring; } });
+      b.p.forEach(function(f){ const ring = unpack(f); drape(ring, 1, bp, bc, false, 0.95); const a = mapArea(ring); if (a > bigA){ bigA = a; big = ring; } });
       const id = idOf[b.m]; if (!id || !big) return;
       (bgyPolys[id] = bgyPolys[id] || {})[normBgy(b.n)] = b.p.map(unpack);   // for colouring barangays
       const c = mapCentroid(big);
@@ -542,8 +546,8 @@ function create(el, opts){
       places.roadMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, opacity: 0.5, color: '#F4E8C8', fog: true });
       places.roads = lineMesh(rp, rc, places.roadMat);
       /* barangay borders: drawn once where two barangays meet (the second copy fails the depth test) */
-      places.bgyMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: true, depthFunc: THREE.LessDepth, opacity: 0, color: '#E9F2EC', fog: true });
-      places.bgy = lineMesh(bp, bc, places.bgyMat);
+      places.bgyMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: true, depthFunc: THREE.LessDepth, opacity: 0, color: '#B8F2CE', fog: true });
+      places.bgy = lineMesh(bp, bc, places.bgyMat, 2);
       places.byTown = byTown;
       paintPlaces(); paintGround(); prewarm(); kick();   // the ground again: barangay fills can be drawn now
     })();
@@ -570,7 +574,7 @@ function create(el, opts){
     const refDist = town ? goal(town).dist : 0;
     const near = town ? Math.min(1, Math.max(0, 1 - Math.max(0, view.dist - refDist) / 350)) : 0;
     places.near = near;
-    places.bgyMat.opacity = near * 0.55; places.bgy.visible = near > 0.01;
+    places.bgyMat.opacity = near * 0.72; places.bgy.visible = near > 0.01;
     const hitKey = town ? JSON.stringify((state.fills || []).filter(function(f){ return f.town === town && f.mode === 'some'; })) : '';
     if (town !== places.town || hitKey !== places.hitKey){
       places.town = town; places.hitKey = hitKey; bgyBox.innerHTML = '';

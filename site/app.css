@@ -1095,8 +1095,8 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 .map-svg .hz-img{opacity:.82;pointer-events:none}
 .map-svg .hz-img.hz-life{opacity:.92}
 .map-svg .land-edges{pointer-events:none}
-.map-svg .land-edges .town{fill:none;stroke:rgba(233,242,236,.58);stroke-width:1.3}
-.map-svg .land-edges .town.spot,.map-svg .land-edges .town.sel{stroke:#fff;stroke-width:2.4}
+.map-svg .land-edges .town{fill:none;stroke:rgba(233,242,236,.85);stroke-width:1.6;vector-effect:non-scaling-stroke}
+.map-svg .land-edges .town.spot,.map-svg .land-edges .town.sel{stroke:#fff;stroke-width:2.6}
 .hz-legend{position:static;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;max-width:100%;padding:8px 14px;border-radius:12px;background:rgba(6,18,12,.82);backdrop-filter:blur(8px);box-shadow:inset 0 0 0 1px rgba(233,242,236,.16);font-size:14px;color:var(--ink)}
 .on-screen-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-bottom:14px}
 .on-screen-head .lb{margin-bottom:0}
