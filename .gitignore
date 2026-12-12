@@ -2,3 +2,5 @@ node_modules/
 .dev.vars
 .wrangler/
 .superpowers/
+Hazard Exposure Map/
+__pycache__/
