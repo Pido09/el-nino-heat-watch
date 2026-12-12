@@ -224,11 +224,8 @@ body.is-admin{min-height:100vh;font-size:16px;line-height:1.5}
 
 /* Control panel areas are named "pnl-…", never "ad-…": ad blockers hide anything called ad-top or ad-main, which blanked the panel in Chrome. */
 
-/* wide screens use the whole width: On air keeps the stream preview on the left (it stays in view while you scroll)
-   with the switches beside it; Heat index and People sit side by side */
+/* wide screens use the whole width: Heat index and People sit side by side (On air's three columns are further down) */
 @media (min-width: 1280px){
-  .pnl-main.v-onair{max-width:1680px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(420px,1fr);align-items:start}
-  .pnl-main.v-onair > :first-child{grid-row:1 / span 20;position:sticky;top:96px}
   .pnl-main.v-heat,.pnl-main.v-people,.pnl-main.v-settings{max-width:1400px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
   .pnl-main.v-announcements{max-width:1240px}
   .pnl-main.v-fuel{max-width:1500px;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(380px,1fr);align-items:start}
@@ -251,6 +248,12 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,.btn:focus-visib
 .btn.primary{background:var(--brand);border-color:var(--brand);color:#04140A}
 
 .btn:disabled{opacity:.5;cursor:default}
+/* a save on its way: the button stays bright and says so at once; a spinner shows only if it takes a moment */
+.btn.saving,.btn.saving:disabled{opacity:1;cursor:progress;position:relative}
+.btn.saving::after{content:'';width:14px;height:14px;margin-left:8px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;display:inline-block;vertical-align:-2px;opacity:0;animation:saveSpin .7s linear infinite,saveShow .01s .18s forwards}
+@keyframes saveSpin{to{transform:rotate(360deg)}}
+@keyframes saveShow{to{opacity:.85}}
+@media (prefers-reduced-motion:reduce){.btn.saving::after{animation:saveShow .01s .18s forwards}}
 .btns,.bar{display:flex;gap:10px;flex-wrap:wrap}
 .seg{display:flex;flex-wrap:wrap;gap:8px}
 .seg label,.checks label{cursor:pointer}

@@ -1,6 +1,6 @@
 {
-  "ver": "v56",
+  "ver": "v57",
   "notes": [
-    "Control panel feels faster: tabs switch at once (short fade, no click lock); On air switches show on the panel before the server answers; the 3D map loads only after sign-in or when Hazards opens in 3D; the preview's camera moves take about a second"
+    "Save buttons stay bright and show a spinner while saving; Hazards tables and maps load in the background after sign-in; in a town with too many barangay names (Labo) the hidden names take turns every 9 s; old On air layout CSS removed"
   ]
 }

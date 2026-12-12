@@ -621,7 +621,7 @@ function create(el, opts){
     Object.keys(places.bgyBy).forEach(function(id){ const v = id === town && near > 0.01; if (places.bgyBy[id].visible !== v) places.bgyBy[id].visible = v; });
     const hitKey = town ? JSON.stringify((state.fills || []).filter(function(f){ return f.town === town && f.mode === 'some'; })) : '';
     if (town !== places.town || hitKey !== places.hitKey){
-      places.town = town; places.hitKey = hitKey; bgyBox.innerHTML = '';
+      places.town = town; places.hitKey = hitKey; places.turnAt = 0; bgyBox.innerHTML = '';
       /* the barangays an announcement names get its colour and a dot, and are placed first so they are never left out */
       const hit = {};
       (hitKey ? JSON.parse(hitKey) : []).forEach(function(f){ f.in.concat(f.part).forEach(function(n){ const k = normBgy(n), r = KIND_RANK[f.kind] == null ? 9 : KIND_RANK[f.kind];
@@ -629,7 +629,7 @@ function create(el, opts){
       places.names = (town && places.byTown[town] || []).slice().sort(function(a, b){ return (hit[normBgy(b.name)] ? 1 : 0) - (hit[normBgy(a.name)] ? 1 : 0) || b.area - a.area; }).map(function(b){
         const h = hit[normBgy(b.name)];
         const e = document.createElement('span'); e.className = 't3-bgy' + (h ? ' hit k-' + h.kind + (h.soon ? ' soon' : '') : ''); e.textContent = b.name; bgyBox.appendChild(e);
-        return { el: e, at: b.at, w: b.name.length * (h ? 7.6 : 6.4) + (h ? 26 : 8), tr: '', vis: null };
+        return { el: e, at: b.at, w: b.name.length * (h ? 7.6 : 6.4) + (h ? 26 : 8), tr: '', vis: null, hit: !!h };
       });
     }
     const op = near > 0.45 ? String(Math.min(1, (near - 0.45) / 0.3)) : '0';
@@ -647,6 +647,15 @@ function create(el, opts){
       const tr = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-50%)';   // sub-pixel: glides with the pan instead of stepping
       if (b.tr !== tr){ b.tr = tr; b.el.style.transform = tr; }
     });
+    /* a town with more names than room (Labo): every 9 s the names left out go first, so each barangay gets its turn on screen.
+       Names an announcement points to always stay. */
+    const now = performance.now();
+    if (!places.turnAt) places.turnAt = now + 9000;
+    else if (now > places.turnAt){
+      places.turnAt = now + 9000;
+      const rest = places.names.filter(function(n){ return !n.hit; }), out = rest.filter(function(n){ return !n.vis; });
+      if (out.length) places.names = places.names.filter(function(n){ return n.hit; }).concat(out, rest.filter(function(n){ return n.vis; }));
+    }
   }
 
   /* ---------- camera: province view and town views, with gliding between them ---------- */

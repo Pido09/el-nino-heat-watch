@@ -1036,9 +1036,9 @@ function onSubmit(ev){
     });
     return;
   }
-  var btn = form.querySelector('[type="submit"]'); btn.disabled = true;
+  var btn = form.querySelector('[type="submit"]'); btn.disabled = true; btn.classList.add('saving'); btn.setAttribute('aria-busy', 'true');
   send(action, form).then(function(res){
-    btn.disabled = false;
+    btn.disabled = false; btn.classList.remove('saving'); btn.removeAttribute('aria-busy');
     if (!res.ok) return;
     form.classList.remove('dirty'); unfocusTile(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     toast(kind === 'heat' ? 'Heat index saved and on air' : kind === 'announce' ? 'Announcement saved and on air' : 'Saved');
@@ -1154,7 +1154,9 @@ function start(){
     if (!w){ signInNeeded(); return; }
     ADM.me = w; drawWho();
     loadPeople().then(function(){ if (ADM.started) return; ADM.started = true; connect({ live: true, onLink: setLink, onState: function(s){ ADM.state = s; render(); } });
-      if (window.requestIdleCallback) requestIdleCallback(function(){ load3D(); }, { timeout: 6000 }); else setTimeout(load3D, 3000); });
+      /* quietly, once the panel is idle: the 3D map, and the Hazards tables and maps, so those tabs open at once */
+      var later = function(){ load3D(); loadHazards(); preloadHazards(); };
+      if (window.requestIdleCallback) requestIdleCallback(later, { timeout: 6000 }); else setTimeout(later, 3000); });
   }, function(){ toast('Couldn’t reach the server.'); });
 }
 
