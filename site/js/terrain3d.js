@@ -99,7 +99,7 @@ function create(el, opts){
     ag.putImageData(img, 0, 0); groundMat.alphaMap = new THREE.CanvasTexture(ac); groundMat.transparent = true;
   }
 
-  let ground = null, H = null, sat = null, state = { spotlight: null, marked: {}, satellite: !!opts.satellite, hazard: opts.hazard || '', lifelines: !!opts.lifelines, signal: 0, heat: '#8FA699' };
+  let ground = null, H = null, sat = null, state = { spotlight: null, marked: {}, satellite: !!opts.satellite, hazard: opts.hazard || '', lifelines: !!opts.lifelines, cpf: !!opts.cpf, signal: 0, heat: '#8FA699' };
   const hzImgs = {}, hzLoading = {}, hzFailed = {};
   function ensureHazardImg(key){
     if (!key || hzImgs[key] || hzLoading[key]) return;
@@ -107,6 +107,7 @@ function create(el, opts){
   }
   if (state.hazard) ensureHazardImg(state.hazard);
   if (state.lifelines) ensureHazardImg('lifelines');
+  if (state.cpf) ensureHazardImg('cpf');
   const labelEls = {};
 
   /* hillshade: how much each slope faces a sun low in the north-west, as grey (flat ground = middle grey).
@@ -215,6 +216,7 @@ function create(el, opts){
     paintFills(toTex); blackout();
     if (state.hazard && hzImgs[state.hazard]){ tg.save(); tg.globalAlpha = 0.84; tg.drawImage(hzImgs[state.hazard], 0, 0, TEX_W, TEX_H); tg.restore(); }
     if (state.lifelines && hzImgs.lifelines){ tg.save(); tg.globalAlpha = 0.92; tg.drawImage(hzImgs.lifelines, 0, 0, TEX_W, TEX_H); tg.restore(); }
+    if (state.cpf && hzImgs.cpf){ tg.save(); tg.globalAlpha = 0.98; tg.drawImage(hzImgs.cpf, 0, 0, TEX_W, TEX_H); tg.restore(); }
     /* the spotlight town a touch brighter; all borders cased (dark halo + crisp light line) so they read over hazards */
     shapes.forEach(function(s){
       const spot = s.id === state.spotlight;
@@ -987,9 +989,10 @@ function create(el, opts){
       const was = state; state = Object.assign({}, state, next);
       if (state.hazard) ensureHazardImg(state.hazard);
       if (state.lifelines) ensureHazardImg('lifelines');
+      if (state.cpf) ensureHazardImg('cpf');
       if (!H) return;
-      const waiting = (state.hazard && !hzImgs[state.hazard] && !hzFailed[state.hazard]) || (state.lifelines && !hzImgs.lifelines && !hzFailed.lifelines);   // ensureHazardImg repaints when it arrives
-      if (!waiting && (was.satellite !== state.satellite || was.spotlight !== state.spotlight || was.hazard !== state.hazard || was.lifelines !== state.lifelines || JSON.stringify(was.fills || []) !== JSON.stringify(state.fills || []))) paintGround(true);
+      const waiting = (state.hazard && !hzImgs[state.hazard] && !hzFailed[state.hazard]) || (state.lifelines && !hzImgs.lifelines && !hzFailed.lifelines) || (state.cpf && !hzImgs.cpf && !hzFailed.cpf);   // ensureHazardImg repaints when it arrives
+      if (!waiting && (was.satellite !== state.satellite || was.spotlight !== state.spotlight || was.hazard !== state.hazard || was.lifelines !== state.lifelines || was.cpf !== state.cpf || JSON.stringify(was.fills || []) !== JSON.stringify(state.fills || []))) paintGround(true);
       if (JSON.stringify(was.marked) !== JSON.stringify(state.marked) || was.heat !== state.heat) paintLabels();
       if (was.night !== state.night || was.scene !== state.scene) paintPlaces();
       kick();

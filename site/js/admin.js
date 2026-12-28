@@ -279,7 +279,7 @@ function viewOnAir(s){
     '<div class="row2">' + field('pageSeconds', 'Each page stays on screen', '<select id="f-pageSeconds" data-live="pageSeconds">' + options([8, 10, 12, 15, 20, 30, 45, 60].map(function(n){ return [String(n), n + ' seconds']; }), String(L.pageSeconds || 15)) + '</select>', 'How long each page of announcements (and each town on the tour) stays before the next.') + '</div>' +
     '<div class="row2">' + field('mapStyle', 'Map', '<div class="seg" role="radiogroup">' + [['simple', 'Simple'], ['satellite', 'Satellite']].map(function(o){ return '<label><input type="radio" name="mapStyle" value="' + o[0] + '" data-live="mapStyle"' + ((L.mapStyle || 'simple') === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>') +
     field('hazardLayer', 'Hazard layer (2D & 3D)', '<div class="seg" role="radiogroup">' + [['', 'None'], ['flood', 'Flood'], ['landslide', 'Landslide'], ['liquefaction', 'Liquefaction'], ['tsunami', 'Tsunami']].map(function(o){ return '<label><input type="radio" name="hazardLayer" value="' + o[0] + '" data-live="hazardLayer"' + ((L.hazardLayer || '') === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>') + '</div>' +
-    '<div class="switches">' + toggle('hazardLifelines', 'Show lifeline roads on hazard map', !!L.hazardLifelines, 'data-live="hazardLifelines"') + '</div></section></div>' +
+    '<div class="switches">' + toggle('hazardLifelines', 'Show lifeline roads on hazard map', !!L.hazardLifelines, 'data-live="hazardLifelines"') + toggle('hazardCpf', 'Show critical facilities (CPF)', !!L.hazardCpf, 'data-live="hazardCpf"') + '</div></section></div>' +
     pane('storm') + stormSection(s) + '</div>' +
     pane('ticker') + '<form novalidate class="pn" data-form="ticker"><div class="lb">Ticker</div><p class="hint">The ticker writes itself from what is on. Pick what it includes:</p>' +
     '<div class="switches">' + [['heat', 'Heat index'], ['next', 'Next PAGASA update'], ['announcements', 'Announcements'], ['fuel', 'Fuel prices']].map(function(o){ return toggle('ta-' + o[0], o[1], !L.tickerAuto || L.tickerAuto[o[0]] !== false, 'data-tauto="' + o[0] + '"'); }).join('') + '</div>' +
@@ -339,6 +339,7 @@ function syncOnAir(){
   document.querySelectorAll('[data-live="mapStyle"]').forEach(function(r){ r.checked = r.value === (L.mapStyle || 'simple'); });
   document.querySelectorAll('[data-live="hazardLayer"]').forEach(function(r){ r.checked = r.value === (L.hazardLayer || ''); });
   var hl = document.querySelector('[data-live="hazardLifelines"]'); if (hl) hl.checked = !!L.hazardLifelines;
+  var hc = document.querySelector('[data-live="hazardCpf"]'); if (hc) hc.checked = !!L.hazardCpf;
   var hn = document.getElementById('heat-now'); if (hn) hn.outerHTML = heatNow(ADM.state);
   var ot = document.querySelector('.oa-tabs'); if (ot && !ot.contains(document.activeElement)) ot.outerHTML = oaTabs(ADM.state);   // the "on" dots
 }
@@ -768,7 +769,7 @@ function viewPeople(s){
 function loadPeople(){ return fetch('/api/auth/profiles').then(function(r){ return r.json(); }).then(function(p){ ADM.people = p.profiles || []; }, function(){}); }
 
 /* ---------- Hazards & Exposure (2D / 3D map + municipality & barangay exposure) ---------- */
-ADM.hz = { layer: 'flood', lifelines: false, view3d: false, sat: false, town: '', q: '', data: null, loading: null, t3: null };
+ADM.hz = { layer: 'flood', lifelines: false, cpf: false, view3d: false, sat: false, town: '', q: '', data: null, loading: null, t3: null };
 function loadHazards(){
   if (ADM.hz.data) return Promise.resolve(ADM.hz.data);
   if (!ADM.hz.loading) ADM.hz.loading = fetch('data/hazards.json?v=' + APP_VER).then(function(r){ return r.json(); }).then(function(d){ ADM.hz.data = d; return d; }).catch(function(){ return null; });
@@ -786,6 +787,7 @@ function viewHazards(s){
   var layerOpts = [['', 'None']].concat(HAZARD_IDS.map(function(id){ return [id, HAZARD_META[id].short]; }));
   var leg = m ? m.classes.map(function(c){ return '<span class="hz-k"><i style="background:' + c.color + '"></i>' + esc(c.label) + '</span>'; }).join('') : '<span class="hint">Select a hazard layer to view susceptibility zones on the map.</span>';
   if (h.lifelines) leg += '<span class="hz-k"><i class="hz-line"></i>National road</span>';
+  if (h.cpf) leg += '<span class="hz-k"><i class="hz-cpf-dot"></i>Critical facilities</span>';
   return '<section class="pn hz-map-pn">' +
     '<div class="hz-bar">' +
       '<div class="hz-ctrl"><span class="flabel">Hazard layer</span><div class="seg" role="radiogroup">' +
@@ -800,6 +802,7 @@ function viewHazards(s){
         '<button type="button" data-act="hzSat" data-v="1" aria-checked="' + (!!h.sat) + '">Satellite</button>' +
       '</div></div>' +
       '<label class="switch"><input type="checkbox" data-act="hzLife"' + (h.lifelines ? ' checked' : '') + '><span class="knob" aria-hidden="true"></span><span>Lifeline roads</span></label>' +
+      '<label class="switch"><input type="checkbox" data-act="hzCpf"' + (h.cpf ? ' checked' : '') + '><span class="knob" aria-hidden="true"></span><span>Critical facilities</span></label>' +
     '</div>' +
     '<div class="hz-stage" id="hz-map"><p class="hint">Loading map…</p></div>' +
     '<div class="hz-leg-bar"><div class="hz-lk">' + leg + '</div><span class="hint">Source: CN-PPDO / PDRRMO (2025, 1:50,000) · NAMRIA · GeoRiskPH</span></div>' +
@@ -815,7 +818,7 @@ function hzRefresh(){
 }
 /* the five overlay pictures are fetched once, so the first switch to each layer is not a blank moment */
 function preloadHazards(){
-  if (ADM.hz.pre) return; ADM.hz.pre = HAZARD_IDS.concat(['lifelines']).map(function(k){ var im = new Image(); im.src = 'data/hazard-' + k + '.png?v=' + APP_VER; return im; });
+  if (ADM.hz.pre) return; ADM.hz.pre = HAZARD_IDS.concat(['lifelines', 'cpf']).map(function(k){ var im = new Image(); im.src = 'data/hazard-' + k + '.png?v=' + APP_VER; return im; });
 }
 /* 2D: the new map waits until its pictures are decoded, then fades in over the old one (no blank moment between layers).
    A newer change cancels an older one still waiting. */
@@ -823,7 +826,7 @@ function hzSwap2D(box, html){
   var old = box.querySelector('svg.map-svg');
   if (!old || lessMotion()){ box.innerHTML = html; return; }
   var h = ADM.hz, token = h.swap = (h.swap || 0) + 1, v = '.png?v=' + APP_VER;
-  var srcs = [h.layer ? 'data/hazard-' + h.layer + v : '', h.lifelines ? 'data/hazard-lifelines' + v : '', h.sat ? 'data/satellite.jpg?v=' + APP_VER : ''].filter(Boolean);
+  var srcs = [h.layer ? 'data/hazard-' + h.layer + v : '', h.lifelines ? 'data/hazard-lifelines' + v : '', h.cpf ? 'data/hazard-cpf' + v : '', h.sat ? 'data/satellite.jpg?v=' + APP_VER : ''].filter(Boolean);
   Promise.all(srcs.map(function(u){ var im = new Image(); im.src = u; return im.decode ? im.decode().catch(function(){}) : Promise.resolve(); })).then(function(){
     if (token !== h.swap || !box.isConnected) return;
     var tmp = document.createElement('div'); tmp.innerHTML = html; var nw = tmp.firstElementChild; if (!nw) return;
@@ -843,14 +846,14 @@ function drawHazardView(){
       if (!h.t3 || !box.contains(h.t3.el)){
         if (h.t3){ h.t3.destroy(); h.t3 = null; }
         box.innerHTML = '';
-        h.t3 = Terrain3D.create(box, { towns: g.towns, orbit: true, seeThrough: false, intro: false, satellite: h.sat, hazard: h.layer, lifelines: h.lifelines });
+        h.t3 = Terrain3D.create(box, { towns: g.towns, orbit: true, seeThrough: false, intro: false, satellite: h.sat, hazard: h.layer, lifelines: h.lifelines, cpf: h.cpf });
       }
-      h.t3.set({ satellite: h.sat, hazard: h.layer, lifelines: h.lifelines, spotlight: h.town || null, heat: '#5BD077', scene: 'clear-hot', night: false, signal: 0 });
+      h.t3.set({ satellite: h.sat, hazard: h.layer, lifelines: h.lifelines, cpf: h.cpf, spotlight: h.town || null, heat: '#5BD077', scene: 'clear-hot', night: false, signal: 0 });
       h.t3.fly(h.town || null);
     } else {
       if (h.t3){ h.t3.destroy(); h.t3 = null; }
       var sel = {}; if (h.town) sel[h.town] = true;
-      hzSwap2D(box, mapSVG(g.towns, g.neighbors, { hazard: h.layer, lifelines: h.lifelines, satellite: h.sat, spotlight: h.town || null, selected: sel, labels: 'full', interactive: true }));
+      hzSwap2D(box, mapSVG(g.towns, g.neighbors, { hazard: h.layer, lifelines: h.lifelines, cpf: h.cpf, satellite: h.sat, spotlight: h.town || null, selected: sel, labels: 'full', interactive: true }));
     }
   }, function(){ box.innerHTML = '<p class="hint">Map data unavailable.</p>'; });
   loadHazards().then(renderHazardTables);
@@ -860,15 +863,15 @@ function renderHazardTables(d){
   if (!d){ wrap.innerHTML = '<div class="lb">Disaster-prone municipalities & barangays</div><p class="hint">Exposure data unavailable.</p>'; return; }
   var h = ADM.hz, layer = h.layer, metricLabel = layer ? HAZARD_META[layer].short + ' exposed' : 'Peak hazard exposed';
   var towns = TOWNS.map(function(t){
-    var st = hzStat(d.towns[t.id], layer);
-    return { id: t.id, name: t.name, exposed: st.exposed, high: st.high, score: st.score };
+    var td = d.towns[t.id], st = hzStat(td, layer), cpfExp = layer && td && td[layer] ? (td[layer].cpf || 0) : (td ? td.cpf || 0 : 0);
+    return { id: t.id, name: t.name, exposed: st.exposed, high: st.high, score: st.score, cpf: cpfExp, cpfTot: td ? td.cpf || 0 : 0 };
   }).sort(function(a, b){ return b.high - a.high || b.exposed - a.exposed; });
   var townCards = towns.map(function(t){
     var on = h.town === t.id;
     return '<button type="button" class="hz-town' + (on ? ' on' : '') + '" data-act="hzTown" data-id="' + t.id + '">' +
       '<div class="hz-th"><b>' + esc(t.name) + '</b><span class="num">' + t.exposed.toFixed(1) + '%</span></div>' +
       '<div class="hz-bar-bg"><i style="width:' + Math.min(100, t.exposed) + '%"></i>' + (t.high > 0 ? '<b style="width:' + Math.min(100, t.high) + '%"></b>' : '') + '</div>' +
-      '<small class="num">' + (t.high > 0 ? t.high.toFixed(1) + '% high/very high' : 'Low/moderate only') + '</small>' +
+      '<small class="num">' + (t.high > 0 ? t.high.toFixed(1) + '% high/v.high' : 'Low/mod only') + (t.cpfTot ? ' · ' + (layer ? t.cpf + '/' + t.cpfTot : t.cpfTot) + ' CPF' : '') + '</small>' +
     '</button>';
   }).join('');
   var q = (h.q || '').trim().toLowerCase();
@@ -877,10 +880,10 @@ function renderHazardTables(d){
     if (q && b.name.toLowerCase().indexOf(q) < 0 && townById(b.town).name.toLowerCase().indexOf(q) < 0) return false;
     return true;
   }).map(function(b){
-    var st = hzStat(b.hazards, layer);
+    var st = hzStat(b.hazards, layer), cpfExp = layer && b.hazards[layer] ? (b.hazards[layer].cpf || 0) : (b.cpf || 0);
     var topH = '', topV = 0;
     HAZARD_IDS.forEach(function(k){ var v = b.hazards[k] ? b.hazards[k].exposed : 0; if (v > topV){ topV = v; topH = k; } });
-    return { town: b.town, name: b.name, exposed: st.exposed, high: st.high, score: st.score, top: topH, topV: topV, hazards: b.hazards };
+    return { town: b.town, name: b.name, exposed: st.exposed, high: st.high, score: st.score, cpf: cpfExp, cpfTot: b.cpf || 0, top: topH, topV: topV, hazards: b.hazards };
   }).sort(function(a, b){ return layer ? (b.high - a.high || b.exposed - a.exposed) : (b.score - a.score); });
   var rows = bgys.slice(0, 60).map(function(b){
     var tn = townById(b.town).name;
@@ -888,7 +891,8 @@ function renderHazardTables(d){
       var v = b.hazards[k] ? b.hazards[k].exposed : 0;
       return v >= 10 ? '<span class="hz-pill hz-' + k + '">' + esc(HAZARD_META[k].short) + ' ' + Math.round(v) + '%</span>' : '';
     }).filter(Boolean).join('') || '<span class="hint">Minimal</span>';
-    return '<tr><td><b>' + esc(b.name) + '</b></td><td>' + esc(tn) + '</td><td class="num">' + b.exposed.toFixed(1) + '%</td><td class="num">' + b.high.toFixed(1) + '%</td><td class="hz-pills">' + badges + '</td></tr>';
+    var cpfCell = b.cpfTot ? (layer ? b.cpf + '/' + b.cpfTot : String(b.cpfTot)) : '—';
+    return '<tr><td><b>' + esc(b.name) + '</b></td><td>' + esc(tn) + '</td><td class="num">' + b.exposed.toFixed(1) + '%</td><td class="num">' + b.high.toFixed(1) + '%</td><td class="num">' + cpfCell + '</td><td class="hz-pills">' + badges + '</td></tr>';
   }).join('');
   /* the filter box is drawn once and never replaced while it is on the page: replacing it took the cursor out after one letter.
      Everything around it (heading, town cards, count, table) is refreshed in place. */
@@ -898,7 +902,7 @@ function renderHazardTables(d){
     'hz-bgy-lb': 'Barangays (' + bgys.length + (bgys.length > 60 ? ', top 60 shown' : '') + ')',
     'hz-all': h.town ? '<button type="button" class="btn ghost" data-act="hzTown" data-id="">All towns</button>' : '',
     'hz-metric': esc(metricLabel),
-    'hz-rows': rows || '<tr><td colspan="5" class="hint">No matching barangays.</td></tr>'
+    'hz-rows': rows || '<tr><td colspan="6" class="hint">No matching barangays.</td></tr>'
   };
   if (!wrap.querySelector('#hz-q')){
     wrap.innerHTML = '<div class="lb" id="hz-title"></div>' +
@@ -908,7 +912,7 @@ function renderHazardTables(d){
         '<div class="hz-filters"><span id="hz-all"></span>' +
           '<input type="search" id="hz-q" placeholder="Filter barangay or town…" aria-label="Filter barangays by barangay or town name" value="' + esc(h.q) + '">' +
         '</div></div>' +
-      '<div class="hz-tbl-wrap"><table class="hz-tbl"><thead><tr><th>Barangay</th><th>Municipality</th><th id="hz-metric"></th><th>High / Very High</th><th>Notable hazards (≥10%)</th></tr></thead><tbody id="hz-rows"></tbody></table></div>';
+      '<div class="hz-tbl-wrap"><table class="hz-tbl"><thead><tr><th>Barangay</th><th>Municipality</th><th id="hz-metric"></th><th>High / Very High</th><th>CPF</th><th>Notable hazards (≥10%)</th></tr></thead><tbody id="hz-rows"></tbody></table></div>';
   }
   Object.keys(parts).forEach(function(id){ var el = document.getElementById(id); if (el && el.innerHTML !== parts[id]) el.innerHTML = parts[id]; });
 }
@@ -1063,6 +1067,7 @@ function onClick(ev){
   if (act === 'hzView'){ ADM.hz.view3d = b.getAttribute('data-v') === '3d'; render(true); return; }
   if (act === 'hzSat'){ ADM.hz.sat = b.getAttribute('data-v') === '1'; hzRefresh(); return; }
   if (act === 'hzLife'){ ADM.hz.lifelines = b.checked; hzRefresh(); return; }
+  if (act === 'hzCpf'){ ADM.hz.cpf = b.checked; hzRefresh(); return; }
   if (act === 'hzTown'){ ADM.hz.town = ADM.hz.town === id ? '' : id; drawHazardView(); return; }
   if (act === 'reload') location.reload();
   if (act === 'liveView'){ liveView(); return; }

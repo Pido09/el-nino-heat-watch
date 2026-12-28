@@ -12,7 +12,7 @@ import json, math, os
 import numpy as np
 import pymupdf
 from PIL import Image, ImageDraw
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import distance_transform_edt, label
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PDF_DIR = os.path.join(ROOT, 'Hazard Exposure Map')
@@ -334,6 +334,79 @@ def extract_lifelines(prov_mask, lon_grid, lat_grid):
     print(f"  -> saved {out_png} ({os.path.getsize(out_png)//1024} KB)")
 
 
+def extract_cpf(prov_mask, lon_grid, lat_grid, towns, lonlat_to_tex):
+    """Extracts Critical Point Facilities (CPF) from CPF exposed to Liquefaction.pdf."""
+    pdf_path = os.path.join(PDF_DIR, 'CPF exposed to Liquefaction.pdf')
+    doc = pymupdf.open(pdf_path)
+    page = doc[0]
+    pix = page.get_pixmap(matrix=pymupdf.Matrix(0.75, 0.75), alpha=False)
+    arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, 3)
+    ax, bx, ay, by = detect_grid_transform(arr, is_cpf=True)
+    print(f"[cpf] grid transform: ax={ax:.2f}, ay={ay:.2f} (ratio={abs(ay)/ax:.4f})")
+    px = np.clip(np.round(ax * lon_grid + bx).astype(int), 0, arr.shape[1] - 1)
+    py = np.clip(np.round(ay * lat_grid + by).astype(int), 0, arr.shape[0] - 1)
+    warped = arr[py, px]
+
+    # Build a mask of municipal border lines (so we don't mistake borders for facilities)
+    bimg = Image.new('L', (TEX_W, TEX_H), 0)
+    bdraw = ImageDraw.Draw(bimg)
+    for f in towns['features']:
+        polys = [f['geometry']['coordinates']] if f['geometry']['type'] == 'Polygon' else f['geometry']['coordinates']
+        for p in polys:
+            for ring in p:
+                pts = [lonlat_to_tex(c[0], c[1]) for c in ring]
+                bdraw.line(pts + [pts[0]], fill=255, width=7)
+    border_mask = np.array(bimg) > 127
+
+    # Also mask out the 122.4/122.7/123.0 and 13.8/14.1/14.4/14.7 graticule gridlines
+    grid_mask = np.zeros((TEX_H, TEX_W), dtype=bool)
+    for glon in [122.4, 122.7, 123.0]:
+        grid_mask |= np.abs(lon_grid - glon) < 0.0015
+    for glat in [13.8, 14.1, 14.4, 14.7]:
+        grid_mask |= np.abs(lat_grid - glat) < 0.0015
+
+    wf = warped.astype(np.float32)
+    is_white = (wf[:, :, 0] > 238) & (wf[:, :, 1] > 238) & (wf[:, :, 2] > 238)
+    is_liq = np.linalg.norm(wf - np.array([254.0, 176.0, 36.0]), axis=2) < 44.0
+    cand = prov_mask & ~border_mask & ~grid_mask & ~is_white & ~is_liq
+
+    # Connected components: keep icon-sized clusters and record their centroids
+    labeled, ncomp = label(cand)
+    rgba = np.zeros((TEX_H, TEX_W, 4), dtype=np.uint8)
+    pts = []
+    from scipy.ndimage import find_objects
+    slices = find_objects(labeled)
+    for idx, sl in enumerate(slices, start=1):
+        if sl is None:
+            continue
+        h = sl[0].stop - sl[0].start
+        w = sl[1].stop - sl[1].start
+        sub = labeled[sl] == idx
+        area = int(sub.sum())
+        if area < 6 or h > 36 or w > 36:
+            continue
+        cy = int(round((sl[0].start + sl[0].stop - 1) / 2.0))
+        cx = int(round((sl[1].start + sl[1].stop - 1) / 2.0))
+        pts.append((cy, cx))
+        # Draw crisp bright cyan-white pin dot (radius 3px with 1px dark halo) for high legibility on 2D & 3D
+        y0, y1 = max(0, cy - 4), min(TEX_H, cy + 5)
+        x0, x1 = max(0, cx - 4), min(TEX_W, cx + 5)
+        yy, xx = np.ogrid[y0:y1, x0:x1]
+        d2 = (yy - cy) ** 2 + (xx - cx) ** 2
+        halo = d2 <= 12
+        core = d2 <= 5
+        rgba[y0:y1, x0:x1][halo] = [6, 18, 12, 230]
+        rgba[y0:y1, x0:x1][core] = [56, 224, 255, 255]
+
+    out_png = os.path.join(DATA_DIR, 'hazard-cpf.png')
+    Image.fromarray(rgba, 'RGBA').save(out_png, optimize=True)
+    print(f"  -> extracted {len(pts)} CPF markers, saved {out_png} ({os.path.getsize(out_png)//1024} KB)")
+    cpf_map = np.zeros((TEX_H, TEX_W), dtype=bool)
+    for cy, cx in pts:
+        cpf_map[cy, cx] = True
+    return cpf_map
+
+
 def main():
     towns, lonlat_to_tex, tex_to_lonlat = load_projector()
     places = json.load(open(os.path.join(DATA_DIR, 'places.json'), 'r', encoding='utf-8'))
@@ -352,12 +425,15 @@ def main():
         cls_maps[hz['id']] = process_hazard(hz, prov_mask, lon_grid, lat_grid)
 
     extract_lifelines(prov_mask, lon_grid, lat_grid)
+    cpf_map = extract_cpf(prov_mask, lon_grid, lat_grid, towns, lonlat_to_tex)
 
-    # Compute exact area exposure percentages per town and per barangay
+    # Compute exact area exposure percentages and CPF counts per town and per barangay
     def summarize_mask(area_mask, area_px):
         if area_px == 0:
             return {}
         out = {}
+        cpf_in_area = cpf_map & area_mask
+        cpf_total = int(cpf_in_area.sum())
         for hz in HAZARDS:
             cm = cls_maps[hz['id']][area_mask]
             counts = {}
@@ -373,28 +449,36 @@ def main():
                 if c['high']:
                     high += cnt
                 score_sum += cnt * c['weight']
+            cpf_exp = int(np.sum(cls_maps[hz['id']][cpf_in_area] >= 0)) if cpf_total else 0
             out[hz['id']] = {
                 'exposed': round(exposed * 100.0 / area_px, 1),
                 'high': round(high * 100.0 / area_px, 1),
                 'score': round(score_sum * 100.0 / area_px, 1),
+                'cpf': cpf_exp,
                 'classes': counts,
             }
+        out['_cpf'] = cpf_total
         return out
 
     town_stats = {}
     for t in TOWNS:
         m = town_masks[t['id']]
-        town_stats[t['id']] = summarize_mask(m, int(m.sum()))
+        st = summarize_mask(m, int(m.sum()))
+        cpf_tot = st.pop('_cpf', 0)
+        st['cpf'] = cpf_tot
+        town_stats[t['id']] = st
 
     bgy_stats = []
     for b in bgy_list:
         hz_data = summarize_mask(b['mask'], b['area_px'])
+        cpf_tot = hz_data.pop('_cpf', 0)
         # Overall multi-hazard risk index (sum of hazard scores)
         total_score = round(sum(hz_data[h]['score'] for h in hz_data), 1) if hz_data else 0.0
         max_exposed = round(max((hz_data[h]['exposed'] for h in hz_data), default=0.0), 1)
         bgy_stats.append({
             'town': b['town'],
             'name': b['name'],
+            'cpf': cpf_tot,
             'score': total_score,
             'maxExposed': max_exposed,
             'hazards': hz_data,

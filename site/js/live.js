@@ -176,15 +176,15 @@ function renderLive(){
   setPageBar({ ms: ANN_PAGE_MS, into: into, key: (tnow ? tnow.key : '') + ':' + Math.floor((now - into) / 1000) });
 
   if (LIVE.geo){
-    var sat = s.live.mapStyle === 'satellite', hz = s.live.hazardLayer || '', life = !!s.live.hazardLifelines;
+    var sat = s.live.mapStyle === 'satellite', hz = s.live.hazardLayer || '', life = !!s.live.hazardLifelines, cpf = !!s.live.hazardCpf;
     if (use3D()){
       /* the 3D terrain: built once, then only told what changed; it glides to the tour's town by itself */
       if (!LIVE.t3){ var box = document.getElementById('map'); box.innerHTML = ''; LIVE.mapSvg = null; LIVE.t3 = Terrain3D.create(box, { towns: LIVE.geo.towns, orbit: true, seeThrough: true, intro: location.search.indexOf('preview') < 0, preview: location.search.indexOf('preview') >= 0, lite: /[?&]lite=1/.test(location.search) ? true : /[?&]lite=0/.test(location.search) ? false : undefined }); if (LIVE.insets) LIVE.t3.inset(LIVE.insets[0], LIVE.insets[1], LIVE.insets[2], LIVE.insets[3]); }
-      LIVE.t3.set({ scene: LIVE.scene, night: isNight(now), spotlight: target, marked: marked, fills: areaFills(s, now), satellite: sat, hazard: hz, lifelines: life, signal: s.live.signal || 0, heat: L.fill });
+      LIVE.t3.set({ scene: LIVE.scene, night: isNight(now), spotlight: target, marked: marked, fills: areaFills(s, now), satellite: sat, hazard: hz, lifelines: life, cpf: cpf, signal: s.live.signal || 0, heat: L.fill });
       LIVE.t3.fly(target);
-    } else drawMap(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: target, lift: target, marked: marked, labels: 'full', satellite: sat, hazard: hz, lifelines: life }));
+    } else drawMap(mapSVG(LIVE.geo.towns, LIVE.geo.neighbors, { heatLevel: L.level, spotlight: target, lift: target, marked: marked, labels: 'full', satellite: sat, hazard: hz, lifelines: life, cpf: cpf }));
     document.querySelector('.map-panel').classList.toggle('sat-on', sat);
-    setHazardLegend(hz, life);
+    setHazardLegend(hz, life, cpf);
     var kinds = {}; Object.keys(marked).forEach(function(id){ kinds[marked[id]] = 1; });
     /* schedules coming within a day show striped on the map: they get their own entry in the key */
     areaFills(s, now).forEach(function(f){ if (f.soon && !kinds[f.kind]) kinds['soon-' + f.kind] = 1; });
@@ -192,7 +192,7 @@ function renderLive(){
     var rank = function(k){ var p = /^(soon|wide)-/.test(k) ? k.slice(5) : k, r = KIND_RANK[p] == null ? 9 : KIND_RANK[p]; return r + (k.indexOf('soon-') === 0 ? 0.5 : k.indexOf('wide-') === 0 ? 0.25 : 0); };   // class suspension is rank 0, so not "|| 9"
     setLegend(Object.keys(kinds).sort(function(a, b){ return rank(a) - rank(b); }));
     /* the satellite and OpenStreetMap licences ask for these credits (the rest are in the README) */
-    setRegion('attrib', (hz || life ? 'Hazard: CN-PPDO / PDRRMO · NAMRIA · GeoRiskPH · ' : '') + (sat ? 'Satellite: Sentinel-2 cloudless by EOX · ' : '') + 'Roads © OpenStreetMap contributors');
+    setRegion('attrib', (hz || life || cpf ? 'Hazard: CN-PPDO / PDRRMO · NAMRIA · GeoRiskPH · ' : '') + (sat ? 'Satellite: Sentinel-2 cloudless by EOX · ' : '') + 'Roads © OpenStreetMap contributors');
     if (!LIVE.t3 && target !== LIVE.camTarget){ LIVE.camTarget = target; aimCamera(target); }
     LIVE.lights = LIVE.t3 ? [] : mapLights('#map');   // the 3D map draws its own lights on the ground   // measured once a second, not every frame
   }
@@ -274,16 +274,17 @@ function setAnn(html){
 }
 
 /* the hazard layer key: fades in/out smoothly and pulses gently when switching hazard types */
-function setHazardLegend(hz, life){
+function setHazardLegend(hz, life, cpf){
   var box = document.getElementById('hzlegend'); if (!box) return;
-  var key = (hz || '') + ':' + (life ? 1 : 0);
+  var key = (hz || '') + ':' + (life ? 1 : 0) + ':' + (cpf ? 1 : 0);
   if (box.dataset.k === key) return;
   box.dataset.k = key;
   var m = hz && typeof HAZARD_META === 'object' ? HAZARD_META[hz] : null;
-  if (!m && !life){ box.classList.add('off'); return; }
+  if (!m && !life && !cpf){ box.classList.add('off'); return; }
   var items = m ? m.classes.map(function(c){ return '<span class="hz-k"><i style="background:' + c.color + '"></i>' + esc(c.label) + '</span>'; }).join('') : '';
   if (life) items += '<span class="hz-k"><i class="hz-line"></i>National road</span>';
-  box.innerHTML = '<div class="hz-lt">' + ic('shield') + '<span>' + esc(m ? m.name : 'Lifelines') + '</span></div><div class="hz-lk">' + items + '</div>';
+  if (cpf) items += '<span class="hz-k"><i class="hz-cpf-dot"></i>Critical facilities</span>';
+  box.innerHTML = '<div class="hz-lt">' + ic('shield') + '<span>' + esc(m ? m.name : 'Exposure') + '</span></div><div class="hz-lk">' + items + '</div>';
   var wasOff = box.classList.contains('off');
   box.classList.remove('off');
   if (!wasOff && !lessMotion()){ box.classList.remove('turn'); void box.offsetWidth; box.classList.add('turn'); }

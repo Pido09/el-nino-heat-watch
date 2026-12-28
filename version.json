@@ -1,6 +1,6 @@
 {
-  "ver": "v58",
+  "ver": "v59",
   "notes": [
-    "Fix 3D municipal and barangay border depth and coastline clipping"
+    "Add Critical Point Facilities (CPF) overlay and exposure counts"
   ]
 }

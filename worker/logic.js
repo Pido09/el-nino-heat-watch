@@ -36,7 +36,7 @@ export function defaultState(now){
     live: {
       widgets: { heat: true, next: true, clock: true, ticker: true, announcements: true, bug: true, breaking: false, fuel: true, tips: true },
       bannerPos: 'above', pageSeconds: 15, tickerSpeed: 80,
-      scene: 'auto', spotlight: 'tour', signal: 0, rainfall: '', mapStyle: 'simple', hazardLayer: '', hazardLifelines: false, ticker: [],
+      scene: 'auto', spotlight: 'tour', signal: 0, rainfall: '', mapStyle: 'simple', hazardLayer: '', hazardLifelines: false, hazardCpf: false, ticker: [],
       tickerAuto: { heat: true, next: true, announcements: true, fuel: true },
       breaking: { text: '', kind: 'general' },
       onAir: false
@@ -147,6 +147,7 @@ const ACTIONS = {
     if ('mapStyle' in a){ if (a.mapStyle !== 'simple' && a.mapStyle !== 'satellite') return no('mapStyle', 'Pick Simple or Satellite.'); L.mapStyle = a.mapStyle; }
     if ('hazardLayer' in a){ if (HAZARD_LAYERS.indexOf(a.hazardLayer) < 0) return no('hazardLayer', 'Pick a hazard layer or None.'); L.hazardLayer = a.hazardLayer; }
     if ('hazardLifelines' in a) L.hazardLifelines = !!a.hazardLifelines;
+    if ('hazardCpf' in a) L.hazardCpf = !!a.hazardCpf;
     if ('widgets' in a){ for (const k in a.widgets){ if (WIDGETS.indexOf(k) < 0) return no('widgets', 'Unknown widget.'); L.widgets[k] = !!a.widgets[k]; } }
     if ('tickerAuto' in a){ for (const k in a.tickerAuto){ if (TICKER_AUTO.indexOf(k) < 0) return no('tickerAuto', 'Unknown ticker source.'); L.tickerAuto[k] = !!a.tickerAuto[k]; } }
     if ('ticker' in a){
@@ -287,6 +288,7 @@ export function migrate(state){
   /* v20: hazard layer overlay */
   if (HAZARD_LAYERS.indexOf(L.hazardLayer) < 0) L.hazardLayer = '';
   if (typeof L.hazardLifelines !== 'boolean') L.hazardLifelines = false;
+  if (typeof L.hazardCpf !== 'boolean') L.hazardCpf = false;
   /* v19: rainfall warning */
   if (RAIN_LEVELS.indexOf(L.rainfall) < 0) L.rainfall = '';
   /* v18: safety tips card, banner above or below the ticker, page time */
