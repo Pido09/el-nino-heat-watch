@@ -1,7 +1,7 @@
 /* Bantayog Watch · core.js · shared by every page (loaded first).
    Towns, heat levels, Philippine time, the "next PAGASA update" countdown, announcement status,
    and the live link to the server. Plain functions only up top, so tests/run.js can check them. */
-var APP_VER = 'v60';
+var APP_VER = 'v61';
 
 /* ---------- towns ---------- */
 /* The 12 towns, A to Z. psgc is the PSA code used in site/data/towns.geojson. */
@@ -585,7 +585,8 @@ function startWeather(canvasOf, getScene, getLights, opts){
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p[0], p[1], 26, 0, 6.3); ctx.fill();
       });
     }
-    var moving = WX_MOVING[sc] || (w.opts.birds && sc !== 'night') || w.opts.seaAlways;
+    var seaOn = w.opts.seaOf && w.opts.seaOf();
+    var moving = WX_MOVING[sc] || (w.opts.birds && sc !== 'night') || (w.opts.seaAlways && seaOn && seaOn.clientWidth > 0);
     if (!still && moving && !document.hidden) w.kick();
   }
   /* a small flock now and then (every 20 to 40 s), wings flapping, drifting across */

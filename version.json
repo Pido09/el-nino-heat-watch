@@ -1,6 +1,6 @@
 {
-  "ver": "v60",
+  "ver": "v61",
   "notes": [
-    "Security hardening, 3D GPU cross-fade & cleanup, hazards.js split, sortable/clickable barangays & copy list"
+    "Stop idle sea RAF in 3D, keyboard barangay rows, fadeGround renderOrder, /api/state headers"
   ]
 }

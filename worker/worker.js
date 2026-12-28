@@ -54,7 +54,7 @@ export default {
       const cache = caches.default, hit = await cache.match(STATE_CACHE);
       if (hit) return hit;
       const r = await board(env).fetch('https://board/state');
-      const res = new Response(r.body, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=15' } });
+      const res = new Response(r.body, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=15', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' } });
       ctx.waitUntil(cache.put(STATE_CACHE, res.clone()));
       return res;
     }

@@ -1053,6 +1053,7 @@ if (document.getElementById('view')){
   document.addEventListener('keydown', function(ev){
     var typing = /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName) || ev.target.isContentEditable;
     if (ev.key === 'Escape' && LV_OPEN){ liveView(false); return; }
+    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.tagName === 'TR' && ev.target.hasAttribute('data-act')){ ev.preventDefault(); ev.target.click(); return; }
     if ((ev.key === 'l' || ev.key === 'L') && !typing && !ev.ctrlKey && !ev.metaKey && !ev.altKey){ ev.preventDefault(); liveView(); }
   });
   document.getElementById('liveview').addEventListener('mousemove', nudgeIdle);

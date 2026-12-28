@@ -242,7 +242,7 @@ function create(el, opts){
     geo.computeVertexNormals();
     ground = new THREE.Mesh(geo, groundMat); scene.add(ground);
     fadeMat = new THREE.MeshStandardMaterial({ map: prevTexture, alphaMap: groundMat.alphaMap || null, roughness: 0.95, metalness: 0, transparent: true, opacity: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
-    fadeGround = new THREE.Mesh(geo, fadeMat); fadeGround.visible = false; fadeGround.renderOrder = 1; scene.add(fadeGround);
+    fadeGround = new THREE.Mesh(geo, fadeMat); fadeGround.visible = false; fadeGround.renderOrder = 0; scene.add(fadeGround);
   }
 
   /* ---------- the sky: drifting clouds and a few birds ----------
