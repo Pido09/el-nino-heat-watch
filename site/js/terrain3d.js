@@ -524,9 +524,9 @@ function create(el, opts){
   /* strictly inside a municipality, clear of town borders and coastlines (so barangay lines stop at the border) */
   function strictlyInside(x, y){
     if (!bgyMask){
-      const W2 = 2048, H2 = Math.round(2048 * BOX.h / BOX.w), c = document.createElement('canvas'); c.width = W2; c.height = H2; const g = c.getContext('2d');
+      const W2 = 1024, H2 = Math.round(1024 * BOX.h / BOX.w), c = document.createElement('canvas'); c.width = W2; c.height = H2; const g = c.getContext('2d');
       g.fillStyle = '#fff'; g.beginPath(); shapes.forEach(function(sh){ sh.polys.forEach(function(p){ p.forEach(function(r){ r.forEach(function(q, i){ const X = (q[0] - BOX.x) / BOX.w * W2, Y = (q[1] - BOX.y) / BOX.h * H2; if (i) g.lineTo(X, Y); else g.moveTo(X, Y); }); g.closePath(); }); }); }); g.fill('evenodd');
-      g.strokeStyle = '#000'; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke();
+      g.strokeStyle = '#000'; g.lineWidth = 5; g.lineJoin = 'round'; g.stroke();
       bgyMask = { w: W2, h: H2, d: g.getImageData(0, 0, W2, H2).data };
     }
     const X = Math.floor((x - BOX.x) / BOX.w * bgyMask.w), Y = Math.floor((y - BOX.y) / BOX.h * bgyMask.h);
@@ -580,13 +580,13 @@ function create(el, opts){
       places.roadMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, opacity: 0.5, color: '#F4E8C8', fog: true });
       places.roads = lineMesh(rp, rc, places.roadMat);
       /* barangay borders: drawn once where two barangays meet (the second copy fails the depth test) */
-      places.bgyMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: true, depthFunc: THREE.LessDepth, opacity: 0, color: '#DDEFE3', fog: true });
+      places.bgyMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, depthFunc: THREE.LessEqualDepth, opacity: 0, color: '#DDEFE3', fog: true });
       /* one set of barangay lines per town: only the town on screen shows its own (all 282 at once was a web) */
       places.bgyBy = {}; Object.keys(bgyP).forEach(function(id){ const m = lineMesh(bgyP[id].p, bgyP[id].c, places.bgyMat, 2); m.visible = false; places.bgyBy[id] = m; });
       places.bgy = true;
-      /* town borders: shared edges drawn once (the second copy fails the depth test); the spotlight town's brighter */
-      places.townMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: true, depthFunc: THREE.LessDepth, opacity: 0.62, color: '#E9F2EC', fog: true });
-      places.spotMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: true, depthFunc: THREE.LessDepth, opacity: 1, color: '#FFFFFF', fog: true });
+      /* town borders: spotlight town renders last (renderOrder 4) so it always sits cleanly on top */
+      places.townMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, depthFunc: THREE.LessEqualDepth, opacity: 0.65, color: '#E9F2EC', fog: true });
+      places.spotMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, depthFunc: THREE.LessEqualDepth, opacity: 1, color: '#FFFFFF', fog: true });
       places.townBy = {}; Object.keys(tp).forEach(function(id){ places.townBy[id] = lineMesh(tp[id].p, tp[id].c, places.townMat, 3); });
       places.spotOn = undefined;
       places.byTown = byTown;
@@ -612,7 +612,7 @@ function create(el, opts){
   function tickPlaces(){
     if (!places.bgy) return;
     const town = state.flyTarget || null;
-    if (places.spotOn !== state.spotlight){ const was = places.townBy[places.spotOn], now = places.townBy[state.spotlight]; if (was) was.material = places.townMat; if (now) now.material = places.spotMat; places.spotOn = state.spotlight; }
+    if (places.spotOn !== state.spotlight){ const was = places.townBy[places.spotOn], now = places.townBy[state.spotlight]; if (was){ was.material = places.townMat; was.renderOrder = 3; } if (now){ now.material = places.spotMat; now.renderOrder = 4; } places.spotOn = state.spotlight; }
     if (town && places.refFor !== town){ places.refFor = town; places.refDist = goal(town).dist; }
     const refDist = town ? places.refDist : 0;
     const near = town ? Math.min(1, Math.max(0, 1 - Math.max(0, view.dist - refDist) / 350)) : 0;

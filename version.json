@@ -1,6 +1,6 @@
 {
-  "ver": "v57",
+  "ver": "v58",
   "notes": [
-    "Save buttons stay bright and show a spinner while saving; Hazards tables and maps load in the background after sign-in; in a town with too many barangay names (Labo) the hidden names take turns every 9 s; old On air layout CSS removed"
+    "Fix 3D municipal and barangay border depth and coastline clipping"
   ]
 }
