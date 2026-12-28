@@ -6,7 +6,7 @@
    - At midnight (Manila) it drops yesterday's reading and tells everyone.
    - Keeps the staff accounts ("accounts") and their sessions ("sessions") apart from the data: never sent to anyone. */
 import { defaultState, applyAction, rollover, publicState, dateKey, migrate } from './logic.js';
-import { login, profiles, canSetup, makeAccount, newSession, peopleAction, validPin, ipCheck, ipFail, ipClear, tokenKey } from './auth.js';
+import { login, profiles, canSetup, makeAccount, newSession, peopleAction, validPin, ipCheck, ipFail, ipClear, ipPrune, tokenKey } from './auth.js';
 
 const msg = function(state, now){ return JSON.stringify({ t: 'state', s: publicState(state, now) }); };
 
@@ -40,23 +40,27 @@ export class Board {
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     if (path === '/weather'){
-      const w = (await request.json()).weather;
+      const w = (await request.json()).weather, self = this;
       if (!w || !w.kind) return Response.json({ ok: false });
-      this.state = Object.assign({}, this.state, { weather: w });
-      await this.ctx.storage.put('state', this.state);
-      this.broadcast();
-      return Response.json({ ok: true });
+      return Response.json(await this.serial(async function(){
+        self.state = Object.assign({}, self.state, { weather: w });
+        await self.ctx.storage.put('state', self.state);
+        self.broadcast();
+        return { ok: true };
+      }));
     }
     if (path.indexOf('/auth/') === 0){ const body = await request.json(), self = this; return Response.json(await this.serial(function(){ return self.auth(path.slice(6), body); })); }
     if (path === '/action'){
-      const body = await request.json(), who = body.who || {};
-      if (String((body.action || {}).type).indexOf('people.') === 0){ const self = this; return Response.json(await this.serial(function(){ return self.people(body.action, who); })); }
-      const r = applyAction(this.state, body.action, who.name || 'staff', Date.now());
-      if (!r.ok) return Response.json({ ok: false, field: r.field, error: r.error });
-      this.state = r.state;
-      await this.ctx.storage.put('state', r.state);
-      this.broadcast();
-      return Response.json({ ok: true, rev: r.state.rev });
+      const body = await request.json(), who = body.who || {}, self = this;
+      if (String((body.action || {}).type).indexOf('people.') === 0){ return Response.json(await this.serial(function(){ return self.people(body.action, who); })); }
+      return Response.json(await this.serial(async function(){
+        const r = applyAction(self.state, body.action, who.name || 'staff', Date.now());
+        if (!r.ok) return { ok: false, field: r.field, error: r.error };
+        self.state = r.state;
+        await self.ctx.storage.put('state', r.state);
+        self.broadcast();
+        return { ok: true, rev: r.state.rev };
+      }));
     }
     return new Response('Not found', { status: 404 });
   }
@@ -78,9 +82,15 @@ export class Board {
       return { ok: true, token: r.token, name: r.accounts.find(function(a){ return a.id === body.id; }).name };
     }
     if (what === 'setup'){
-      if (!canSetup(accounts, body.code, body.expected)) return { ok: false, field: 'code', error: accounts.length ? 'Accounts are already set up.' : !body.expected ? 'Setup isn’t switched on yet: the SETUP_CODE secret is missing on the server (see the README).' : 'That setup code isn’t right.' };
+      const ip = String(body.ip || 'unknown'), ips = (await this.ctx.storage.get('ipfails')) || {};
+      const gate = ipCheck(ips, ip, now); if (!gate.ok) return { ok: false, field: 'code', error: gate.error };
+      if (!canSetup(accounts, body.code, body.expected)){
+        if (!accounts.length && body.expected) await this.ctx.storage.put('ipfails', ipFail(ips, ip, now));
+        return { ok: false, field: 'code', error: accounts.length ? 'Accounts are already set up.' : !body.expected ? 'Setup isn’t switched on yet: the SETUP_CODE secret is missing on the server (see the README).' : 'That setup code isn’t right.' };
+      }
       if (!String(body.name || '').trim()) return { ok: false, field: 'name', error: 'Enter your name.' };
       if (!validPin(body.pin)) return { ok: false, field: 'pin', error: 'The PIN must be 6 digits.' };
+      await this.ctx.storage.put('ipfails', ipClear(ips, ip));
       const a = await makeAccount(body.name, body.pin, true, 0), s = newSession(a.id, now);
       await this.ctx.storage.put('accounts', [a]);
       const ss = await this.sessions(); ss[await tokenKey(s.token)] = { id: a.id, exp: s.exp }; await this.ctx.storage.put('sessions', ss);
@@ -113,8 +123,11 @@ export class Board {
   async webSocketError(){}
 
   async alarm(){
+    const now = Date.now();
     this.state = null; await this.load();   // load() applies the rollover and saves it
-    await this.ctx.storage.setAlarm(nextMidnight(Date.now()));
+    const ips = await this.ctx.storage.get('ipfails'); if (ips) await this.ctx.storage.put('ipfails', ipPrune(ips, now));
+    await this.ctx.storage.put('sessions', await this.sessions());
+    await this.ctx.storage.setAlarm(nextMidnight(now));
     if (this.ctx.getWebSockets().length) this.broadcast();
   }
 }

@@ -522,6 +522,25 @@ function askInPage(text, yes, no){
     box.querySelector('[data-ask="0"]').focus();
   });
 }
+/* masked PIN prompt inside the page (replaces native prompt(), which exposes PINs and can be blocked) */
+function askPinInPage(title){
+  return new Promise(function(done){
+    var old = document.getElementById('ask'); if (old) old.remove();
+    var back = document.activeElement, box = document.createElement('div');
+    box.id = 'ask'; box.className = 'ask-back';
+    box.innerHTML = '<form class="ask pn" role="dialog" aria-modal="true" aria-labelledby="ask-t"><p id="ask-t">' + esc(title) + '</p>' +
+      '<input id="ask-pin" type="password" inputmode="numeric" maxlength="6" pattern="\\d{6}" autocomplete="new-password" placeholder="6-digit PIN" required>' +
+      '<div class="btns"><button type="submit" class="btn primary">Save PIN</button><button type="button" class="btn" data-ask="0">Cancel</button></div></form>';
+    document.body.appendChild(box);
+    var inp = box.querySelector('#ask-pin');
+    var finish = function(v){ box.remove(); document.removeEventListener('keydown', key, true); if (back && back.focus) back.focus(); done(v); };
+    var key = function(ev){ if (ev.key === 'Escape'){ ev.preventDefault(); finish(null); } };
+    box.addEventListener('submit', function(ev){ ev.preventDefault(); finish(inp.value.trim()); });
+    box.addEventListener('click', function(ev){ if (ev.target.closest('[data-ask="0"]') || ev.target === box) finish(null); });
+    document.addEventListener('keydown', key, true);
+    inp.focus();
+  });
+}
 
 /* ---------- Announcements ---------- */
 var STATUS_TITLE = { 'in-effect': 'In effect', upcoming: 'Upcoming', 'all-clear': 'All clear (shown for 12 hours)', ended: 'Ended' };
@@ -768,155 +787,6 @@ function viewPeople(s){
 }
 function loadPeople(){ return fetch('/api/auth/profiles').then(function(r){ return r.json(); }).then(function(p){ ADM.people = p.profiles || []; }, function(){}); }
 
-/* ---------- Hazards & Exposure (2D / 3D map + municipality & barangay exposure) ---------- */
-ADM.hz = { layer: 'flood', lifelines: false, cpf: false, view3d: false, sat: false, town: '', q: '', data: null, loading: null, t3: null };
-function loadHazards(){
-  if (ADM.hz.data) return Promise.resolve(ADM.hz.data);
-  if (!ADM.hz.loading) ADM.hz.loading = fetch('data/hazards.json?v=' + APP_VER).then(function(r){ return r.json(); }).then(function(d){ ADM.hz.data = d; return d; }).catch(function(){ return null; });
-  return ADM.hz.loading;
-}
-function hzStat(obj, layer){
-  if (!obj) return { exposed: 0, high: 0, score: 0 };
-  if (layer && obj[layer]) return obj[layer];
-  var maxE = 0, maxH = 0, sumS = 0;
-  HAZARD_IDS.forEach(function(k){ var x = obj[k]; if (!x) return; if (x.exposed > maxE) maxE = x.exposed; if (x.high > maxH) maxH = x.high; sumS += x.score; });
-  return { exposed: maxE, high: maxH, score: Math.round(sumS * 10) / 10 };
-}
-function viewHazards(s){
-  var h = ADM.hz, m = h.layer ? HAZARD_META[h.layer] : null;
-  var layerOpts = [['', 'None']].concat(HAZARD_IDS.map(function(id){ return [id, HAZARD_META[id].short]; }));
-  var leg = m ? m.classes.map(function(c){ return '<span class="hz-k"><i style="background:' + c.color + '"></i>' + esc(c.label) + '</span>'; }).join('') : '<span class="hint">Select a hazard layer to view susceptibility zones on the map.</span>';
-  if (h.lifelines) leg += '<span class="hz-k"><i class="hz-line"></i>National road</span>';
-  if (h.cpf) leg += '<span class="hz-k"><i class="hz-cpf-dot"></i>Critical facilities</span>';
-  return '<section class="pn hz-map-pn">' +
-    '<div class="hz-bar">' +
-      '<div class="hz-ctrl"><span class="flabel">Hazard layer</span><div class="seg" role="radiogroup">' +
-        layerOpts.map(function(o){ return '<button type="button" class="chip' + (h.layer === o[0] ? ' on' : '') + '" data-act="hzLayer" data-v="' + o[0] + '" aria-pressed="' + (h.layer === o[0]) + '">' + esc(o[1]) + '</button>'; }).join('') +
-      '</div></div>' +
-      '<div class="hz-ctrl"><span class="flabel">View</span><div class="seg small" role="radiogroup">' +
-        '<button type="button" data-act="hzView" data-v="2d" aria-checked="' + (!h.view3d) + '">2D</button>' +
-        '<button type="button" data-act="hzView" data-v="3d" aria-checked="' + (!!h.view3d) + '">3D</button>' +
-      '</div></div>' +
-      '<div class="hz-ctrl"><span class="flabel">Base map</span><div class="seg small" role="radiogroup">' +
-        '<button type="button" data-act="hzSat" data-v="0" aria-checked="' + (!h.sat) + '">Simple</button>' +
-        '<button type="button" data-act="hzSat" data-v="1" aria-checked="' + (!!h.sat) + '">Satellite</button>' +
-      '</div></div>' +
-      '<label class="switch"><input type="checkbox" data-act="hzLife"' + (h.lifelines ? ' checked' : '') + '><span class="knob" aria-hidden="true"></span><span>Lifeline roads</span></label>' +
-      '<label class="switch"><input type="checkbox" data-act="hzCpf"' + (h.cpf ? ' checked' : '') + '><span class="knob" aria-hidden="true"></span><span>Critical facilities</span></label>' +
-    '</div>' +
-    '<div class="hz-stage" id="hz-map"><p class="hint">Loading map…</p></div>' +
-    '<div class="hz-leg-bar"><div class="hz-lk">' + leg + '</div><span class="hint">Source: CN-PPDO / PDRRMO (2025, 1:50,000) · NAMRIA · GeoRiskPH</span></div>' +
-  '</section>' +
-  '<section class="pn hz-table-pn" id="hz-tables"><div class="lb">Disaster-prone municipalities & barangays</div><p class="hint">Loading exposure data…</p></section>';
-}
-/* the bar and the key are swapped for fresh copies; the map (2D or 3D) is only told what changed */
-function hzRefresh(){
-  var pn = document.querySelector('.hz-map-pn'); if (!pn){ render(true); return; }
-  var tmp = document.createElement('div'); tmp.innerHTML = viewHazards(ADM.state);
-  ['.hz-bar', '.hz-leg-bar'].forEach(function(sel){ var a = pn.querySelector(sel), b = tmp.querySelector(sel); if (a && b) a.replaceWith(b); });
-  drawHazardView();
-}
-/* the five overlay pictures are fetched once, so the first switch to each layer is not a blank moment */
-function preloadHazards(){
-  if (ADM.hz.pre) return; ADM.hz.pre = HAZARD_IDS.concat(['lifelines', 'cpf']).map(function(k){ var im = new Image(); im.src = 'data/hazard-' + k + '.png?v=' + APP_VER; return im; });
-}
-/* 2D: the new map waits until its pictures are decoded, then fades in over the old one (no blank moment between layers).
-   A newer change cancels an older one still waiting. */
-function hzSwap2D(box, html){
-  var old = box.querySelector('svg.map-svg');
-  if (!old || lessMotion()){ box.innerHTML = html; return; }
-  var h = ADM.hz, token = h.swap = (h.swap || 0) + 1, v = '.png?v=' + APP_VER;
-  var srcs = [h.layer ? 'data/hazard-' + h.layer + v : '', h.lifelines ? 'data/hazard-lifelines' + v : '', h.cpf ? 'data/hazard-cpf' + v : '', h.sat ? 'data/satellite.jpg?v=' + APP_VER : ''].filter(Boolean);
-  Promise.all(srcs.map(function(u){ var im = new Image(); im.src = u; return im.decode ? im.decode().catch(function(){}) : Promise.resolve(); })).then(function(){
-    if (token !== h.swap || !box.isConnected) return;
-    var tmp = document.createElement('div'); tmp.innerHTML = html; var nw = tmp.firstElementChild; if (!nw) return;
-    nw.classList.add('hz-swap'); box.appendChild(nw);
-    requestAnimationFrame(function(){ requestAnimationFrame(function(){ nw.classList.add('on'); }); });
-    setTimeout(function(){ if (token !== h.swap) return; box.querySelectorAll('svg.map-svg').forEach(function(x){ if (x !== nw) x.remove(); }); nw.classList.remove('hz-swap', 'on'); }, 320);
-  });
-}
-function drawHazardView(){
-  preloadHazards();
-  var box = document.getElementById('hz-map'); if (!box) return;
-  var h = ADM.hz;
-  loadGeo().then(function(g){
-    if (!document.getElementById('hz-map')) return;
-    if (h.view3d && !window.Terrain3D) load3D().then(function(){ if (window.Terrain3D && document.getElementById('hz-map')) drawHazardView(); });   // the flat map shows until 3D arrives
-    if (h.view3d && use3D()){
-      if (!h.t3 || !box.contains(h.t3.el)){
-        if (h.t3){ h.t3.destroy(); h.t3 = null; }
-        box.innerHTML = '';
-        h.t3 = Terrain3D.create(box, { towns: g.towns, orbit: true, seeThrough: false, intro: false, satellite: h.sat, hazard: h.layer, lifelines: h.lifelines, cpf: h.cpf });
-      }
-      h.t3.set({ satellite: h.sat, hazard: h.layer, lifelines: h.lifelines, cpf: h.cpf, spotlight: h.town || null, heat: '#5BD077', scene: 'clear-hot', night: false, signal: 0 });
-      h.t3.fly(h.town || null);
-    } else {
-      if (h.t3){ h.t3.destroy(); h.t3 = null; }
-      var sel = {}; if (h.town) sel[h.town] = true;
-      hzSwap2D(box, mapSVG(g.towns, g.neighbors, { hazard: h.layer, lifelines: h.lifelines, cpf: h.cpf, satellite: h.sat, spotlight: h.town || null, selected: sel, labels: 'full', interactive: true }));
-    }
-  }, function(){ box.innerHTML = '<p class="hint">Map data unavailable.</p>'; });
-  loadHazards().then(renderHazardTables);
-}
-function renderHazardTables(d){
-  var wrap = document.getElementById('hz-tables'); if (!wrap) return;
-  if (!d){ wrap.innerHTML = '<div class="lb">Disaster-prone municipalities & barangays</div><p class="hint">Exposure data unavailable.</p>'; return; }
-  var h = ADM.hz, layer = h.layer, metricLabel = layer ? HAZARD_META[layer].short + ' exposed' : 'Peak hazard exposed';
-  var towns = TOWNS.map(function(t){
-    var td = d.towns[t.id], st = hzStat(td, layer), cpfExp = layer && td && td[layer] ? (td[layer].cpf || 0) : (td ? td.cpf || 0 : 0);
-    return { id: t.id, name: t.name, exposed: st.exposed, high: st.high, score: st.score, cpf: cpfExp, cpfTot: td ? td.cpf || 0 : 0 };
-  }).sort(function(a, b){ return b.high - a.high || b.exposed - a.exposed; });
-  var townCards = towns.map(function(t){
-    var on = h.town === t.id;
-    return '<button type="button" class="hz-town' + (on ? ' on' : '') + '" data-act="hzTown" data-id="' + t.id + '">' +
-      '<div class="hz-th"><b>' + esc(t.name) + '</b><span class="num">' + t.exposed.toFixed(1) + '%</span></div>' +
-      '<div class="hz-bar-bg"><i style="width:' + Math.min(100, t.exposed) + '%"></i>' + (t.high > 0 ? '<b style="width:' + Math.min(100, t.high) + '%"></b>' : '') + '</div>' +
-      '<small class="num">' + (t.high > 0 ? t.high.toFixed(1) + '% high/v.high' : 'Low/mod only') + (t.cpfTot ? ' · ' + (layer ? t.cpf + '/' + t.cpfTot : t.cpfTot) + ' CPF' : '') + '</small>' +
-    '</button>';
-  }).join('');
-  var q = (h.q || '').trim().toLowerCase();
-  var bgys = d.barangays.filter(function(b){
-    if (h.town && b.town !== h.town) return false;
-    if (q && b.name.toLowerCase().indexOf(q) < 0 && townById(b.town).name.toLowerCase().indexOf(q) < 0) return false;
-    return true;
-  }).map(function(b){
-    var st = hzStat(b.hazards, layer), cpfExp = layer && b.hazards[layer] ? (b.hazards[layer].cpf || 0) : (b.cpf || 0);
-    var topH = '', topV = 0;
-    HAZARD_IDS.forEach(function(k){ var v = b.hazards[k] ? b.hazards[k].exposed : 0; if (v > topV){ topV = v; topH = k; } });
-    return { town: b.town, name: b.name, exposed: st.exposed, high: st.high, score: st.score, cpf: cpfExp, cpfTot: b.cpf || 0, top: topH, topV: topV, hazards: b.hazards };
-  }).sort(function(a, b){ return layer ? (b.high - a.high || b.exposed - a.exposed) : (b.score - a.score); });
-  var rows = bgys.slice(0, 60).map(function(b){
-    var tn = townById(b.town).name;
-    var badges = HAZARD_IDS.map(function(k){
-      var v = b.hazards[k] ? b.hazards[k].exposed : 0;
-      return v >= 10 ? '<span class="hz-pill hz-' + k + '">' + esc(HAZARD_META[k].short) + ' ' + Math.round(v) + '%</span>' : '';
-    }).filter(Boolean).join('') || '<span class="hint">Minimal</span>';
-    var cpfCell = b.cpfTot ? (layer ? b.cpf + '/' + b.cpfTot : String(b.cpfTot)) : '—';
-    return '<tr><td><b>' + esc(b.name) + '</b></td><td>' + esc(tn) + '</td><td class="num">' + b.exposed.toFixed(1) + '%</td><td class="num">' + b.high.toFixed(1) + '%</td><td class="num">' + cpfCell + '</td><td class="hz-pills">' + badges + '</td></tr>';
-  }).join('');
-  /* the filter box is drawn once and never replaced while it is on the page: replacing it took the cursor out after one letter.
-     Everything around it (heading, town cards, count, table) is refreshed in place. */
-  var parts = {
-    'hz-title': 'Municipalities prone to ' + esc(layer ? HAZARD_META[layer].name.toLowerCase() : 'disasters'),
-    'hz-towns': townCards,
-    'hz-bgy-lb': 'Barangays (' + bgys.length + (bgys.length > 60 ? ', top 60 shown' : '') + ')',
-    'hz-all': h.town ? '<button type="button" class="btn ghost" data-act="hzTown" data-id="">All towns</button>' : '',
-    'hz-metric': esc(metricLabel),
-    'hz-rows': rows || '<tr><td colspan="6" class="hint">No matching barangays.</td></tr>'
-  };
-  if (!wrap.querySelector('#hz-q')){
-    wrap.innerHTML = '<div class="lb" id="hz-title"></div>' +
-      '<p class="hint">Click a municipality to inspect its barangays and focus the map. Bar shows total % exposed (bright = high / very high).</p>' +
-      '<div class="hz-towns" id="hz-towns"></div>' +
-      '<div class="hz-bgy-head"><div class="lb" id="hz-bgy-lb" aria-live="polite"></div>' +
-        '<div class="hz-filters"><span id="hz-all"></span>' +
-          '<input type="search" id="hz-q" placeholder="Filter barangay or town…" aria-label="Filter barangays by barangay or town name" value="' + esc(h.q) + '">' +
-        '</div></div>' +
-      '<div class="hz-tbl-wrap"><table class="hz-tbl"><thead><tr><th>Barangay</th><th>Municipality</th><th id="hz-metric"></th><th>High / Very High</th><th>CPF</th><th>Notable hazards (≥10%)</th></tr></thead><tbody id="hz-rows"></tbody></table></div>';
-  }
-  Object.keys(parts).forEach(function(id){ var el = document.getElementById(id); if (el && el.innerHTML !== parts[id]) el.innerHTML = parts[id]; });
-}
-
 /* ---------- drawing ---------- */
 var TABS = { onair: viewOnAir, heat: viewHeat, announcements: viewAnnouncements, hazards: viewHazards, fuel: viewFuel, people: viewPeople, settings: viewSettings };
 var TAB_TITLE = { onair: 'On air', heat: 'Heat index', announcements: 'Announcements', hazards: 'Hazards', fuel: 'Fuel prices', people: 'People', settings: 'Settings' };   // People is part of Settings now
@@ -935,7 +805,7 @@ function render(force){
   if (!force && t === 'onair' && ADM.rendered === 'onair'){ syncOnAir(); return; }
   if (!force && t === 'hazards' && ADM.rendered === 'hazards') return;
   /* if a section ever fails to draw, say so on the page instead of leaving it blank */
-  if (t !== 'hazards' && ADM.hz && ADM.hz.t3){ ADM.hz.t3.destroy(); ADM.hz.t3 = null; }
+  if (t !== 'hazards' && typeof HZ_STATE !== 'undefined' && HZ_STATE.t3){ HZ_STATE.t3.destroy(); HZ_STATE.t3 = null; }
   if (!view.querySelector('#pg')) view.innerHTML = previewSection(ADM.state) + '<div id="pg"></div>';
   var pg = view.querySelector('#pg'); view.querySelector('#pv-keep').hidden = t !== 'onair';
   try { pg.innerHTML = TABS[t](ADM.state); } catch (e) { pg.innerHTML = '<div class="pn"><p><b>This section could not be shown.</b> Reload the page; if it keeps happening, send this to whoever maintains Bantayog Watch:</p><p class="hint">' + esc(t + ': ' + (e && e.message)) + '</p></div>'; if (window.console) console.error(e); }
@@ -1019,7 +889,7 @@ function onInput(ev){
     rows.forEach(function(r){ if ([].some.call(r.querySelectorAll('input'), function(i){ return i.value !== ''; })) got++; });
     var c = document.getElementById('fp-count'); if (c) c.textContent = got + ' of ' + rows.length + ' entered';
   }
-  if (t.id === 'hz-q'){ ADM.hz.q = t.value; if (ADM.hz.data) renderHazardTables(ADM.hz.data); return; }
+  if (t.id === 'hz-q'){ HZ_STATE.q = t.value; if (HZ_STATE.data) renderHazardTables(HZ_STATE.data); return; }
   if (t.id === 'f-value'){ var n = Number(t.value), L = heatLevel(n); $('#lvl-out').textContent = t.value === '' ? '' : !(n >= 15 && n <= 70) || n % 1 ? 'Check the number: PAGASA heat index is a whole number from 15 to 70' : (L.level ? L.level + ' · ' : '') + L.name; }
 }
 function onSubmit(ev){
@@ -1059,16 +929,11 @@ function onClick(ev){
   var town = ev.target.closest('#pick-map [data-town]');
   if (town){ var fm = town.closest('form'), cb = fm.querySelector('[name="towns"][value="' + town.getAttribute('data-town') + '"]'); if (cb){ fm.querySelector('[name="allTowns"]').checked = false; cb.checked = !cb.checked; formChanged(fm); } return; }
   var hzTown = ev.target.closest('#hz-map [data-town]');
-  if (hzTown){ var tid = hzTown.getAttribute('data-town'); ADM.hz.town = ADM.hz.town === tid ? '' : tid; drawHazardView(); return; }
+  if (hzTown){ var tid = hzTown.getAttribute('data-town'); HZ_STATE.town = HZ_STATE.town === tid ? '' : tid; HZ_STATE.bgy = ''; drawHazardView(); return; }
   var b = ev.target.closest('[data-act]'); if (!b) return;
   var act = b.getAttribute('data-act'), id = b.getAttribute('data-id');
   if (act === 'widgetsAll'){ var w = {}, on = b.getAttribute('data-on') === '1'; WIDGET_LABEL.forEach(function(x){ w[x[0]] = on; }); send({ type: 'live.set', widgets: w }); return; }
-  if (act === 'hzLayer'){ ADM.hz.layer = b.getAttribute('data-v'); hzRefresh(); return; }
-  if (act === 'hzView'){ ADM.hz.view3d = b.getAttribute('data-v') === '3d'; render(true); return; }
-  if (act === 'hzSat'){ ADM.hz.sat = b.getAttribute('data-v') === '1'; hzRefresh(); return; }
-  if (act === 'hzLife'){ ADM.hz.lifelines = b.checked; hzRefresh(); return; }
-  if (act === 'hzCpf'){ ADM.hz.cpf = b.checked; hzRefresh(); return; }
-  if (act === 'hzTown'){ ADM.hz.town = ADM.hz.town === id ? '' : id; drawHazardView(); return; }
+  if (typeof hzClick === 'function' && hzClick(act, b, id)) return;
   if (act === 'reload') location.reload();
   if (act === 'liveView'){ liveView(); return; }
   if (act === 'sideToggle'){ setSide(!document.documentElement.classList.contains('side-min')); return; }
@@ -1128,7 +993,7 @@ function onClick(ev){
   if (act === 'pickProfile'){ if (b.getAttribute('aria-disabled') === 'true') return; var pid = b.getAttribute('data-id'), av = b.querySelector('.pfx-av'); document.querySelectorAll('.pfx-tile .pfx-av').forEach(function(x){ x.style.viewTransitionName = ''; }); if (av) av.style.viewTransitionName = 'pf-user'; goSign(function(){ SIGN.pick = pid; SIGN.last = pid; }); }
   if (act === 'unpick') goSign(function(){ SIGN.pick = null; }, true);
   if (act === 'signOut') fetch('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(function(){ location.hash = ''; location.reload(); });
-  if (act === 'resetPin'){ var np = prompt('New 6-digit PIN for this person:'); if (np !== null) send({ type: 'people.reset', id: id, pin: np.trim() }).then(function(r){ if (r.ok){ ADM.people = r.people; toast('PIN reset. Their other sessions were signed out.'); render(true); } }); }
+  if (act === 'resetPin') askPinInPage('New 6-digit PIN for this person:').then(function(np){ if (np !== null) send({ type: 'people.reset', id: id, pin: np }).then(function(r){ if (r.ok){ ADM.people = r.people; toast('PIN reset. Their other sessions were signed out.'); render(true); } }); });
   if (act === 'goTab'){ location.hash = '#' + b.getAttribute('data-to'); return; }
   if (act === 'oaTab'){ setOaTab(b.getAttribute('data-t')); return; }
   if (act === 'goStorm') setOaTab('storm');

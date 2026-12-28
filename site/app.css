@@ -1115,6 +1115,13 @@ html.vt-pf.vt-back::view-transition-new(root){animation-name:pfxInB}
 .hz-k i{width:12px;height:12px;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);flex:none}
 .hz-k i.hz-line{width:16px;height:3px;border-radius:2px;background:#EF4444;box-shadow:none}
 .hz-k i.hz-cpf-dot{width:10px;height:10px;border-radius:50%;background:#38E0FF;box-shadow:0 0 0 2px rgba(6,18,12,.9)}
+.map-svg .bgy-hi{fill:rgba(91,208,119,.34);stroke:#fff;stroke-width:2.2;vector-effect:non-scaling-stroke;pointer-events:none}
+.hz-sort{font:inherit;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:inherit;background:none;border:0;padding:0;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.hz-sort.on{color:var(--mint)}
+.hz-tbl tbody tr.hz-row{cursor:pointer;transition-property:background-color;transition-duration:.15s;transition-timing-function:var(--ease)}
+.hz-tbl tbody tr.hz-row:hover{background:rgba(255,255,255,.04)}
+.hz-tbl tbody tr.hz-row.on{background:rgba(91,208,119,.16)}
+.ask input{width:100%;min-height:44px;margin:12px 0;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.28);color:var(--ink);font:inherit;font-size:18px;letter-spacing:.12em}
 
 .v-hazards{display:flex;flex-direction:column;gap:18px;max-width:1200px}
 .hz-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 18px;margin-bottom:14px}

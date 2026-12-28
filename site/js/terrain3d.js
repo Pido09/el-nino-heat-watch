@@ -9,7 +9,6 @@ import * as THREE from '../vendor/three.module.min.js';
 
 const BOX = { x: -300, y: -228, w: 1600, h: 1216 };     // map units covered by terrain.png and satellite.jpg (same as map.js SAT_BOX)
 const EXAG = 3.4;                                         // relief exaggeration, so hills read at province scale
-const TEX_W = 2048, TEX_H = Math.round(2048 * BOX.h / BOX.w);
 
 function webglOK(){ try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } }
 function loadImage(src){ return new Promise(function(ok, no){ const i = new Image(); i.onload = function(){ ok(i); }; i.onerror = no; i.src = src; }); }
@@ -66,6 +65,8 @@ function create(el, opts){
   /* lighter on phones, tablets and modest computers (and in the panel's small preview): fewer pixels,
      a coarser ground, fewer clouds, about 30 frames a second. The stream computer keeps the full picture. */
   const LITE = opts.lite != null ? !!opts.lite : lowEndDevice();
+  const TEX_W = (LITE || opts.preview) ? 1024 : 2048, TEX_H = Math.round(TEX_W * BOX.h / BOX.w);
+  let destroyed = false;
   const FPS = opts.preview ? 24 : LITE ? 30 : 0;
   const renderer = new THREE.WebGLRenderer({ antialias: !LITE && !opts.preview, alpha: !!opts.seeThrough, powerPreference: LITE ? 'default' : 'high-performance' });
   if (opts.seeThrough) renderer.setClearColor(0x000000, 0);   // the stream: the page's moving green shows round the map
@@ -87,9 +88,9 @@ function create(el, opts){
   const tex = document.createElement('canvas'); tex.width = TEX_W; tex.height = TEX_H;
   const tg = tex.getContext('2d');
   const prevTex = document.createElement('canvas'); prevTex.width = TEX_W; prevTex.height = TEX_H;
-  const nextTex = document.createElement('canvas'); nextTex.width = TEX_W; nextTex.height = TEX_H;
-  let texBlend = null;
+  let texBlend = null, fadeGround = null, fadeMat = null;
   const texture = new THREE.CanvasTexture(tex); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const prevTexture = new THREE.CanvasTexture(prevTex); prevTexture.colorSpace = THREE.SRGBColorSpace; prevTexture.anisotropy = texture.anisotropy;
   const groundMat = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.95, metalness: 0 });
   /* see-through mode: the ground fades out towards its edges (no straight cut where the picture ends) */
   const edgeFade = function(mx, my){ const u = (mx - BOX.x) / BOX.w, v = (my - BOX.y) / BOX.h, d = Math.min(u, 1 - u, v, 1 - v), k = Math.max(0, Math.min(1, d / 0.14)); return k * k * (3 - 2 * k); };
@@ -103,7 +104,7 @@ function create(el, opts){
   const hzImgs = {}, hzLoading = {}, hzFailed = {};
   function ensureHazardImg(key){
     if (!key || hzImgs[key] || hzLoading[key]) return;
-    hzLoading[key] = loadImage('data/hazard-' + key + '.png?v=' + APP_VER).then(function(img){ hzImgs[key] = img; if (H) paintGround(true); }).catch(function(){ hzFailed[key] = 1; if (H) paintGround(true); });
+    hzLoading[key] = loadImage('data/hazard-' + key + '.png?v=' + APP_VER).then(function(img){ hzImgs[key] = img; if (!destroyed && H) paintGround(true); }).catch(function(){ hzFailed[key] = 1; if (!destroyed && H) paintGround(true); });
   }
   if (state.hazard) ensureHazardImg(state.hazard);
   if (state.lifelines) ensureHazardImg('lifelines');
@@ -204,15 +205,11 @@ function create(el, opts){
     });
   }
   function paintGround(crossfade){
-    if (!H) return;
-    const animate = crossfade && !lessMotion() && ground;
-    if (animate){ prevTex.getContext('2d').drawImage(tex, 0, 0); }
-    const out = animate ? nextTex.getContext('2d') : tg;
+    if (!H || destroyed) return;
+    const animate = crossfade && !lessMotion() && ground && fadeGround;
+    if (animate){ prevTex.getContext('2d').drawImage(tex, 0, 0); prevTexture.needsUpdate = true; }
     const sx = TEX_W / BOX.w, sy = TEX_H / BOX.h, toTex = function(p){ return [(p[0] - BOX.x) * sx, (p[1] - BOX.y) * sy]; };
-    const tracePolys = function(list){ list.forEach(function(poly){ poly.forEach(function(r){ r.forEach(function(p, i){ const q = toTex(p); if (i) out.lineTo(q[0], q[1]); else out.moveTo(q[0], q[1]); }); out.closePath(); }); }); };
-    out.drawImage(baseFor(state.satellite && sat ? 'satellite' : 'simple'), 0, 0);
-    /* paintFills and blackout draw onto tg; if animating, copy into nextTex via out */
-    if (animate){ tg.drawImage(nextTex, 0, 0); }
+    tg.drawImage(baseFor(state.satellite && sat ? 'satellite' : 'simple'), 0, 0);
     paintFills(toTex); blackout();
     if (state.hazard && hzImgs[state.hazard]){ tg.save(); tg.globalAlpha = 0.84; tg.drawImage(hzImgs[state.hazard], 0, 0, TEX_W, TEX_H); tg.restore(); }
     if (state.lifelines && hzImgs.lifelines){ tg.save(); tg.globalAlpha = 0.92; tg.drawImage(hzImgs.lifelines, 0, 0, TEX_W, TEX_H); tg.restore(); }
@@ -226,15 +223,14 @@ function create(el, opts){
       /* a faint fine line in the picture (seen before the sharp 3D border lines are built, and as a soft glow under them) */
       const sharp = !!places.townBy; tg.lineJoin = 'round'; tg.strokeStyle = spot ? 'rgba(255,255,255,' + (sharp ? '.5' : '.95') + ')' : 'rgba(233,242,236,' + (sharp ? '.28' : '.7') + ')'; tg.lineWidth = spot ? 2 : 1.3; tg.stroke();
     });
+    texture.needsUpdate = true;
     if (animate){
-      nextTex.getContext('2d').drawImage(tex, 0, 0);
-      tg.drawImage(prevTex, 0, 0);
+      fadeMat.opacity = 1; fadeGround.visible = true;
       texBlend = { t0: performance.now(), ms: 460 };
       kick();
-    } else {
-      texBlend = null;
+    } else if (fadeGround){
+      texBlend = null; fadeGround.visible = false;
     }
-    texture.needsUpdate = true;
   }
 
   function buildGround(){
@@ -245,6 +241,8 @@ function create(el, opts){
     geo.translate(BOX.x + BOX.w / 2 - 500, 0, BOX.y + BOX.h / 2 - 380);
     geo.computeVertexNormals();
     ground = new THREE.Mesh(geo, groundMat); scene.add(ground);
+    fadeMat = new THREE.MeshStandardMaterial({ map: prevTexture, alphaMap: groundMat.alphaMap || null, roughness: 0.95, metalness: 0, transparent: true, opacity: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
+    fadeGround = new THREE.Mesh(geo, fadeMat); fadeGround.visible = false; fadeGround.renderOrder = 1; scene.add(fadeGround);
   }
 
   /* ---------- the sky: drifting clouds and a few birds ----------
@@ -576,6 +574,7 @@ function create(el, opts){
     }); });
     let i = 0;
     (function work(){
+      if (destroyed) return;
       const end = performance.now() + 6;
       while (i < jobs.length && performance.now() < end) jobs[i++]();
       if (i < jobs.length){ later(work); return; }
@@ -915,12 +914,10 @@ function create(el, opts){
     if (sky){ tickClouds(dt); tickBirds(t, dt); moving = true; }
     else { tickClouds(1); birds.visible = false; }
     if (tickLights(lessMotion() ? 1 : dt)) moving = true;
-    if (texBlend){
-      const k = Math.min(1, (t - texBlend.t0) / texBlend.ms), a = ease(k);
-      tg.globalAlpha = 1; tg.drawImage(prevTex, 0, 0);
-      tg.globalAlpha = a; tg.drawImage(nextTex, 0, 0);
-      tg.globalAlpha = 1; texture.needsUpdate = true;
-      if (k >= 1) texBlend = null; else moving = true;
+    if (texBlend && fadeGround){
+      const k = Math.min(1, (t - texBlend.t0) / texBlend.ms);
+      fadeMat.opacity = 1 - ease(k);
+      if (k >= 1){ texBlend = null; fadeGround.visible = false; } else moving = true;
     }
     /* the white-out: strongest when the gliding camera is in the middle of the cloud layer */
     const camY = camera.position.y, mid = (CLOUD_LOW + CLOUD_HIGH) / 2, half = (CLOUD_HIGH - CLOUD_LOW) / 2 + 60;
@@ -930,7 +927,7 @@ function create(el, opts){
     renderer.render(scene, camera); placeLabels();
     if (moving && visible) kick();
   }
-  function kick(){ if (!raf) raf = requestAnimationFrame(frame); }
+  function kick(){ if (!raf && !destroyed) raf = requestAnimationFrame(frame); }
   /* side panels covering the map (in px from the left and right edges): the province is framed in the open
      space between them, and the picture's centre moves there too */
   let insetL = 0, insetR = 0, insetT = 0, insetB = 0;
@@ -966,34 +963,52 @@ function create(el, opts){
   }
 
   function destroy(){
+    destroyed = true;
     cancelAnimationFrame(raf); raf = 0; if (ro) ro.disconnect(); if (io) io.disconnect();
     document.removeEventListener('visibilitychange', kick);
-    try { renderer.dispose(); texture.dispose(); groundMat.dispose(); if (ground) ground.geometry.dispose(); renderer.forceContextLoss(); } catch (e) {}
+    try {
+      scene.traverse(function(obj){
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material){
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach(function(m){ if (m.map) m.map.dispose(); if (m.alphaMap) m.alphaMap.dispose(); m.dispose(); });
+        }
+      });
+      puffTex.dispose(); texture.dispose(); prevTexture.dispose();
+      renderer.dispose(); renderer.forceContextLoss();
+    } catch (e) {}
   }
 
   /* ---------- start ---------- */
-  if (opts.intro && !lessMotion()){ labels.style.opacity = '0'; Promise.all([loadImage('data/satellite.jpg?v=' + APP_VER), fetch('data/world.json?v=' + APP_VER).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; })]).then(function(got){ sat = sat || got[0]; world = unpackWorld(got[1]); intro = buildIntro(); kick(); }, function(){}); }
+  if (opts.intro && !lessMotion()){ labels.style.opacity = '0'; Promise.all([loadImage('data/satellite.jpg?v=' + APP_VER), fetch('data/world.json?v=' + APP_VER).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; })]).then(function(got){ if (destroyed) return; sat = sat || got[0]; world = unpackWorld(got[1]); intro = buildIntro(); kick(); }, function(){}); }
   const ready = Promise.all([loadHeights(), loadImage('data/satellite.jpg?v=' + APP_VER).catch(function(){ return null; })]).then(function(r){
+    if (destroyed) return;
     H = r[0]; sat = r[1];
     buildGround(); buildLights(); buildLabels(); paintGround(); paintLabels();
     prewarm();
-    fetch('data/places.json?v=' + APP_VER).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (d) buildPlaces(d); }).catch(function(){});
+    fetch('data/places.json?v=' + APP_VER).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (!destroyed && d) buildPlaces(d); }).catch(function(){});
     resize(); flyTo(state.flyTarget || null, { instant: true });
     if (intro) kick();
   });
 
+  let lastFills = null, lastFillsKey = '', lastMarked = null, lastMarkedKey = '';
   return {
     ready: ready,
     /* { spotlight, marked {town: kind}, satellite, signal, heat: '#hex' } — repaints only what changed */
     set: function(next){
+      if (destroyed) return;
       const was = state; state = Object.assign({}, state, next);
       if (state.hazard) ensureHazardImg(state.hazard);
       if (state.lifelines) ensureHazardImg('lifelines');
       if (state.cpf) ensureHazardImg('cpf');
       if (!H) return;
+      let fillsChanged = false;
+      if (state.fills !== lastFills){ lastFills = state.fills; const fk = JSON.stringify(state.fills || []); fillsChanged = fk !== lastFillsKey; lastFillsKey = fk; }
+      let markedChanged = false;
+      if (state.marked !== lastMarked){ lastMarked = state.marked; const mk = JSON.stringify(state.marked || {}); markedChanged = mk !== lastMarkedKey; lastMarkedKey = mk; }
       const waiting = (state.hazard && !hzImgs[state.hazard] && !hzFailed[state.hazard]) || (state.lifelines && !hzImgs.lifelines && !hzFailed.lifelines) || (state.cpf && !hzImgs.cpf && !hzFailed.cpf);   // ensureHazardImg repaints when it arrives
-      if (!waiting && (was.satellite !== state.satellite || was.spotlight !== state.spotlight || was.hazard !== state.hazard || was.lifelines !== state.lifelines || was.cpf !== state.cpf || JSON.stringify(was.fills || []) !== JSON.stringify(state.fills || []))) paintGround(true);
-      if (JSON.stringify(was.marked) !== JSON.stringify(state.marked) || was.heat !== state.heat) paintLabels();
+      if (!waiting && (was.satellite !== state.satellite || was.spotlight !== state.spotlight || was.hazard !== state.hazard || was.lifelines !== state.lifelines || was.cpf !== state.cpf || fillsChanged)) paintGround(true);
+      if (markedChanged || was.heat !== state.heat) paintLabels();
       if (was.night !== state.night || was.scene !== state.scene) paintPlaces();
       kick();
     },

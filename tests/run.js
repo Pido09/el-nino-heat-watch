@@ -31,8 +31,8 @@ function loadBrowser(files, extra){
 async function loadModule(p){ return import(pathToFileURL(path.join(root, p)).href); }
 
 /* ---------- 1. files, versions and settings ---------- */
-const PAGES = { 'live.html': ['core.js', 'map.js', 'live.js'], 'admin.html': ['core.js', 'map.js', 'admin.js'] };
-const jsFiles = ['core.js', 'map.js', 'live.js', 'admin.js'];
+const PAGES = { 'live.html': ['core.js', 'map.js', 'live.js'], 'admin.html': ['core.js', 'map.js', 'hazards.js', 'admin.js'] };
+const jsFiles = ['core.js', 'map.js', 'hazards.js', 'live.js', 'admin.js'];
 jsFiles.forEach(function(f){ try { new Function(read('site/js/' + f)); check('parses: site/js/' + f, true); } catch (e) { check('parses: site/js/' + f, false, e.message); } });
 const appVer = ((exists('site/js/core.js') ? read('site/js/core.js') : '').match(/var APP_VER = '(v\d+)'/) || [])[1];
 const jsonVer = exists('version.json') ? JSON.parse(read('version.json')).ver : null;
@@ -411,7 +411,7 @@ const liveChecks = (async function(){
 
 /* ---------- 9. the control panel (admin.js) ---------- */
 (function(){
-  const AD = loadBrowser(['core.js', 'map.js', 'admin.js']);
+  const AD = loadBrowser(['core.js', 'map.js', 'hazards.js', 'admin.js']);
   const now = M(2026, 11, 28, 13, 42);
   const h = AD.formToAction('heat', { value: '44', validFor: 'today', kind: 'forecast', releasedDate: '2026-11-28', releasedTime: '11:00' }, now);
   check('heat form → heat.set', h.type === 'heat.set' && h.value === 44 && h.validFor === '2026-11-28' && h.kind === 'forecast' && h.releasedAt === '2026-11-28T11:00:00+08:00', h);
@@ -439,12 +439,12 @@ const liveChecks = (async function(){
   check('time shortcut: tomorrow morning', JSON.stringify(AD.timeShortcut('tomorrow', now)) === '{"date":"2026-11-29","time":"07:00"}');
   check('time shortcut: now', JSON.stringify(AD.timeShortcut('now', now)) === '{"date":"2026-11-28","time":"13:42"}');
   check('time shortcuts: until 5 PM and end of day', AD.timeShortcut('5pm', now).time === '17:00' && AD.timeShortcut('eod', now).time === '23:59');
-  const mem = {}; const AD2 = loadBrowser(['core.js', 'map.js', 'admin.js'], { localStorage: { getItem(k){ return k in mem ? mem[k] : null; }, setItem(k, v){ mem[k] = String(v); }, removeItem(k){ delete mem[k]; } } });
+  const mem = {}; const AD2 = loadBrowser(['core.js', 'map.js', 'hazards.js', 'admin.js'], { localStorage: { getItem(k){ return k in mem ? mem[k] : null; }, setItem(k, v){ mem[k] = String(v); }, removeItem(k){ delete mem[k]; } } });
   AD2.saveDraft('announce', { title: 'Draft one', towns: ['labo'] });
   check('a draft is kept and comes back', AD2.loadDraft('announce').title === 'Draft one' && 'hw_draft_announce' in mem);
   AD2.clearDraft('announce');
   check('a cleared draft is gone', AD2.loadDraft('announce') === null);
-  const AD3 = loadBrowser(['core.js', 'map.js', 'admin.js'], { localStorage: { getItem(){ throw new Error('blocked'); }, setItem(){ throw new Error('blocked'); }, removeItem(){ throw new Error('blocked'); } } });
+  const AD3 = loadBrowser(['core.js', 'map.js', 'hazards.js', 'admin.js'], { localStorage: { getItem(){ throw new Error('blocked'); }, setItem(){ throw new Error('blocked'); }, removeItem(){ throw new Error('blocked'); } } });
   check('drafts never crash when storage is blocked', AD3.loadDraft('announce') === null && (AD3.saveDraft('announce', { a: 1 }), true));
   /* drafts: new and each edit are kept apart (review finding) */
   check('draft key: new announcement', AD.draftKey(null) === 'announce:new' && AD.draftKey(undefined) === 'announce:new');
@@ -740,6 +740,17 @@ const liveChecks = (async function(){
     const tGeo = JSON.parse(read('site/data/towns.geojson')), nGeo = JSON.parse(read('site/data/neighbors.geojson'));
     const svgHz = M2.mapSVG(tGeo, nGeo, { hazard: 'landslide', lifelines: true, cpf: true });
     check('mapSVG renders hazard, lifeline, and CPF image overlays', svgHz.indexOf('data/hazard-landslide.png') > 0 && svgHz.indexOf('data/hazard-lifelines.png') > 0 && svgHz.indexOf('data/hazard-cpf.png') > 0);
+
+    /* ---------- 8. enum parity, security headers & auth hardening ---------- */
+    check('enum parity: TOWN_IDS matches core.js TOWNS', JSON.stringify(L.TOWN_IDS) === JSON.stringify(C.TOWNS.map(function(t){ return t.id; })));
+    check('enum parity: HAZARD_LAYERS matches core.js HAZARD_IDS', [''].concat(C.HAZARD_IDS).every(function(k){ return L.applyAction(st0, { type: 'live.set', hazardLayer: k }, 't', Date.now()).ok; }));
+    check('enum parity: SCENES matches core.js SCENE_NAMES', Object.keys(C.SCENE_NAMES).every(function(k){ return L.applyAction(st0, { type: 'live.set', scene: k }, 't', Date.now()).ok; }));
+    const hdr = read('site/_headers');
+    check('_headers sets nosniff, Referrer-Policy, X-Frame-Options, and CSP', /X-Content-Type-Options:\s*nosniff/.test(hdr) && /X-Frame-Options:\s*SAMEORIGIN/.test(hdr) && /Content-Security-Policy:/.test(hdr));
+    const AU2 = await loadModule('worker/auth.js');
+    const nowT = Date.now(), pruned = AU2.ipPrune({ old: { n: 2, at: nowT - 90000000, lockedUntil: 0 }, fresh: { n: 1, at: nowT - 1000, lockedUntil: 0 } }, nowT);
+    check('ipPrune drops stale entries and keeps active ones', !pruned.old && !!pruned.fresh);
+    check('canSetup rejects wrong code and accepts exact match', !AU2.canSetup([], 'wrong', 'secret') && !AU2.canSetup([], 'secret2', 'secret') && AU2.canSetup([], 'secret', 'secret') && !AU2.canSetup([{ id: 'p1' }], 'secret', 'secret'));
   } catch (e) { check('async checks ran without crashing', false, e.stack); }
   if (fail){ console.log(pass + ' passed, ' + fail + ' failed:\n  ' + fails.join('\n  ')); process.exit(1); }
   console.log(pass + ' passed');

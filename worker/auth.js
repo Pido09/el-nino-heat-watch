@@ -11,7 +11,7 @@
 
 export const MAX_ACCOUNTS = 3;
 const ITER = 100000, SESSION_MS = 30 * 86400000;
-const IP_TRIES = 5, IP_LOCK_MS = 15 * 60000, IP_LOCK_MAX = 86400000;           // per device
+const IP_TRIES = 5, IP_LOCK_MS = 15 * 60000, IP_LOCK_MAX = 86400000, IP_TTL = 86400000;   // per device
 const PROFILE_TRIES = 20, PROFILE_WINDOW = 86400000, PROFILE_LOCK_MS = 3600000;  // per profile
 const COLORS = ['#2FA34E', '#378ADD', '#B07CE0'];
 
@@ -62,9 +62,17 @@ export function ipCheck(table, ip, now){
   if (e && e.lockedUntil > now) return { ok: false, error: 'Too many wrong PINs from this device. Try again in ' + waitText(e.lockedUntil - now) + '.' };
   return { ok: true };
 }
+export function ipPrune(table, now, keepIp){
+  const out = {};
+  for (const k in (table || {})){
+    const e = table[k];
+    if (k === keepIp || (e && ((e.lockedUntil || 0) > now || (now - (e.at || 0)) < IP_TTL))) out[k] = e;
+  }
+  return out;
+}
 export function ipFail(table, ip, now){
-  const t = Object.assign({}, table), e = Object.assign({ n: 0, locks: 0, lockedUntil: 0 }, t[ip]);
-  e.n++;
+  const t = ipPrune(table, now, ip), e = Object.assign({ n: 0, locks: 0, lockedUntil: 0, at: now }, t[ip]);
+  e.n++; e.at = now;
   if (e.n >= IP_TRIES){ e.n = 0; e.locks++; e.lockedUntil = now + Math.min(IP_LOCK_MAX, IP_LOCK_MS * Math.pow(2, e.locks - 1)); }
   t[ip] = e;
   return t;
@@ -73,7 +81,12 @@ export function ipClear(table, ip){ const t = Object.assign({}, table); delete t
 /* sessions are kept under a hash of the token, so the stored list can't be used to sign in */
 export async function tokenKey(token){ return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(token)))); }
 
-export function canSetup(accounts, code, expected){ return !accounts.length && !!expected && typeof code === 'string' && code === expected; }
+export function canSetup(accounts, code, expected){
+  if (accounts.length || !expected || typeof code !== 'string') return false;
+  let diff = code.length ^ expected.length;
+  for (let i = 0; i < Math.max(code.length, expected.length); i++) diff |= (code.charCodeAt(i) || 0) ^ (expected.charCodeAt(i) || 0);
+  return diff === 0;
+}
 
 function initials(name){ const p = String(name).trim().split(/\s+/); return ((p[0] || '')[0] + ((p[1] || p[0] || '')[p[1] ? 0 : 1] || '')).toUpperCase(); }
 export async function makeAccount(name, pin, isAdmin, index){

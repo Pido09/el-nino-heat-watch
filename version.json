@@ -1,6 +1,6 @@
 {
-  "ver": "v59",
+  "ver": "v60",
   "notes": [
-    "Add Critical Point Facilities (CPF) overlay and exposure counts"
+    "Security hardening, 3D GPU cross-fade & cleanup, hazards.js split, sortable/clickable barangays & copy list"
   ]
 }

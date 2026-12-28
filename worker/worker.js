@@ -16,7 +16,7 @@ import { tokenFromCookie, sessionCookie, clearCookie } from './auth.js';
 export { Board } from './board.js';
 
 const STATE_CACHE = 'https://cache/bantayog-watch/state';
-const json = function(body, status, extra){ return new Response(JSON.stringify(body), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, extra) }); };
+const json = function(body, status, extra){ return new Response(JSON.stringify(body), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' }, extra) }); };
 
 export function routeOf(method, path){
   if (path === '/api/state' && method === 'GET') return 'state';
